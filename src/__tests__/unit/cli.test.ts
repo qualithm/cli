@@ -108,7 +108,7 @@ describe("token list", () => {
   it("takes the token, URL and team from flags", async () => {
     const { fetch, requests } = fakePlatform()
     const c = capture({ env: {}, fetch })
-    const args = ["token", "list", "--token", "qmt_y", "--url", "https://api.example.com"]
+    const args = ["token", "list", "--token", "qm_tok_y", "--url", "https://api.example.com"]
     expect(await run([...args, "--team", "team_1"], c.io)).toBe(0)
     expect(requests).toEqual([
       {

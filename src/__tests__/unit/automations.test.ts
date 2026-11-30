@@ -105,7 +105,7 @@ async function call(tool: Tool, input: unknown): Promise<Call> {
   }
   const result = await callTool(
     tool,
-    (dryRun) => new Session({ token: "qmt_x", fetch, dryRun }),
+    (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun }),
     input
   )
   return { result, requests: platform.requests, auth }

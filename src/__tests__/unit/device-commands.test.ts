@@ -49,7 +49,7 @@ function platform(): ReturnType<typeof fakePlatform> & {
   const fake = fakePlatform(ROUTES)
   return {
     ...fake,
-    newSession: (dryRun) => new Session({ token: "qmt_x", fetch: fake.fetch, dryRun })
+    newSession: (dryRun) => new Session({ token: "qm_tok_x", fetch: fake.fetch, dryRun })
   }
 }
 

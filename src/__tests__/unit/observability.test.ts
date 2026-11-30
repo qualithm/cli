@@ -50,7 +50,7 @@ function platform(events?: EventsReply): {
       ? events(init)
       : fake.fetch(input, init)
   }
-  return { newSession: (dryRun) => new Session({ token: "qmt_x", fetch, dryRun }), urls, inits }
+  return { newSession: (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun }), urls, inits }
 }
 
 /** A stream that sends `chunks`, then stays open until the request is aborted. */
@@ -137,7 +137,7 @@ describe("stream_events", () => {
       data: [{ type: "device.connected", data: { deviceId: "dev_1" } }]
     })
     expect(new Headers(inits.at(-1)?.headers).get("Accept")).toBe("text/event-stream")
-    expect(new Headers(inits.at(-1)?.headers).get("Authorization")).toBe("Bearer qmt_x")
+    expect(new Headers(inits.at(-1)?.headers).get("Authorization")).toBe("Bearer qm_tok_x")
   })
 
   it("reads up to limit events split across chunks", async () => {

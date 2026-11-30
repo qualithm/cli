@@ -4,8 +4,8 @@ import { keychainStore, type SecretHost, type StoredLogin } from "../../../auth/
 
 const ORIGIN = "https://api.example.com"
 const LOGIN: StoredLogin = {
-  accessToken: "qmat_a",
-  refreshToken: "qmrt_r",
+  accessToken: "qm_oaa_a",
+  refreshToken: "qm_oar_r",
   expiresAt: 1_800_000_000_000,
   scope: "manager"
 }
@@ -42,7 +42,7 @@ describe("keychainStore on macOS", () => {
     const [call] = h.calls
     expect(call?.command).toBe("security")
     expect(call?.args).toEqual(["-i"])
-    expect(call?.args.join(" ")).not.toContain("qmrt_")
+    expect(call?.args.join(" ")).not.toContain("qm_oar_")
     const hex = /-X ([0-9a-f]+)\n$/.exec(call?.input ?? "")?.[1] ?? ""
     expect(JSON.parse(Buffer.from(hex, "hex").toString("utf8"))).toEqual(LOGIN)
     expect(call?.input).toContain(`-s qualithm -a "${ORIGIN}"`)
@@ -141,7 +141,7 @@ describe("keychainStore on Windows", () => {
       `[QualithmCredential]::Write('qualithm:${ORIGIN}', [Console]::In.ReadToEnd())`
     )
     expect(script).toContain("CredWriteW")
-    expect(script).not.toContain("qmrt_")
+    expect(script).not.toContain("qm_oar_")
   })
 
   it("reads and deletes the entry", async () => {

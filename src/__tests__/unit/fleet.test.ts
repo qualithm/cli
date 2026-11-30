@@ -7,7 +7,7 @@ import { getDevice, updateDevice } from "../../tools/devices.ts"
 import { createScope, listScopes } from "../../tools/scopes.ts"
 import { capture, DEFAULT_ROUTES, DEVICE, fakePlatform } from "./fake-platform.ts"
 
-const session = (): Session => new Session({ token: "qmt_x", fetch: fakePlatform().fetch })
+const session = (): Session => new Session({ token: "qm_tok_x", fetch: fakePlatform().fetch })
 
 describe("device", () => {
   it("lists devices, optionally one scope's", async () => {
@@ -134,7 +134,7 @@ describe("device", () => {
     const checks = [{ id: "credential-current", pass: true, evidence: "every credential expires" }]
     const withLevel = (): Session =>
       new Session({
-        token: "qmt_x",
+        token: "qm_tok_x",
         fetch: fakePlatform({
           ...DEFAULT_ROUTES,
           "GET /v1/teams/team_1/devices/dev_1": {
@@ -190,7 +190,7 @@ describe("device", () => {
     ]
     const withDecisions = (): Session =>
       new Session({
-        token: "qmt_x",
+        token: "qm_tok_x",
         fetch: fakePlatform({
           ...DEFAULT_ROUTES,
           "GET /v1/teams/team_1/devices/dev_1": {

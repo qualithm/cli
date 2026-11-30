@@ -96,7 +96,7 @@ async function call(tool: Tool, input: unknown): Promise<Called> {
   const { fetch, requests } = fakePlatform(routes)
   const result = await callTool(
     tool,
-    (dryRun) => new Session({ token: "qmt_x", fetch, dryRun }),
+    (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun }),
     input
   )
   return { result, requests }
@@ -194,18 +194,18 @@ describe("member tools", () => {
   })
 
   it("looks up an invite link", async () => {
-    const { result, requests } = await call(lookupInvite, { token: "qmi_abc" })
+    const { result, requests } = await call(lookupInvite, { token: "qm_ivt_abc" })
     expect(result).toMatchObject({ ok: true, data: { invite: { id: "ivt_1" }, forCaller: true } })
     expect(requests).toMatchObject([
-      { method: "POST", path: "/v1/invites/lookup", body: { token: "qmi_abc" } }
+      { method: "POST", path: "/v1/invites/lookup", body: { token: "qm_ivt_abc" } }
     ])
   })
 
   it("accepts an invite link", async () => {
-    const { result, requests } = await call(acceptInvite, { token: "qmi_abc" })
+    const { result, requests } = await call(acceptInvite, { token: "qm_ivt_abc" })
     expect(result).toMatchObject({ ok: true, data: { id: "mem_1", status: "active" } })
     expect(requests).toMatchObject([
-      { method: "POST", path: "/v1/invites/accept", body: { token: "qmi_abc" } }
+      { method: "POST", path: "/v1/invites/accept", body: { token: "qm_ivt_abc" } }
     ])
   })
 
@@ -248,11 +248,11 @@ describe("member tools", () => {
   })
 
   it("plans accepting an invite link on a dry run", async () => {
-    const { result, requests } = await call(acceptInvite, { token: "qmi_abc", dryRun: true })
+    const { result, requests } = await call(acceptInvite, { token: "qm_ivt_abc", dryRun: true })
     expect(result).toEqual({
       ok: true,
       dryRun: true,
-      action: { method: "POST", path: "/v1/invites/accept", body: { token: "qmi_abc" } }
+      action: { method: "POST", path: "/v1/invites/accept", body: { token: "qm_ivt_abc" } }
     })
     expect(requests).toEqual([])
   })
