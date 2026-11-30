@@ -95,8 +95,8 @@ export function fakeAuth(): FakeAuth {
   }
 
   const issue = (grant: string): Record<string, unknown> => {
-    const accessToken = `qmat_${randomBytes(8).toString("hex")}`
-    const refreshToken = `qmrt_${randomBytes(8).toString("hex")}`
+    const accessToken = `qm_oaa_${randomBytes(8).toString("hex")}`
+    const refreshToken = `qm_oar_${randomBytes(8).toString("hex")}`
     access.set(accessToken, { grant, expired: false })
     refreshes.set(refreshToken, { grant, used: false })
     refreshTokens.set(grant, refreshToken)
@@ -177,7 +177,7 @@ export function fakeAuth(): FakeAuth {
     fake.bearers.push(bearer)
     const held = access.get(bearer)
     const ok =
-      bearer === "qmt_env" ||
+      bearer === "qm_tok_env" ||
       (held !== undefined && !held.expired && grants.get(held.grant)?.revoked === false)
     if (!ok) {
       return json(401, { message: "unauthorized", code: "unauthorized" })

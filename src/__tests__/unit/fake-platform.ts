@@ -140,7 +140,7 @@ export const DEFAULT_ROUTES: Readonly<Record<string, Reply>> = {
   },
   "POST /v1/teams/team_1/devices/dev_1/credentials": {
     status: 201,
-    body: { data: { credential: CREDENTIAL, secret: "qmd_secret" } }
+    body: { data: { credential: CREDENTIAL, secret: "qm_dsk_secret" } }
   },
   "POST /v1/teams/team_1/devices/dev_1/credentials/cert": {
     status: 201,
@@ -155,7 +155,7 @@ export const DEFAULT_ROUTES: Readonly<Record<string, Reply>> = {
   },
   "POST /v1/teams/team_1/devices/dev_1/credentials/cred_1/rotate": {
     status: 201,
-    body: { data: { credential: CREDENTIAL, secret: "qmd_new" } }
+    body: { data: { credential: CREDENTIAL, secret: "qm_dsk_new" } }
   },
   "DELETE /v1/teams/team_1/devices/dev_1/credentials/cred_1": { status: 204 },
   "GET /v1/teams": { status: 200, body: page([team("team_1")]) },
@@ -245,7 +245,7 @@ export function capture(
       stderr: (text) => {
         err += text
       },
-      env: { QUALITHM_API_TOKEN: "qmt_x" },
+      env: { QUALITHM_API_TOKEN: "qm_tok_x" },
       fetch,
       credentials: memoryStore(),
       ...extra

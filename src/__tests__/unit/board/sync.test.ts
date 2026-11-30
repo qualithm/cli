@@ -402,7 +402,7 @@ describe("syncWith", () => {
 describe("setup", () => {
   const setup = {
     provisioningUrl: "https://api.example.com",
-    claimCode: "qmc_a.b",
+    claimCode: "qm_clm_a.b",
     wifi: { ssid: 'Home "5G"', passphrase: "p\\w'd" }
   }
 
@@ -426,9 +426,9 @@ describe("setup", () => {
   it("keeps the board's Wi-Fi when the new setup has none", async () => {
     const fs = new FakeFs()
     await writeSetup(fs, setup)
-    await writeSetup(fs, { provisioningUrl: setup.provisioningUrl, claimCode: "qmc_c.d" })
+    await writeSetup(fs, { provisioningUrl: setup.provisioningUrl, claimCode: "qm_clm_c.d" })
     const written = JSON.parse(Buffer.from(fs.files.get("/qualithm-setup.json") ?? []).toString())
-    expect(written).toEqual({ ...setup, claimCode: "qmc_c.d" })
+    expect(written).toEqual({ ...setup, claimCode: "qm_clm_c.d" })
   })
 
   it("sees a stored credential", async () => {
@@ -451,9 +451,9 @@ describe("syncProject", () => {
     const real = await syncProject(board, files, DEVICE_SDK.version, { config: fast })
     expect(real.written).toEqual(["/main.py"])
     expect(board.written.at(-1)).toBe("\x04")
-    const setup = { provisioningUrl: "https://a.example", claimCode: "qmc_a.b" }
+    const setup = { provisioningUrl: "https://a.example", claimCode: "qm_clm_a.b" }
     await syncProject(board, files, DEVICE_SDK.version, { config: fast, setup })
-    expect(board.ran.some((code) => code.includes("qmc_a.b"))).toBe(true)
+    expect(board.ran.some((code) => code.includes("qm_clm_a.b"))).toBe(true)
   })
 })
 
