@@ -53,7 +53,7 @@ async function call(
   const { fetch, requests } = fakePlatform(routes)
   const result = await callTool(
     tool,
-    (dryRun) => new Session({ token: "qmt_x", fetch, dryRun }),
+    (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun }),
     input
   )
   return { result, requests }

@@ -22,7 +22,7 @@ import { fakeOps } from "./fake-ops.ts"
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const file = (path: string, text: string): ProjectFile => ({ path, bytes: bytes(text) })
 const SDK = [file("/lib/qualithm_device/__init__.mpy", "sdk")]
-const SETUP = { provisioningUrl: "https://api.example.com", claimCode: "qmc_x.y" }
+const SETUP = { provisioningUrl: "https://api.example.com", claimCode: "qm_clm_x.y" }
 
 /** A virtual device process a test drives by hand. */
 type FakeProcess = VirtualProcess & {

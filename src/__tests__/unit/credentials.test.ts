@@ -31,7 +31,7 @@ describe("credential create", () => {
     const args = ["credential", "create", ...device, "--label", "lab"]
     expect(await run([...args, "--expires-at", "2026-12-31T00:00:00Z"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "credential cred_2 created for device dev_1\nsecret (shown once): qmd_secret\n"
+      "credential cred_2 created for device dev_1\nsecret (shown once): qm_dsk_secret\n"
     )
     expect(c.requests.at(-1)?.body).toEqual({
       label: "lab",
@@ -79,7 +79,7 @@ describe("credential rotate", () => {
     const c = capture()
     const args = ["credential", "rotate", ...device, "--credential", "cred_1", "--revoke"]
     expect(await run(args, c.io)).toBe(0)
-    expect(c.out()).toBe("credential rotated: cred_1 -> cred_2\nsecret (shown once): qmd_new\n")
+    expect(c.out()).toBe("credential rotated: cred_1 -> cred_2\nsecret (shown once): qm_dsk_new\n")
     expect(c.requests.at(-1)).toMatchObject({ method: "POST" })
   })
 

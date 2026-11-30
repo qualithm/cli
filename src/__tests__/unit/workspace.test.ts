@@ -71,7 +71,7 @@ async function call(
   }
   const result = await callTool(
     tool,
-    (dryRun) => new Session({ token: "qmt_x", fetch: recording, dryRun }),
+    (dryRun) => new Session({ token: "qm_tok_x", fetch: recording, dryRun }),
     input
   )
   return { result, urls }

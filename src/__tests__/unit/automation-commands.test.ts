@@ -71,7 +71,7 @@ describe("qualithm automation runs", () => {
     const fake = fakePlatform(ROUTES)
     const tool = await callTool(
       listAutomationRuns,
-      (dryRun) => new Session({ token: "qmt_x", fetch: fake.fetch, dryRun }),
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: fake.fetch, dryRun }),
       { automationId: "auto_1" }
     )
     // The envelope is the tool's result as JSON: dates become strings, unset fields drop out.

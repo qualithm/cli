@@ -4,9 +4,9 @@ import { CliError } from "../envelope.ts"
 
 /** A sign-in as the CLI keeps it: never written to a file, a log or the envelope. */
 export type StoredLogin = {
-  /** The `qmat_…` access token. */
+  /** The `qm_oaa_…` access token. */
   accessToken: string
-  /** The `qmrt_…` refresh token; replaced on every refresh. */
+  /** The `qm_oar_…` refresh token; replaced on every refresh. */
   refreshToken: string
   /** When the access token lapses, in milliseconds since the epoch. */
   expiresAt: number

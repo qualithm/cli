@@ -52,7 +52,7 @@ export function fakeSession(
           return {
             createEnrollment: async (request: unknown) => {
               created.push(request)
-              return Promise.resolve({ data: { code: "qmc_new.code" } })
+              return Promise.resolve({ data: { code: "qm_clm_new.code" } })
             }
           }
         }
@@ -159,7 +159,7 @@ describe("makeSetup", () => {
     })
     expect(setup).toEqual({
       provisioningUrl: "https://api.example.com",
-      claimCode: "qmc_new.code",
+      claimCode: "qm_clm_new.code",
       wifi: { ssid: "Home", passphrase: "pw" }
     })
     expect(created).toEqual([

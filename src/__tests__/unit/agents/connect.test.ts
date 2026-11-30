@@ -418,7 +418,7 @@ describe("connect", () => {
 
   it("updates an entry that starts a different qualithm and reports the old one", async () => {
     const f = fake({ desktop: true, claude: true, codex: true })
-    const old = { command: "qualithm", args: ["mcp"], env: { QUALITHM_API_TOKEN: "qmt_secret" } }
+    const old = { command: "qualithm", args: ["mcp"], env: { QUALITHM_API_TOKEN: "qm_tok_secret" } }
     put(f.file(...DESKTOP), JSON.stringify({ mcpServers: { qualithm: old } }))
     put(f.file(".claude.json"), JSON.stringify({ mcpServers: { qualithm: old } }))
     put(
@@ -433,8 +433,8 @@ describe("connect", () => {
       status: "connected",
       before: { command: "/old/qualithm", args: ["mcp"] }
     })
-    expect(JSON.stringify(result)).not.toContain("qmt_secret")
-    expect(readFileSync(f.file(...DESKTOP), "utf8")).not.toContain("qmt_secret")
+    expect(JSON.stringify(result)).not.toContain("qm_tok_secret")
+    expect(readFileSync(f.file(...DESKTOP), "utf8")).not.toContain("qm_tok_secret")
     expect(f.calls).toEqual([
       ["claude", "mcp", "remove", "--scope", "user", "qualithm"],
       ["claude", "mcp", "add", "--scope", "user", "qualithm", "--", QUALITHM, "mcp"],
@@ -456,7 +456,7 @@ describe("connect", () => {
         'args = ["mcp"] # old',
         "",
         "[mcp_servers.qualithm.env]",
-        'QUALITHM_API_TOKEN = "qmt_x"',
+        'QUALITHM_API_TOKEN = "qm_tok_x"',
         "",
         "[mcp_servers.other]",
         'command = "other"',

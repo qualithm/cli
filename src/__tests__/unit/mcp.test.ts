@@ -21,7 +21,7 @@ function sessions(): {
 } {
   const { fetch, requests } = fakePlatform()
   return {
-    newSession: (dryRun) => new Session({ token: "qmt_x", fetch, dryRun, userAgent: "test" }),
+    newSession: (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun, userAgent: "test" }),
     requests
   }
 }
@@ -166,7 +166,7 @@ describe("a team's spent write cap", () => {
       }
     })
     const client = await connect(
-      (dryRun) => new Session({ token: "qmt_x", fetch, dryRun, userAgent: "test" })
+      (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun, userAgent: "test" })
     )
     const res = await client.callTool({ name: "revoke_api_token", arguments: { tokenId: "tok_1" } })
     expect(res.isError).toBe(true)
