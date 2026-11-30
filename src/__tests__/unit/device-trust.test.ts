@@ -75,10 +75,14 @@ describe("authority create", () => {
 
   it("requires the certificate for byo over MCP too", async () => {
     const { fetch } = fakePlatform()
-    const result = await callTool(createAuthority, () => new Session({ token: "qmt_x", fetch }), {
-      name: "own",
-      kind: "byo"
-    })
+    const result = await callTool(
+      createAuthority,
+      () => new Session({ token: "qm_tok_x", fetch }),
+      {
+        name: "own",
+        kind: "byo"
+      }
+    )
     expect(result).toEqual({
       ok: false,
       code: "usage",

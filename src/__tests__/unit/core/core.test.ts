@@ -130,7 +130,7 @@ describe("Core", () => {
       ok: true,
       data: { credential: true }
     })
-    const setup = { provisioningUrl: "https://a.example", claimCode: "qmc_a.b" }
+    const setup = { provisioningUrl: "https://a.example", claimCode: "qm_clm_a.b" }
     const data = Buffer.from("x").toString("base64")
     await c.handle(line({ verb: "deploy", files: [{ path: "/a", data }], sdk: "9.9.9", setup }))
     expect(ops.setups).toEqual([setup])

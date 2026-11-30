@@ -60,7 +60,7 @@ function io(env: Record<string, string>, connection?: Partial<McpConnection>): H
   }
 }
 
-const ENV = { QUALITHM_API_TOKEN: "qmt_x", PATH: "/bin" }
+const ENV = { QUALITHM_API_TOKEN: "qm_tok_x", PATH: "/bin" }
 
 describe("runAgentEval", () => {
   it.each([
@@ -88,7 +88,7 @@ describe("runAgentEval", () => {
     expect(c.started[0]?.args).toEqual(["/srv/qualithm.js", "mcp"])
     expect(c.started[0]?.env).toEqual({
       PATH: "/bin",
-      QUALITHM_API_TOKEN: "qmt_x",
+      QUALITHM_API_TOKEN: "qm_tok_x",
       QUALITHM_API_URL: "https://api.test.qualithm.com"
     })
     expect(c.out()).toMatch(/^agent-eval FAIL/)

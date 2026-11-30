@@ -36,8 +36,8 @@ describe("qualithm login", () => {
     expect(params?.has("scope")).toBe(false)
     expect(params?.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
     const stored = c.store.entries.get(API)
-    expect(stored?.accessToken).toMatch(/^qmat_/)
-    expect(stored?.refreshToken).toMatch(/^qmrt_/)
+    expect(stored?.accessToken).toMatch(/^qm_oaa_/)
+    expect(stored?.refreshToken).toMatch(/^qm_oar_/)
     expect(stored?.expiresAt).toBe(c.clock.now + HOUR)
     expect(stored?.scope).toBe("manager")
     expect(c.out()).toBe("logged in to team Acme (team_1) as manager\n")
@@ -53,7 +53,7 @@ describe("qualithm login", () => {
       ok: true,
       data: { api: API, team: { id: "team_1", name: "Acme" }, role: "manager" }
     })
-    expect(out + c.err()).not.toMatch(/qmat_|qmrt_/)
+    expect(out + c.err()).not.toMatch(/qm_oaa_|qm_oar_/)
   })
 
   it("caps the sign-in at --role and reports the lower role", async () => {
@@ -220,7 +220,9 @@ describe("qualithm login", () => {
 
   it("notes when QUALITHM_API_TOKEN takes precedence over the new sign-in", async () => {
     const fake = fakeAuth()
-    const c = authCapture(fake, { env: { QUALITHM_API_URL: API, QUALITHM_API_TOKEN: "qmt_env" } })
+    const c = authCapture(fake, {
+      env: { QUALITHM_API_URL: API, QUALITHM_API_TOKEN: "qm_tok_env" }
+    })
     expect(await run(["login", "--json"], c.io)).toBe(0)
     expect(c.err()).toContain("QUALITHM_API_TOKEN is set, and takes precedence")
     expect((JSON.parse(c.out()) as { data: unknown }).data).toMatchObject({
@@ -302,9 +304,9 @@ describe("the stored sign-in", () => {
 
   it("lets QUALITHM_API_TOKEN take precedence over the stored sign-in", async () => {
     const { fake, c } = await loggedIn()
-    c.io.env = { QUALITHM_API_URL: API, QUALITHM_API_TOKEN: "qmt_env" }
+    c.io.env = { QUALITHM_API_URL: API, QUALITHM_API_TOKEN: "qm_tok_env" }
     expect(await run(["whoami"], c.io)).toBe(0)
-    expect(fake.bearers.at(-1)).toBe("qmt_env")
+    expect(fake.bearers.at(-1)).toBe("qm_tok_env")
     expect(c.out()).toMatch(/with QUALITHM_API_TOKEN\n$/)
   })
 
@@ -423,8 +425,8 @@ describe("oauth requests", () => {
       "could not reach the sign-in server: econnrefused"
     )
     const server = await discover(API, fakeAuth().fetch)
-    await expect(refresh(server, "qmrt_x", down)).rejects.toThrow("could not reach")
-    await expect(revoke(server, "qmrt_x", down)).rejects.toThrow("could not reach")
+    await expect(refresh(server, "qm_oar_x", down)).rejects.toThrow("could not reach")
+    await expect(revoke(server, "qm_oar_x", down)).rejects.toThrow("could not reach")
   })
 
   it("report a token endpoint that fails or returns no tokens", async () => {

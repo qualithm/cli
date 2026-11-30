@@ -295,14 +295,14 @@ describe("deploy provisioning", () => {
       dir: await projectDir()
     })
     expect(ops.setups).toEqual([
-      { provisioningUrl: "https://api.example.com", claimCode: "qmc_new.code", wifi }
+      { provisioningUrl: "https://api.example.com", claimCode: "qm_clm_new.code", wifi }
     ])
     expect(result).toMatchObject({
       ok: true,
       data: { provisioned: { scopeId: "spc_1", wifiNetwork: "Home" } }
     })
     expect(JSON.stringify(result)).not.toContain("pw")
-    expect(JSON.stringify(result)).not.toContain("qmc_new")
+    expect(JSON.stringify(result)).not.toContain("qm_clm_new")
     expect(created).toHaveLength(1)
   })
 
@@ -314,7 +314,7 @@ describe("deploy provisioning", () => {
       dir: await projectDir()
     })
     expect(ops.setups).toEqual([
-      { provisioningUrl: "https://api.example.com", claimCode: "qmc_new.code" }
+      { provisioningUrl: "https://api.example.com", claimCode: "qm_clm_new.code" }
     ])
     expect(result).toMatchObject({ data: { provisioned: { wifiNetwork: "Cafe" } } })
   })
@@ -394,7 +394,7 @@ describe("deploy provisioning", () => {
     expect(ops.setups).toEqual([
       {
         provisioningUrl: "https://api.example.com",
-        claimCode: "qmc_new.code",
+        claimCode: "qm_clm_new.code",
         wifi: { ssid: "Named", passphrase: "typed-pass" }
       }
     ])
@@ -745,7 +745,7 @@ describe("virtual deploy", () => {
       `deploy:${virtualOf(dir)}:/main.py:${DEVICE_SDK.version}:false`
     ])
     expect(ops.setups).toEqual([
-      { provisioningUrl: "https://api.example.com", claimCode: "qmc_new.code" }
+      { provisioningUrl: "https://api.example.com", claimCode: "qm_clm_new.code" }
     ])
     expect(result).toMatchObject({ ok: true, data: { provisioned: { scopeId: "spc_1" } } })
     expect(result.data).not.toHaveProperty("provisioned.wifiNetwork")

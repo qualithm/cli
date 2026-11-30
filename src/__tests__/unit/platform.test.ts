@@ -51,14 +51,14 @@ describe("sessionFetch", () => {
 describe("Session.teamId", () => {
   it("uses the configured team without asking the API", async () => {
     const { fetch, requests } = fakePlatform()
-    const session = new Session({ token: "qmt_x", team: "team_9", fetch })
+    const session = new Session({ token: "qm_tok_x", team: "team_9", fetch })
     expect(await session.teamId()).toBe("team_9")
     expect(requests).toEqual([])
   })
 
   it("asks the API once for the token's only team", async () => {
     const { fetch, requests } = fakePlatform()
-    const session = new Session({ token: "qmt_x", team: "", fetch })
+    const session = new Session({ token: "qm_tok_x", team: "", fetch })
     expect(await session.teamId()).toBe("team_1")
     expect(await session.teamId()).toBe("team_1")
     expect(requests).toHaveLength(1)
@@ -71,7 +71,7 @@ describe("Session.teamId", () => {
     const { fetch } = fakePlatform({
       "GET /v1/teams": { status: 200, body: { data: { items, current: 1, last: 1 } } }
     })
-    const session = new Session({ token: "qmt_x", fetch })
+    const session = new Session({ token: "qm_tok_x", fetch })
     await expect(session.teamId()).rejects.toBeInstanceOf(CliError)
   })
 })
