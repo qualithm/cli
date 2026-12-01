@@ -72,6 +72,7 @@ function fake(
     kiro?: boolean
     kimi?: boolean
     copilot?: boolean
+    zed?: boolean
     fail?: string
     server?: { command: string; args: string[] }
   } = {}
@@ -114,6 +115,9 @@ function fake(
   }
   if (options.copilot === true) {
     mkdirSync(join(home, ".copilot"), { recursive: true })
+  }
+  if (options.zed === true) {
+    mkdirSync(join(home, ".config", "zed"), { recursive: true })
   }
   const calls: string[][] = []
   const claudeJson = join(home, ".claude.json")
@@ -183,6 +187,7 @@ const GEMINI = [".gemini", "settings.json"]
 const KIRO = [".kiro", "settings", "mcp.json"]
 const KIMI = [".kimi-code", "mcp.json"]
 const COPILOT = [".copilot", "mcp-config.json"]
+const ZED = [".config", "zed", "settings.json"]
 const ALL = {
   desktop: true,
   claude: true,
@@ -194,7 +199,8 @@ const ALL = {
   gemini: true,
   kiro: true,
   kimi: true,
-  copilot: true
+  copilot: true,
+  zed: true
 }
 
 function statuses(result: AgentsResult): Record<string, string> {
@@ -292,7 +298,8 @@ describe("detection", () => {
       "gemini-cli": "not_installed",
       kiro: "not_installed",
       "kimi-code": "not_installed",
-      "copilot-cli": "not_installed"
+      "copilot-cli": "not_installed",
+      zed: "not_installed"
     })
   })
 
@@ -550,6 +557,83 @@ describe("detection", () => {
     })
   })
 
+  it("adds Zed's entry to its commented settings, keeping every comment and setting", async () => {
+    const f = fake({ zed: true })
+    const original = [
+      "// Zed settings",
+      "{",
+      '  "theme": "One Dark", // my theme',
+      '  "context_servers": {',
+      '    "other": { "command": "x", "args": [] }',
+      "  }",
+      "}",
+      ""
+    ].join("\n")
+    put(f.file(...ZED), original)
+    expect(statuses(await connectAgents(f.host, { dryRun: false })).zed).toBe("connected")
+    const connected = readFileSync(f.file(...ZED), "utf8")
+    expect(connected).toContain("// Zed settings")
+    expect(connected).toContain('"theme": "One Dark", // my theme')
+    expect(connected).toContain('"other": { "command": "x", "args": [] }')
+    expect(connected).toContain(`"command": ${JSON.stringify(QUALITHM)}`)
+    expect(connected.split("\n").slice(0, 5).join("\n")).toBe(
+      `${original.split("\n").slice(0, 4).join("\n")}\n    "other": { "command": "x", "args": [] },`
+    )
+    expect(statuses(await connectAgents(f.host, { dryRun: false })).zed).toBe("already_connected")
+    expect(readFileSync(f.file(...ZED), "utf8")).toBe(connected)
+    expect(statuses(await disconnectAgents(f.host, { dryRun: false })).zed).toBe("removed")
+    const removed = readFileSync(f.file(...ZED), "utf8")
+    expect(removed).toContain("// Zed settings")
+    expect(removed).toContain('"other": { "command": "x", "args": [] }')
+    expect(removed).not.toContain("qualithm")
+    expect(removed).toBe(original)
+  })
+
+  it("creates Zed's settings when it has none, and plans it on a dry run", async () => {
+    const f = fake({ zed: true })
+    expect(statuses(await connectAgents(f.host, { dryRun: true })).zed).toBe("would_connect")
+    expect(existsSync(f.file(...ZED))).toBe(false)
+    expect(statuses(await connectAgents(f.host, { dryRun: false })).zed).toBe("connected")
+    expect(readJson(f.file(...ZED))).toEqual({
+      context_servers: { qualithm: { command: QUALITHM, args: ["mcp"] } }
+    })
+  })
+
+  it.each([
+    ["broken JSON", '{ "theme": '],
+    ["context_servers that isn't an object", '{ "context_servers": [] }'],
+    ["a top level that isn't an object", "[]"]
+  ])("leaves Zed settings with %s alone and reports it", async (_, text) => {
+    const f = fake({ zed: true })
+    put(f.file(...ZED), text)
+    const zed = (await connectAgents(f.host, { dryRun: false })).agents.find(
+      (a) => a.agent === "zed"
+    )
+    expect(zed?.status).toBe("failed")
+    expect(zed?.error).toMatch(/^zed settings .* can't be read as JSON with comments/)
+    expect(readFileSync(f.file(...ZED), "utf8")).toBe(text)
+  })
+
+  it("finds Zed by its app bundle, under XDG_CONFIG_HOME on Linux and APPDATA on Windows", async () => {
+    const mac = fake()
+    mkdirSync(join(mac.root, "Applications", "Zed.app"), { recursive: true })
+    expect(statuses(await connectAgents(mac.host, { dryRun: false })).zed).toBe("connected")
+
+    const linux = fake({ platform: "linux" })
+    const xdg = join(linux.root, "xdg")
+    mkdirSync(join(xdg, "zed"), { recursive: true })
+    const linuxHost = { ...linux.host, env: { ...linux.host.env, XDG_CONFIG_HOME: xdg } }
+    expect(statuses(await connectAgents(linuxHost, { dryRun: false })).zed).toBe("connected")
+    expect(existsSync(join(xdg, "zed", "settings.json"))).toBe(true)
+
+    const win = fake({ platform: "win32" })
+    const appData = join(win.root, "appdata")
+    mkdirSync(join(appData, "Zed"), { recursive: true })
+    const winHost = { ...win.host, env: { PATH: "", APPDATA: appData } }
+    expect(statuses(await connectAgents(winHost, { dryRun: false })).zed).toBe("connected")
+    expect(existsSync(join(appData, "Zed", "settings.json"))).toBe(true)
+  })
+
   it("finds the Gemini CLI's gemini.cmd on Windows and Antigravity by its folder on Linux", async () => {
     const win = fake({ platform: "win32" })
     put(join(win.root, "bin", "gemini.cmd"), "")
@@ -619,7 +703,8 @@ describe("connect", () => {
       "gemini-cli": "connected",
       kiro: "connected",
       "kimi-code": "connected",
-      "copilot-cli": "connected"
+      "copilot-cli": "connected",
+      zed: "connected"
     })
     expect(result.agents[2]).toMatchObject({ via: "codex-cli" })
     expect(readJson(f.file(...DESKTOP))).toEqual({
@@ -649,7 +734,7 @@ describe("connect", () => {
     const cursor = readFileSync(f.file(...CURSOR), "utf8")
     f.calls.length = 0
     const again = await connectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(11).fill("already_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(12).fill("already_connected"))
     expect(readFileSync(f.file(...VSCODE), "utf8")).toBe(vscode)
     expect(readFileSync(f.file(...CURSOR), "utf8")).toBe(cursor)
     expect(f.calls).toEqual([])
@@ -750,7 +835,7 @@ describe("dry run", () => {
   it("shows every change and writes nothing", async () => {
     const f = fake(ALL)
     const result = await connectAgents(f.host, { dryRun: true })
-    expect(Object.values(statuses(result))).toEqual(Array(11).fill("would_connect"))
+    expect(Object.values(statuses(result))).toEqual(Array(12).fill("would_connect"))
     expect(result.agents[0]).toMatchObject({
       config: f.file(...DESKTOP),
       before: null,
@@ -788,7 +873,7 @@ describe("disconnect", () => {
     await connectAgents(f.host, { dryRun: false })
     f.calls.length = 0
     const result = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(result))).toEqual(Array(11).fill("removed"))
+    expect(Object.values(statuses(result))).toEqual(Array(12).fill("removed"))
     expect(readJson(f.file(...VSCODE))).toEqual({
       servers: { other: { command: "y" } },
       inputs: []
@@ -800,7 +885,7 @@ describe("disconnect", () => {
       ["codex", "mcp", "remove", "qualithm"]
     ])
     const again = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(11).fill("not_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(12).fill("not_connected"))
   })
 
   it("reports the Codex app as not connected when its config has no qualithm table", async () => {

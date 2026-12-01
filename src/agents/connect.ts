@@ -11,6 +11,14 @@ import {
 import { homedir } from "node:os"
 import { basename, dirname, join, posix, resolve, win32 } from "node:path"
 
+import {
+  applyEdits,
+  format as formatJsonc,
+  modify as modifyJsonc,
+  parse as parseJsonc,
+  type ParseError
+} from "jsonc-parser"
+
 /** The name every agent knows the qualithm MCP server by. */
 export const SERVER_NAME = "qualithm"
 
@@ -27,6 +35,7 @@ export type AgentId =
   | "kiro"
   | "kimi-code"
   | "copilot-cli"
+  | "zed"
 
 /** How an agent starts the qualithm MCP server. */
 export type ServerEntry = {
@@ -202,7 +211,8 @@ const NAMES: Readonly<Record<AgentId, string>> = {
   "gemini-cli": "Gemini CLI",
   kiro: "Kiro",
   "kimi-code": "Kimi Code CLI",
-  "copilot-cli": "Copilot CLI"
+  "copilot-cli": "Copilot CLI",
+  zed: "Zed"
 }
 
 function isFile(path: string): boolean {
@@ -519,6 +529,102 @@ function jsonAgent(
   return { ...base, status: settled(target, before, dryRun), config, before, after: target }
 }
 
+// Zed: MCP servers sit under `context_servers` in its main settings file, which it writes with
+// comments, so the entry is edited in place and the rest of the file is left as it was.
+
+function zedDir(host: AgentHost): string {
+  if (host.platform === "win32") {
+    return join(envDir(host, "APPDATA", join(host.home, "AppData", "Roaming")), "Zed")
+  }
+  if (host.platform === "linux") {
+    return join(envDir(host, "XDG_CONFIG_HOME", join(host.home, ".config")), "zed")
+  }
+  return join(host.home, ".config", "zed")
+}
+
+/** Zed's settings text and its `context_servers`, or undefined when the file can't be read. */
+function readZedSettings(
+  config: string
+): { text: string; servers: Record<string, unknown> } | undefined {
+  const text = existsSync(config) ? readFileSync(config, "utf8") : "{}\n"
+  const errors: ParseError[] = []
+  const doc: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof doc !== "object" || doc === null || Array.isArray(doc)) {
+    return undefined
+  }
+  const servers: unknown = (doc as Record<string, unknown>).context_servers ?? {}
+  if (typeof servers !== "object" || servers === null || Array.isArray(servers)) {
+    return undefined
+  }
+  return { text, servers: servers as Record<string, unknown> }
+}
+
+/**
+ * Zed's settings with the qualithm entry set to `value`, or removed when it's undefined. Only the
+ * entry's own text changes: comments and the rest of the file stay as they were.
+ */
+function editZedSettings(text: string, value: unknown): string {
+  if (text.trim() === "{}" && value !== undefined) {
+    return `${JSON.stringify({ context_servers: { [SERVER_NAME]: value } }, null, 2)}\n`
+  }
+  const edits = modifyJsonc(text, ["context_servers", SERVER_NAME], value, {})
+  let next = applyEdits(text, edits)
+  for (const edit of edits) {
+    if (edit.content !== "") {
+      const range = { offset: edit.offset, length: edit.content.length }
+      next = applyEdits(next, formatJsonc(next, range, { insertSpaces: true, tabSize: 2 }))
+    }
+  }
+  return next
+}
+
+function zedAgent(
+  host: AgentHost,
+  target: ServerEntry | null,
+  server: AgentsResult["server"],
+  dryRun: boolean
+): AgentReport {
+  const base = { agent: "zed" as const, name: NAMES.zed }
+  const dir = zedDir(host)
+  if (!existsSync(dir) && !appInstalled(host, "Zed.app")) {
+    return { ...base, status: "not_installed" }
+  }
+  const config = join(dir, "settings.json")
+  const settings = readZedSettings(config)
+  if (settings === undefined) {
+    return {
+      ...base,
+      status: "failed",
+      config,
+      error: `zed settings ${config} can't be read as JSON with comments, so it was left alone: fix it, then run this again`
+    }
+  }
+  const { text } = settings
+  const raw = settings.servers[SERVER_NAME]
+  const before = raw === undefined ? null : jsonEntry(raw)
+  if (target !== null && sameEntry(before, server)) {
+    return { ...base, status: "already_connected", config, before, after: before }
+  }
+  if (target === null && before === null) {
+    return { ...base, status: "not_connected", config, before: null, after: null }
+  }
+  if (!dryRun) {
+    const ours = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}
+    const value =
+      target === null
+        ? undefined
+        : {
+            ...Object.fromEntries(
+              Object.entries(ours).filter(([k]) => !["command", "args", "env"].includes(k))
+            ),
+            command: target.command,
+            args: target.args
+          }
+    writeAtomic(config, editZedSettings(text, value))
+  }
+  return { ...base, status: settled(target, before, dryRun), config, before, after: target }
+}
+
 // Claude Code and the Codex CLI: registered through their own CLIs.
 
 type CliAgent = {
@@ -774,9 +880,23 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
   const copilot = await guard("copilot-cli", () =>
     jsonAgent(host, COPILOT_CLI, target, server, dryRun)
   )
+  const zed = await guard("zed", () => zedAgent(host, target, server, dryRun))
   return {
     server,
-    agents: [desktop, code, app, codex, vscode, cursor, antigravity, gemini, kiro, kimi, copilot]
+    agents: [
+      desktop,
+      code,
+      app,
+      codex,
+      vscode,
+      cursor,
+      antigravity,
+      gemini,
+      kiro,
+      kimi,
+      copilot,
+      zed
+    ]
   }
 }
 
