@@ -22,8 +22,25 @@ operation in a terminal, and `qualithm mcp` serves the same operations to an age
 ## Installation
 
 ```bash
+curl -fsSL https://qualithm.com/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://qualithm.com/install.ps1 | iex
+```
+
+Either script installs one self-contained binary to `~/.qualithm/bin`, checked against the npm
+registry's sha512. Set `QUALITHM_VERSION` to install a version other than the latest. With Node.js,
+npm installs the same binary for your platform:
+
+```bash
 npm install --global @qualithm/cli
 ```
+
+`qualithm upgrade` replaces a script-installed binary with the latest release; an npm install
+upgrades through npm.
 
 ## Quick Start
 

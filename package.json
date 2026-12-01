@@ -34,6 +34,7 @@
     }
   },
   "files": [
+    "bin",
     "dist",
     "README.md",
     "LICENSE"
@@ -43,6 +44,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:binaries": "bun run scripts/build-binaries.ts",
     "build:watch": "tsc -p tsconfig.build.json --watch",
     "clean": "rm -rf dist",
     "dev": "bun --watch run src/bin/qualithm.ts",
@@ -87,7 +89,7 @@
     "vitest": "4.1.12"
   },
   "bin": {
-    "qualithm": "./dist/bin/qualithm.js"
+    "qualithm": "./bin/qualithm.js"
   },
   "overrides": {
     "minimatch": "11.0.4"

@@ -18,6 +18,7 @@ import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
 import { scopeCommands } from "./commands/scopes.ts"
 import { tokenCommands } from "./commands/tokens.ts"
+import { runUpgrade } from "./commands/upgrade.ts"
 import { type CoreIo, runCore } from "./core/command.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "./envelope.ts"
 import { buildMcpServer, callTool, type SessionFactory } from "./mcp.ts"
@@ -92,6 +93,7 @@ Usage:
   qualithm board <verb> [flags]         a board plugged into this computer (see board --help)
   qualithm core run | status | stop     the local device core (started for you when needed)
   qualithm agents connect | disconnect  add qualithm mcp to Claude and Codex (see agents --help)
+  qualithm upgrade                      replace this qualithm with the latest release
 
 Flags, accepted by every verb before or after its arguments:
   --url string     API base URL (env QUALITHM_API_URL)
@@ -322,7 +324,13 @@ const SUBPROGRAMS: Readonly<
       stderr: io.stderr,
       ...(io.agents === undefined ? {} : { host: io.agents })
     }),
-  core: async (args, io) => runCore(args, { ...io.core, stdout: io.stdout, stderr: io.stderr })
+  core: async (args, io) => runCore(args, { ...io.core, stdout: io.stdout, stderr: io.stderr }),
+  upgrade: async (args, io) =>
+    runUpgrade(args, {
+      stdout: io.stdout,
+      stderr: io.stderr,
+      ...(io.env === undefined ? {} : { env: io.env })
+    })
 }
 
 /**
