@@ -283,7 +283,9 @@ describe("upgrade", () => {
     mkdirSync(join(`${executable}.old`, "held"), { recursive: true })
     await installBinary(executable, new TextEncoder().encode("new"), WINDOWS)
     expect(readFileSync(executable, "utf8")).toBe("new")
-    expect(readdirSync(dir).filter((name) => /^qualithm\.exe\.\d+\.old$/.test(name))).toHaveLength(1)
+    expect(readdirSync(dir).filter((name) => /^qualithm\.exe\.\d+\.old$/.test(name))).toHaveLength(
+      1
+    )
   })
 })
 
@@ -312,10 +314,13 @@ describe("qualithm upgrade", () => {
   it("installs the latest release and says so", async () => {
     const installed: string[] = []
     const { fetch } = registry("2.0.0", tarball({ "package/bin/qualithm": "x" }))
-    const run = io({ fetch, install: async (path: string) => {
+    const run = io({
+      fetch,
+      install: async (path: string) => {
         installed.push(path)
         return Promise.resolve()
-      } })
+      }
+    })
     expect(await runUpgrade([], run.io)).toBe(0)
     expect(installed).toEqual(["/home/b/.qualithm/bin/qualithm"])
     expect(run.out.join("")).toContain("1.0.0 → 2.0.0")
@@ -328,7 +333,10 @@ describe("qualithm upgrade", () => {
       return Promise.resolve(Response.json({ version: url.split("/").at(-1) }))
     }
     await runUpgrade(["--dry-run"], io({ fetch, env: { QUALITHM_VERSION: "1.5.0" } }).io)
-    await runUpgrade(["--version", "1.6.0", "--dry-run"], io({ fetch, env: { QUALITHM_VERSION: "1.5.0" } }).io)
+    await runUpgrade(
+      ["--version", "1.6.0", "--dry-run"],
+      io({ fetch, env: { QUALITHM_VERSION: "1.5.0" } }).io
+    )
     expect(asked).toEqual([
       "https://registry.npmjs.org/@qualithm%2fcli/1.5.0",
       "https://registry.npmjs.org/@qualithm%2fcli/1.6.0"

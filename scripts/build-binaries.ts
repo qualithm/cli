@@ -17,8 +17,20 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } fro
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 
-import { assetName, type PackageManifest, platformManifest, sha256sums, stampMain } from "../src/release/build.ts"
-import { binaryName, bunTarget, platformPackage, type Target, TARGETS } from "../src/release/packages.ts"
+import {
+  assetName,
+  type PackageManifest,
+  platformManifest,
+  sha256sums,
+  stampMain
+} from "../src/release/build.ts"
+import {
+  binaryName,
+  bunTarget,
+  platformPackage,
+  type Target,
+  TARGETS
+} from "../src/release/packages.ts"
 
 const root = join(import.meta.dir, "..")
 
@@ -44,7 +56,9 @@ function build(version: string, targets: readonly Target[], out: string): void {
   mkdirSync(assets, { recursive: true })
   for (const target of targets) {
     if (target.platform === "darwin" && process.platform !== "darwin") {
-      fail(`build ${platformPackage(target)} on macOS: a cross-compiled darwin binary can't be signed`)
+      fail(
+        `build ${platformPackage(target)} on macOS: a cross-compiled darwin binary can't be signed`
+      )
     }
     const dir = join(out, platformPackage(target).replace("@qualithm/", ""))
     const binary = join(dir, "bin", binaryName(target))
@@ -102,10 +116,13 @@ switch (positionals[0]) {
       fail("build needs --version")
     }
     const named = values.target ?? []
-    const targets = named.length === 0 ? TARGETS : named.map((n) => {
-      const target = TARGETS.find((t) => `${t.platform}-${t.arch}` === n)
-      return target ?? fail(`unknown target ${n}`)
-    })
+    const targets =
+      named.length === 0
+        ? TARGETS
+        : named.map((n) => {
+            const target = TARGETS.find((t) => `${t.platform}-${t.arch}` === n)
+            return target ?? fail(`unknown target ${n}`)
+          })
     build(version, targets, out)
     break
   }
@@ -120,5 +137,7 @@ switch (positionals[0]) {
     break
   case undefined:
   default:
-    fail("usage: build-binaries.ts build|sums|stamp [--version <v>] [--target <platform>-<arch>]... [--out dir]")
+    fail(
+      "usage: build-binaries.ts build|sums|stamp [--version <v>] [--target <platform>-<arch>]... [--out dir]"
+    )
 }

@@ -92,7 +92,10 @@ export async function platformRelease(
   const tarball = body.dist?.tarball
   const integrity = body.dist?.integrity
   if (typeof tarball !== "string" || typeof integrity !== "string") {
-    throw new CliError(`the npm registry gave no tarball or integrity for ${name}@${version}`, "api")
+    throw new CliError(
+      `the npm registry gave no tarball or integrity for ${name}@${version}`,
+      "api"
+    )
   }
   return { version, tarball, integrity }
 }
