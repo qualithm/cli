@@ -86,6 +86,7 @@ describe("qualithm agents", () => {
         "Kiro            not installed",
         "Kimi Code CLI   not installed",
         "Copilot CLI     not installed",
+        "Zed             not installed",
         "Claude desktop:",
         `  edit  ${machine.desktop}`,
         `  now   ${QUALITHM} mcp`,
@@ -126,7 +127,8 @@ describe("qualithm agents", () => {
           { agent: "gemini-cli", name: "Gemini CLI", status: "not_installed" },
           { agent: "kiro", name: "Kiro", status: "not_installed" },
           { agent: "kimi-code", name: "Kimi Code CLI", status: "not_installed" },
-          { agent: "copilot-cli", name: "Copilot CLI", status: "not_installed" }
+          { agent: "copilot-cli", name: "Copilot CLI", status: "not_installed" },
+          { agent: "zed", name: "Zed", status: "not_installed" }
         ]
       }
     })
@@ -168,7 +170,20 @@ describe("qualithm agents", () => {
       code: "error",
       message: "claude mcp add exited 1: claude broke",
       data: {
-        agents: [{ status: "connected" }, { status: "failed" }, {}, {}, {}, {}, {}, {}, {}, {}, {}]
+        agents: [
+          { status: "connected" },
+          { status: "failed" },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+        ]
       }
     })
   })
@@ -209,7 +224,7 @@ describe("agent tools", () => {
     expect(result).toMatchObject({
       ok: true,
       dryRun: true,
-      data: { agents: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}] }
+      data: { agents: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}] }
     })
     expect(machine.calls).toEqual([])
   })

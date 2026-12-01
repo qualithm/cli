@@ -25,8 +25,8 @@ export const AGENTS_USAGE = `Usage:
   qualithm agents disconnect   remove it again
 
 Connects Claude desktop, Claude Code, the Codex app, the Codex CLI, VS Code (Copilot), Cursor,
-Antigravity, the Gemini CLI, Kiro, the Kimi Code CLI and the Copilot CLI, where installed. Running
-connect again changes nothing. No token is written to any config.
+Antigravity, the Gemini CLI, Kiro, the Kimi Code CLI, the Copilot CLI and Zed, where installed.
+Running connect again changes nothing. No token is written to any config.
 
 Flags:
   --json      print one JSON envelope line

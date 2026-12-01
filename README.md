@@ -151,6 +151,7 @@ This registers `qualithm mcp` with every agent installed on this computer:
 | Kiro              | `~/.kiro/settings/mcp.json`                                |
 | Kimi Code CLI     | `~/.kimi-code/mcp.json`                                    |
 | Copilot CLI       | `~/.copilot/mcp-config.json`                               |
+| Zed               | `context_servers` in Zed's `settings.json`, comments kept  |
 
 Each gets one MCP server named `qualithm` that starts this `qualithm` by its absolute path. No token
 is written to any config: the server uses your `qualithm login` sign-in. Running it again changes
