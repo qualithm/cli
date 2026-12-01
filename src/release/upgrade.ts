@@ -27,7 +27,7 @@ export type Release = {
 }
 
 function packageUrl(registry: string, name: string, version: string): string {
-  return `${registry}/${name.replace("/", "%2f")}/${encodeURIComponent(version)}`
+  return `${registry}/${name.replaceAll("/", "%2f")}/${encodeURIComponent(version)}`
 }
 
 async function getJson(fetch: RegistryFetch, url: string): Promise<unknown> {
