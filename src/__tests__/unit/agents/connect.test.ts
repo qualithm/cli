@@ -67,6 +67,8 @@ function fake(
     codexApp?: boolean
     vscode?: boolean
     cursor?: boolean
+    antigravity?: boolean
+    gemini?: boolean
     fail?: string
     server?: { command: string; args: string[] }
   } = {}
@@ -94,6 +96,12 @@ function fake(
   }
   if (options.cursor === true) {
     mkdirSync(join(home, ".cursor"), { recursive: true })
+  }
+  if (options.antigravity === true) {
+    mkdirSync(join(home, ".gemini", "antigravity"), { recursive: true })
+  }
+  if (options.gemini === true) {
+    put(join(bin, "gemini"), "")
   }
   const calls: string[][] = []
   const claudeJson = join(home, ".claude.json")
@@ -158,7 +166,18 @@ function fake(
 const DESKTOP = ["Library", "Application Support", "Claude", "claude_desktop_config.json"]
 const VSCODE = ["Library", "Application Support", "Code", "User", "mcp.json"]
 const CURSOR = [".cursor", "mcp.json"]
-const ALL = { desktop: true, claude: true, codex: true, codexApp: true, vscode: true, cursor: true }
+const ANTIGRAVITY = [".gemini", "config", "mcp_config.json"]
+const GEMINI = [".gemini", "settings.json"]
+const ALL = {
+  desktop: true,
+  claude: true,
+  codex: true,
+  codexApp: true,
+  vscode: true,
+  cursor: true,
+  antigravity: true,
+  gemini: true
+}
 
 function statuses(result: AgentsResult): Record<string, string> {
   return Object.fromEntries(result.agents.map((a) => [a.agent, a.status]))
@@ -250,7 +269,9 @@ describe("detection", () => {
       "codex-app": "not_installed",
       "codex-cli": "not_installed",
       vscode: "not_installed",
-      cursor: "not_installed"
+      cursor: "not_installed",
+      antigravity: "not_installed",
+      "gemini-cli": "not_installed"
     })
   })
 
@@ -361,6 +382,91 @@ describe("detection", () => {
     expect(result.agents[1]?.config).toBe(join(root, "cc", ".claude.json"))
     expect(result.agents[3]?.config).toBe(join(root, "cx", "config.toml"))
   })
+
+  it("finds Antigravity by its folder or app bundle and writes its global MCP file", async () => {
+    const f = fake({ antigravity: true })
+    put(
+      f.file(...ANTIGRAVITY),
+      JSON.stringify({ mcpServers: { other: { command: "x", args: [] } } })
+    )
+    const result = await connectAgents(f.host, { dryRun: false })
+    expect(statuses(result)).toMatchObject({
+      antigravity: "connected",
+      "gemini-cli": "not_installed"
+    })
+    expect(readJson(f.file(...ANTIGRAVITY))).toEqual({
+      mcpServers: {
+        other: { command: "x", args: [] },
+        qualithm: { command: QUALITHM, args: ["mcp"] }
+      }
+    })
+    // Antigravity's folder under ~/.gemini says nothing about the Gemini CLI.
+    expect(existsSync(f.file(...GEMINI))).toBe(false)
+
+    const bundled = fake()
+    rmSync(bundled.file(".gemini"), { recursive: true, force: true })
+    mkdirSync(join(bundled.root, "Applications", "Antigravity.app"), { recursive: true })
+    expect(statuses(await connectAgents(bundled.host, { dryRun: false })).antigravity).toBe(
+      "connected"
+    )
+  })
+
+  it("reports Antigravity not installed on a Gemini CLI-only machine", async () => {
+    const f = fake({ gemini: true })
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
+      antigravity: "not_installed",
+      "gemini-cli": "connected"
+    })
+    expect(existsSync(f.file(...ANTIGRAVITY))).toBe(false)
+  })
+
+  it("finds the Gemini CLI's gemini.cmd on Windows and Antigravity by its folder on Linux", async () => {
+    const win = fake({ platform: "win32" })
+    put(join(win.root, "bin", "gemini.cmd"), "")
+    const host = { ...win.host, env: { PATH: join(win.root, "bin"), PATHEXT: ".EXE;.CMD" } }
+    expect(statuses(await connectAgents(host, { dryRun: false }))["gemini-cli"]).toBe("connected")
+    expect(readJson(win.file(...GEMINI))).toEqual({
+      mcpServers: { qualithm: { command: QUALITHM, args: ["mcp"] } }
+    })
+
+    const linux = fake({ platform: "linux", antigravity: true })
+    expect(statuses(await connectAgents(linux.host, { dryRun: false })).antigravity).toBe(
+      "connected"
+    )
+  })
+
+  it("leaves a Gemini CLI settings file with comments alone and reports it", async () => {
+    const f = fake()
+    put(f.file(...GEMINI), '{\n  // my theme\n  "theme": "Dracula"\n}\n')
+    const result = await connectAgents(f.host, { dryRun: false })
+    const gemini = result.agents.find((a) => a.agent === "gemini-cli")
+    expect(gemini?.status).toBe("failed")
+    expect(gemini?.error).toMatch(/^gemini cli config .* isn't plain JSON/)
+    expect(readFileSync(f.file(...GEMINI), "utf8")).toContain("// my theme")
+  })
+
+  it("finds the Gemini CLI by its launcher or its settings file, keeping its other settings", async () => {
+    const f = fake({ gemini: true })
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))["gemini-cli"]).toBe("connected")
+    expect(readJson(f.file(...GEMINI))).toEqual({
+      mcpServers: { qualithm: { command: QUALITHM, args: ["mcp"] } }
+    })
+
+    const settings = fake()
+    rmSync(join(settings.root, "bin", "gemini"), { force: true })
+    put(settings.file(...GEMINI), JSON.stringify({ theme: "Dracula", mcpServers: {} }))
+    expect(statuses(await connectAgents(settings.host, { dryRun: false }))["gemini-cli"]).toBe(
+      "connected"
+    )
+    expect(readJson(settings.file(...GEMINI))).toEqual({
+      theme: "Dracula",
+      mcpServers: { qualithm: { command: QUALITHM, args: ["mcp"] } }
+    })
+    expect(statuses(await disconnectAgents(settings.host, { dryRun: false }))["gemini-cli"]).toBe(
+      "removed"
+    )
+    expect(readJson(settings.file(...GEMINI))).toEqual({ theme: "Dracula", mcpServers: {} })
+  })
 })
 
 describe("connect", () => {
@@ -378,7 +484,9 @@ describe("connect", () => {
       "codex-app": "connected",
       "codex-cli": "connected",
       vscode: "connected",
-      cursor: "connected"
+      cursor: "connected",
+      antigravity: "connected",
+      "gemini-cli": "connected"
     })
     expect(result.agents[2]).toMatchObject({ via: "codex-cli" })
     expect(readJson(f.file(...DESKTOP))).toEqual({
@@ -408,7 +516,7 @@ describe("connect", () => {
     const cursor = readFileSync(f.file(...CURSOR), "utf8")
     f.calls.length = 0
     const again = await connectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(6).fill("already_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(8).fill("already_connected"))
     expect(readFileSync(f.file(...VSCODE), "utf8")).toBe(vscode)
     expect(readFileSync(f.file(...CURSOR), "utf8")).toBe(cursor)
     expect(f.calls).toEqual([])
@@ -509,7 +617,7 @@ describe("dry run", () => {
   it("shows every change and writes nothing", async () => {
     const f = fake(ALL)
     const result = await connectAgents(f.host, { dryRun: true })
-    expect(Object.values(statuses(result))).toEqual(Array(6).fill("would_connect"))
+    expect(Object.values(statuses(result))).toEqual(Array(8).fill("would_connect"))
     expect(result.agents[0]).toMatchObject({
       config: f.file(...DESKTOP),
       before: null,
@@ -547,7 +655,7 @@ describe("disconnect", () => {
     await connectAgents(f.host, { dryRun: false })
     f.calls.length = 0
     const result = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(result))).toEqual(Array(6).fill("removed"))
+    expect(Object.values(statuses(result))).toEqual(Array(8).fill("removed"))
     expect(readJson(f.file(...VSCODE))).toEqual({
       servers: { other: { command: "y" } },
       inputs: []
@@ -559,7 +667,7 @@ describe("disconnect", () => {
       ["codex", "mcp", "remove", "qualithm"]
     ])
     const again = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(6).fill("not_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(8).fill("not_connected"))
   })
 
   it("reports the Codex app as not connected when its config has no qualithm table", async () => {
