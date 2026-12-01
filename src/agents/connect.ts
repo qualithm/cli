@@ -22,6 +22,8 @@ export type AgentId =
   | "codex-cli"
   | "vscode"
   | "cursor"
+  | "antigravity"
+  | "gemini-cli"
 
 /** How an agent starts the qualithm MCP server. */
 export type ServerEntry = {
@@ -192,7 +194,9 @@ const NAMES: Readonly<Record<AgentId, string>> = {
   "codex-app": "Codex app",
   "codex-cli": "Codex CLI",
   vscode: "VS Code",
-  cursor: "Cursor"
+  cursor: "Cursor",
+  antigravity: "Antigravity",
+  "gemini-cli": "Gemini CLI"
 }
 
 function isFile(path: string): boolean {
@@ -269,10 +273,11 @@ function settled(
   return dryRun ? "would_connect" : "connected"
 }
 
-// Claude desktop, VS Code and Cursor: a JSON file of MCP servers, edited in place.
+// Claude desktop, VS Code, Cursor, Antigravity and the Gemini CLI: a JSON file of MCP servers,
+// edited in place.
 
 type JsonAgent = {
-  agent: "claude-desktop" | "vscode" | "cursor"
+  agent: "claude-desktop" | "vscode" | "cursor" | "antigravity" | "gemini-cli"
   /** The folder whose presence means the agent is installed. */
   dir: (host: AgentHost) => string
   /** The file that holds the agent's MCP servers. */
@@ -283,6 +288,8 @@ type JsonAgent = {
   extra: Readonly<Record<string, string>>
   /** A macOS app bundle that also means the agent is installed. */
   bundle: string
+  /** Replaces the folder-or-bundle check, for an agent whose folder another agent shares. */
+  installed?: (host: AgentHost) => boolean
 }
 
 /** The per-user settings folder an Electron app keeps under its name. */
@@ -323,12 +330,53 @@ const CURSOR: JsonAgent = {
   bundle: "Cursor.app"
 }
 
+// Antigravity's app, IDE and CLI share one global file; its own folder under ~/.gemini says it ran.
+const ANTIGRAVITY: JsonAgent = {
+  agent: "antigravity",
+  dir: (host) => join(host.home, ".gemini", "antigravity"),
+  config: (host) => join(host.home, ".gemini", "config", "mcp_config.json"),
+  key: "mcpServers",
+  extra: {},
+  bundle: "Antigravity.app"
+}
+
+/**
+ * Finds an executable on the host's own `PATH`, skipping the Windows folders WSL appends under
+ * `/mnt/`: a launcher there runs on Windows and reads Windows' config.
+ */
+function nativeWhich(host: AgentHost, name: string): string | undefined {
+  if (host.platform !== "linux") {
+    return which(host, name)
+  }
+  const PATH = (host.env.PATH ?? "")
+    .split(":")
+    .filter((dir) => !dir.startsWith("/mnt/"))
+    .join(":")
+  return which({ ...host, env: { ...host.env, PATH } }, name)
+}
+
+// The Gemini CLI shares ~/.gemini with Antigravity, so only its launcher or its own settings file
+// say it's installed.
+const GEMINI_CLI: JsonAgent = {
+  agent: "gemini-cli",
+  dir: (host) => join(host.home, ".gemini"),
+  config: (host) => join(host.home, ".gemini", "settings.json"),
+  key: "mcpServers",
+  extra: {},
+  bundle: "",
+  installed: (host) =>
+    nativeWhich(host, "gemini") !== undefined || isFile(join(host.home, ".gemini", "settings.json"))
+}
+
 /**
  * Whether the agent has a settings folder or, on macOS, an app bundle. A `code` or `cursor`
  * launcher on `PATH` doesn't count: in a remote or WSL shell it belongs to an editor that reads
  * another machine's config.
  */
 function jsonInstalled(host: AgentHost, spec: JsonAgent): boolean {
+  if (spec.installed !== undefined) {
+    return spec.installed(host)
+  }
   return existsSync(spec.dir(host)) || appInstalled(host, spec.bundle)
 }
 
@@ -642,7 +690,13 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
   const app = await guard("codex-app", () => codexApp(host, codex, target, server, dryRun))
   const vscode = await guard("vscode", () => jsonAgent(host, VSCODE, target, server, dryRun))
   const cursor = await guard("cursor", () => jsonAgent(host, CURSOR, target, server, dryRun))
-  return { server, agents: [desktop, code, app, codex, vscode, cursor] }
+  const antigravity = await guard("antigravity", () =>
+    jsonAgent(host, ANTIGRAVITY, target, server, dryRun)
+  )
+  const gemini = await guard("gemini-cli", () =>
+    jsonAgent(host, GEMINI_CLI, target, server, dryRun)
+  )
+  return { server, agents: [desktop, code, app, codex, vscode, cursor, antigravity, gemini] }
 }
 
 /**
