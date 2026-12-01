@@ -148,6 +148,9 @@ This registers `qualithm mcp` with every agent installed on this computer:
 | Cursor            | `~/.cursor/mcp.json`                                       |
 | Antigravity       | `~/.gemini/config/mcp_config.json`                         |
 | Gemini CLI        | `~/.gemini/settings.json`                                  |
+| Kiro              | `~/.kiro/settings/mcp.json`                                |
+| Kimi Code CLI     | `~/.kimi-code/mcp.json`                                    |
+| Copilot CLI       | `~/.copilot/mcp-config.json`                               |
 
 Each gets one MCP server named `qualithm` that starts this `qualithm` by its absolute path. No token
 is written to any config: the server uses your `qualithm login` sign-in. Running it again changes

@@ -69,6 +69,9 @@ function fake(
     cursor?: boolean
     antigravity?: boolean
     gemini?: boolean
+    kiro?: boolean
+    kimi?: boolean
+    copilot?: boolean
     fail?: string
     server?: { command: string; args: string[] }
   } = {}
@@ -102,6 +105,15 @@ function fake(
   }
   if (options.gemini === true) {
     put(join(bin, "gemini"), "")
+  }
+  if (options.kiro === true) {
+    mkdirSync(join(home, ".kiro"), { recursive: true })
+  }
+  if (options.kimi === true) {
+    mkdirSync(join(home, ".kimi-code"), { recursive: true })
+  }
+  if (options.copilot === true) {
+    mkdirSync(join(home, ".copilot"), { recursive: true })
   }
   const calls: string[][] = []
   const claudeJson = join(home, ".claude.json")
@@ -168,6 +180,9 @@ const VSCODE = ["Library", "Application Support", "Code", "User", "mcp.json"]
 const CURSOR = [".cursor", "mcp.json"]
 const ANTIGRAVITY = [".gemini", "config", "mcp_config.json"]
 const GEMINI = [".gemini", "settings.json"]
+const KIRO = [".kiro", "settings", "mcp.json"]
+const KIMI = [".kimi-code", "mcp.json"]
+const COPILOT = [".copilot", "mcp-config.json"]
 const ALL = {
   desktop: true,
   claude: true,
@@ -176,7 +191,10 @@ const ALL = {
   vscode: true,
   cursor: true,
   antigravity: true,
-  gemini: true
+  gemini: true,
+  kiro: true,
+  kimi: true,
+  copilot: true
 }
 
 function statuses(result: AgentsResult): Record<string, string> {
@@ -271,7 +289,10 @@ describe("detection", () => {
       vscode: "not_installed",
       cursor: "not_installed",
       antigravity: "not_installed",
-      "gemini-cli": "not_installed"
+      "gemini-cli": "not_installed",
+      kiro: "not_installed",
+      "kimi-code": "not_installed",
+      "copilot-cli": "not_installed"
     })
   })
 
@@ -420,6 +441,115 @@ describe("detection", () => {
     expect(existsSync(f.file(...ANTIGRAVITY))).toBe(false)
   })
 
+  it("connects Kiro, the Kimi Code CLI and the Copilot CLI, each in its own file", async () => {
+    const f = fake({ kiro: true, kimi: true, copilot: true })
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
+      kiro: "connected",
+      "kimi-code": "connected",
+      "copilot-cli": "connected"
+    })
+    const entry = { command: QUALITHM, args: ["mcp"] }
+    expect(readJson(f.file(...KIRO))).toEqual({ mcpServers: { qualithm: entry } })
+    expect(readJson(f.file(...KIMI))).toEqual({ mcpServers: { qualithm: entry } })
+    expect(readJson(f.file(...COPILOT))).toEqual({
+      mcpServers: { qualithm: { type: "local", tools: ["*"], ...entry } }
+    })
+    const again = await connectAgents(f.host, { dryRun: false })
+    expect(statuses(again)).toMatchObject({
+      kiro: "already_connected",
+      "kimi-code": "already_connected",
+      "copilot-cli": "already_connected"
+    })
+  })
+
+  it("finds Kiro by its app bundle, and ignores other tools' kimi and copilot launchers", async () => {
+    const f = fake()
+    mkdirSync(join(f.root, "Applications", "Kiro.app"), { recursive: true })
+    put(join(f.root, "bin", "kimi"), "")
+    put(join(f.root, "bin", "copilot"), "")
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
+      kiro: "connected",
+      "kimi-code": "not_installed",
+      "copilot-cli": "not_installed"
+    })
+    expect(existsSync(f.file(...COPILOT))).toBe(false)
+  })
+
+  it("rewrites a Copilot CLI entry missing type or tools, keeping the user's own settings", async () => {
+    const f = fake({ copilot: true, kiro: true })
+    put(
+      f.file(...COPILOT),
+      JSON.stringify({ mcpServers: { qualithm: { command: QUALITHM, args: ["mcp"] } } })
+    )
+    put(
+      f.file(...KIRO),
+      JSON.stringify({
+        mcpServers: {
+          qualithm: { command: "/old/qualithm", args: ["mcp"], autoApprove: ["list_devices"] }
+        }
+      })
+    )
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
+      kiro: "connected",
+      "copilot-cli": "connected"
+    })
+    expect(readJson(f.file(...COPILOT))).toEqual({
+      mcpServers: { qualithm: { type: "local", tools: ["*"], command: QUALITHM, args: ["mcp"] } }
+    })
+    expect(readJson(f.file(...KIRO))).toEqual({
+      mcpServers: { qualithm: { autoApprove: ["list_devices"], command: QUALITHM, args: ["mcp"] } }
+    })
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
+      kiro: "already_connected",
+      "copilot-cli": "already_connected"
+    })
+  })
+
+  it("follows KIMI_CODE_HOME and COPILOT_HOME, and ignores them when empty", async () => {
+    const f = fake()
+    const kimiHome = join(f.root, "kimi")
+    const copilotHome = join(f.root, "copilot")
+    mkdirSync(kimiHome, { recursive: true })
+    mkdirSync(copilotHome, { recursive: true })
+    const host = {
+      ...f.host,
+      env: { ...f.host.env, KIMI_CODE_HOME: kimiHome, COPILOT_HOME: copilotHome }
+    }
+    expect(statuses(await connectAgents(host, { dryRun: false }))).toMatchObject({
+      "kimi-code": "connected",
+      "copilot-cli": "connected"
+    })
+    expect(existsSync(join(kimiHome, "mcp.json"))).toBe(true)
+    expect(existsSync(join(copilotHome, "mcp-config.json"))).toBe(true)
+    expect(existsSync(f.file(...KIMI))).toBe(false)
+    expect(existsSync(f.file(...COPILOT))).toBe(false)
+
+    const empty = { ...f.host, env: { ...f.host.env, KIMI_CODE_HOME: "", COPILOT_HOME: "" } }
+    expect(statuses(await connectAgents(empty, { dryRun: false }))).toMatchObject({
+      "kimi-code": "not_installed",
+      "copilot-cli": "not_installed"
+    })
+  })
+
+  it("keeps the Copilot CLI's other servers and removes only qualithm", async () => {
+    const f = fake({ copilot: true })
+    put(
+      f.file(...COPILOT),
+      JSON.stringify({
+        mcpServers: { playwright: { type: "local", command: "npx", tools: ["*"] } }
+      })
+    )
+    expect(statuses(await connectAgents(f.host, { dryRun: false }))["copilot-cli"]).toBe(
+      "connected"
+    )
+    expect(statuses(await disconnectAgents(f.host, { dryRun: false }))["copilot-cli"]).toBe(
+      "removed"
+    )
+    expect(readJson(f.file(...COPILOT))).toEqual({
+      mcpServers: { playwright: { type: "local", command: "npx", tools: ["*"] } }
+    })
+  })
+
   it("finds the Gemini CLI's gemini.cmd on Windows and Antigravity by its folder on Linux", async () => {
     const win = fake({ platform: "win32" })
     put(join(win.root, "bin", "gemini.cmd"), "")
@@ -486,7 +616,10 @@ describe("connect", () => {
       vscode: "connected",
       cursor: "connected",
       antigravity: "connected",
-      "gemini-cli": "connected"
+      "gemini-cli": "connected",
+      kiro: "connected",
+      "kimi-code": "connected",
+      "copilot-cli": "connected"
     })
     expect(result.agents[2]).toMatchObject({ via: "codex-cli" })
     expect(readJson(f.file(...DESKTOP))).toEqual({
@@ -516,7 +649,7 @@ describe("connect", () => {
     const cursor = readFileSync(f.file(...CURSOR), "utf8")
     f.calls.length = 0
     const again = await connectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(8).fill("already_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(11).fill("already_connected"))
     expect(readFileSync(f.file(...VSCODE), "utf8")).toBe(vscode)
     expect(readFileSync(f.file(...CURSOR), "utf8")).toBe(cursor)
     expect(f.calls).toEqual([])
@@ -617,7 +750,7 @@ describe("dry run", () => {
   it("shows every change and writes nothing", async () => {
     const f = fake(ALL)
     const result = await connectAgents(f.host, { dryRun: true })
-    expect(Object.values(statuses(result))).toEqual(Array(8).fill("would_connect"))
+    expect(Object.values(statuses(result))).toEqual(Array(11).fill("would_connect"))
     expect(result.agents[0]).toMatchObject({
       config: f.file(...DESKTOP),
       before: null,
@@ -655,7 +788,7 @@ describe("disconnect", () => {
     await connectAgents(f.host, { dryRun: false })
     f.calls.length = 0
     const result = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(result))).toEqual(Array(8).fill("removed"))
+    expect(Object.values(statuses(result))).toEqual(Array(11).fill("removed"))
     expect(readJson(f.file(...VSCODE))).toEqual({
       servers: { other: { command: "y" } },
       inputs: []
@@ -667,7 +800,7 @@ describe("disconnect", () => {
       ["codex", "mcp", "remove", "qualithm"]
     ])
     const again = await disconnectAgents(f.host, { dryRun: false })
-    expect(Object.values(statuses(again))).toEqual(Array(8).fill("not_connected"))
+    expect(Object.values(statuses(again))).toEqual(Array(11).fill("not_connected"))
   })
 
   it("reports the Codex app as not connected when its config has no qualithm table", async () => {
