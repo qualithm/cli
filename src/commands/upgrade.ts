@@ -39,16 +39,17 @@ const OPTIONS = {
 } as const
 
 /**
- * The running compiled binary's path, or undefined when the CLI runs as JavaScript (installed
- * from npm, or from source): Bun serves a compiled binary's own modules from a virtual
- * `$bunfs` root.
+ * The running compiled binary's path, or undefined when npm owns it or the CLI runs as
+ * JavaScript (from source, or npm's fallback): Bun serves a compiled binary's own modules from a
+ * virtual `$bunfs` root, and npm installs its binary under `node_modules`.
  *
  * @param main - the entry module's path (`Bun.main`)
  * @param execPath - `process.execPath`
  * @returns the binary's path, or undefined
  */
 export function compiledExecutable(main: string | undefined, execPath: string): string | undefined {
-  return main !== undefined && /[/\\]\$bunfs[/\\]|~BUN[/\\]/.test(main) ? execPath : undefined
+  const compiled = main !== undefined && /[/\\]\$bunfs[/\\]|~BUN[/\\]/.test(main)
+  return compiled && !/[/\\]node_modules[/\\]/.test(execPath) ? execPath : undefined
 }
 
 function defaultExecutable(): string | undefined {
@@ -105,7 +106,7 @@ async function attempt(
     const executable = "executable" in io ? io.executable : defaultExecutable()
     if (executable === undefined) {
       throw new CliError(
-        `this qualithm runs from npm or source: upgrade it with npm install -g ${MAIN_PACKAGE}@latest`,
+        `npm or source owns this qualithm: upgrade it with npm install -g ${MAIN_PACKAGE}@latest`,
         "error"
       )
     }

@@ -4,6 +4,7 @@
  * integrity, and put its binary in place of the running one.
  */
 import { createHash } from "node:crypto"
+import { existsSync } from "node:fs"
 import { chmod, rename, rm, writeFile } from "node:fs/promises"
 import { gunzipSync } from "node:zlib"
 
@@ -173,8 +174,8 @@ export type UpgradeIo = {
 
 /**
  * Replace a binary with a new one: write it beside the old, then rename it over. Windows can't
- * replace a running executable, so the old one is renamed aside first and removed on the next
- * upgrade.
+ * replace a running executable, so the old one is renamed aside first, put back if the swap
+ * fails, and removed by a later upgrade once nothing runs it.
  *
  * @param path - the binary to replace
  * @param binary - the new binary
@@ -186,14 +187,27 @@ export async function installBinary(
   target: Target
 ): Promise<void> {
   const next = `${path}.new`
-  await writeFile(next, binary)
-  await chmod(next, 0o755)
-  if (target.platform === "win32") {
+  try {
+    await writeFile(next, binary)
+    await chmod(next, 0o755)
+    if (target.platform !== "win32") {
+      await rename(next, path)
+      return
+    }
     const old = `${path}.old`
-    await rm(old, { force: true })
-    await rename(path, old)
+    // A process still running the previous binary holds it open; leave it for the next upgrade.
+    await rm(old, { force: true }).catch(() => undefined)
+    const aside = existsSync(old) ? `${path}.${String(Date.now())}.old` : old
+    await rename(path, aside)
+    try {
+      await rename(next, path)
+    } catch (error) {
+      await rename(aside, path)
+      throw error
+    }
+  } finally {
+    await rm(next, { force: true }).catch(() => undefined)
   }
-  await rename(next, path)
 }
 
 /**

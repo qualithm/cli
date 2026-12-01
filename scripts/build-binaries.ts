@@ -39,8 +39,7 @@ function mainManifest(): PackageManifest {
 }
 
 function build(version: string, targets: readonly Target[], out: string): void {
-  const { license } = mainManifest()
-  const spdx = typeof license === "string" ? license : "UNLICENSED"
+  const main = mainManifest()
   const assets = join(out, "assets")
   mkdirSync(assets, { recursive: true })
   for (const target of targets) {
@@ -65,7 +64,7 @@ function build(version: string, targets: readonly Target[], out: string): void {
     }
     writeFileSync(
       join(dir, "package.json"),
-      `${JSON.stringify(platformManifest(target, version, spdx), null, 2)}\n`
+      `${JSON.stringify(platformManifest(target, version, main), null, 2)}\n`
     )
     copyFileSync(binary, join(assets, assetName(target)))
   }

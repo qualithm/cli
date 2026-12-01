@@ -13,21 +13,31 @@ export type PackageManifest = Record<string, unknown> & {
 }
 
 /**
- * A platform package's `package.json`: only the binary, installable only on its platform.
+ * A platform package's `package.json`: only the binary, installable only on its platform. It
+ * carries the main package's license, repository and homepage, since provenance checks the
+ * repository. A Linux binary links glibc, so npm skips the package on musl and the launcher
+ * runs the JavaScript build.
  *
  * @param target - the platform
  * @param version - the release's version
- * @param license - the main package's license
+ * @param main - the main package's manifest
  * @returns the manifest
  */
-export function platformManifest(target: Target, version: string, license: string): PackageManifest {
+export function platformManifest(
+  target: Target,
+  version: string,
+  main: PackageManifest
+): PackageManifest {
   return {
     name: platformPackage(target),
     version,
     description: `The Qualithm CLI binary for ${target.platform} ${target.arch}.`,
-    license,
+    license: main.license ?? "UNLICENSED",
+    repository: main.repository,
+    homepage: main.homepage,
     os: [target.platform],
     cpu: [target.arch],
+    ...(target.platform === "linux" ? { libc: ["glibc"] } : {}),
     files: [`bin/${binaryName(target)}`],
     preferUnplugged: true
   }

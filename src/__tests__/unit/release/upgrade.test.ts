@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto"
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
@@ -120,13 +129,25 @@ describe("release packages", () => {
   })
 
   it("writes a platform package that installs only on its platform", () => {
-    expect(platformManifest(MAC, "1.2.3", "MIT")).toMatchObject({
+    const main = {
+      name: "@qualithm/cli",
+      version: "0.0.0",
+      license: "MIT",
+      repository: { type: "git", url: "git+https://github.com/qualithm/cli.git" }
+    }
+    expect(platformManifest(MAC, "1.2.3", main)).toMatchObject({
       name: "@qualithm/cli-darwin-arm64",
       version: "1.2.3",
+      license: "MIT",
+      repository: main.repository,
       os: ["darwin"],
       cpu: ["arm64"],
       files: ["bin/qualithm"]
     })
+    expect(platformManifest(MAC, "1.2.3", main).libc).toBeUndefined()
+    expect(platformManifest({ platform: "linux", arch: "x64" }, "1.2.3", main).libc).toEqual([
+      "glibc"
+    ])
   })
 
   it("pins the main package to every platform package at the release's version", () => {
@@ -253,6 +274,16 @@ describe("upgrade", () => {
     await installBinary(executable, new TextEncoder().encode("new"), WINDOWS)
     expect(readFileSync(executable, "utf8")).toBe("new")
     expect(readFileSync(`${executable}.old`, "utf8")).toBe("old")
+    expect(existsSync(`${executable}.new`)).toBe(false)
+  })
+
+  it("sets a running Windows binary aside under a new name when the last one won't go", async () => {
+    const executable = join(dir, "qualithm.exe")
+    writeFileSync(executable, "old")
+    mkdirSync(join(`${executable}.old`, "held"), { recursive: true })
+    await installBinary(executable, new TextEncoder().encode("new"), WINDOWS)
+    expect(readFileSync(executable, "utf8")).toBe("new")
+    expect(readdirSync(dir).filter((name) => /^qualithm\.exe\.\d+\.old$/.test(name))).toHaveLength(1)
   })
 })
 
@@ -343,5 +374,10 @@ describe("qualithm upgrade", () => {
     expect(compiledExecutable("B:\\~BUN\\root\\qualithm.exe", "C:\\q.exe")).toBe("C:\\q.exe")
     expect(compiledExecutable("/home/b/cli/src/bin/qualithm.ts", "/usr/bin/bun")).toBeUndefined()
     expect(compiledExecutable(undefined, "/usr/bin/node")).toBeUndefined()
+  })
+
+  it("leaves a binary npm installed to npm", () => {
+    const npm = "/usr/lib/node_modules/@qualithm/cli-linux-x64/bin/qualithm"
+    expect(compiledExecutable("/$bunfs/root/qualithm", npm)).toBeUndefined()
   })
 })
