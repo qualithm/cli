@@ -83,6 +83,9 @@ describe("qualithm agents", () => {
         "Cursor          not installed",
         "Antigravity     not installed",
         "Gemini CLI      not installed",
+        "Kiro            not installed",
+        "Kimi Code CLI   not installed",
+        "Copilot CLI     not installed",
         "Claude desktop:",
         `  edit  ${machine.desktop}`,
         `  now   ${QUALITHM} mcp`,
@@ -120,7 +123,10 @@ describe("qualithm agents", () => {
           { agent: "vscode", name: "VS Code", status: "not_installed" },
           { agent: "cursor", name: "Cursor", status: "not_installed" },
           { agent: "antigravity", name: "Antigravity", status: "not_installed" },
-          { agent: "gemini-cli", name: "Gemini CLI", status: "not_installed" }
+          { agent: "gemini-cli", name: "Gemini CLI", status: "not_installed" },
+          { agent: "kiro", name: "Kiro", status: "not_installed" },
+          { agent: "kimi-code", name: "Kimi Code CLI", status: "not_installed" },
+          { agent: "copilot-cli", name: "Copilot CLI", status: "not_installed" }
         ]
       }
     })
@@ -161,7 +167,9 @@ describe("qualithm agents", () => {
       ok: false,
       code: "error",
       message: "claude mcp add exited 1: claude broke",
-      data: { agents: [{ status: "connected" }, { status: "failed" }, {}, {}, {}, {}, {}, {}] }
+      data: {
+        agents: [{ status: "connected" }, { status: "failed" }, {}, {}, {}, {}, {}, {}, {}, {}, {}]
+      }
     })
   })
 
@@ -201,7 +209,7 @@ describe("agent tools", () => {
     expect(result).toMatchObject({
       ok: true,
       dryRun: true,
-      data: { agents: [{}, {}, {}, {}, {}, {}, {}, {}] }
+      data: { agents: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}] }
     })
     expect(machine.calls).toEqual([])
   })
