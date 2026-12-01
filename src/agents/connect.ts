@@ -24,6 +24,9 @@ export type AgentId =
   | "cursor"
   | "antigravity"
   | "gemini-cli"
+  | "kiro"
+  | "kimi-code"
+  | "copilot-cli"
 
 /** How an agent starts the qualithm MCP server. */
 export type ServerEntry = {
@@ -196,7 +199,10 @@ const NAMES: Readonly<Record<AgentId, string>> = {
   vscode: "VS Code",
   cursor: "Cursor",
   antigravity: "Antigravity",
-  "gemini-cli": "Gemini CLI"
+  "gemini-cli": "Gemini CLI",
+  kiro: "Kiro",
+  "kimi-code": "Kimi Code CLI",
+  "copilot-cli": "Copilot CLI"
 }
 
 function isFile(path: string): boolean {
@@ -226,6 +232,12 @@ function appInstalled(host: AgentHost, bundle: string): boolean {
   return (
     host.platform === "darwin" && host.applications.some((dir) => existsSync(join(dir, bundle)))
   )
+}
+
+/** A folder an environment variable names, or `fallback` when it's unset or empty. */
+function envDir(host: AgentHost, name: string, fallback: string): string {
+  const value = host.env[name]
+  return value === undefined || value === "" ? fallback : value
 }
 
 function writeAtomic(path: string, text: string): void {
@@ -273,11 +285,19 @@ function settled(
   return dryRun ? "would_connect" : "connected"
 }
 
-// Claude desktop, VS Code, Cursor, Antigravity and the Gemini CLI: a JSON file of MCP servers,
-// edited in place.
+// Claude desktop, VS Code, Cursor, Antigravity, the Gemini CLI, Kiro, the Kimi Code CLI and the
+// Copilot CLI: a JSON file of MCP servers, edited in place.
 
 type JsonAgent = {
-  agent: "claude-desktop" | "vscode" | "cursor" | "antigravity" | "gemini-cli"
+  agent:
+    | "claude-desktop"
+    | "vscode"
+    | "cursor"
+    | "antigravity"
+    | "gemini-cli"
+    | "kiro"
+    | "kimi-code"
+    | "copilot-cli"
   /** The folder whose presence means the agent is installed. */
   dir: (host: AgentHost) => string
   /** The file that holds the agent's MCP servers. */
@@ -285,7 +305,7 @@ type JsonAgent = {
   /** The key the servers sit under. */
   key: "mcpServers" | "servers"
   /** Fields the agent wants on each entry besides `command` and `args`. */
-  extra: Readonly<Record<string, string>>
+  extra: Readonly<Record<string, unknown>>
   /** A macOS app bundle that also means the agent is installed. */
   bundle: string
   /** Replaces the folder-or-bundle check, for an agent whose folder another agent shares. */
@@ -368,6 +388,47 @@ const GEMINI_CLI: JsonAgent = {
     nativeWhich(host, "gemini") !== undefined || isFile(join(host.home, ".gemini", "settings.json"))
 }
 
+// Kiro's IDE and CLI share one user file under ~/.kiro.
+const KIRO: JsonAgent = {
+  agent: "kiro",
+  dir: (host) => join(host.home, ".kiro"),
+  config: (host) => join(host.home, ".kiro", "settings", "mcp.json"),
+  key: "mcpServers",
+  extra: {},
+  bundle: "Kiro.app"
+}
+
+function kimiHome(host: AgentHost): string {
+  return envDir(host, "KIMI_CODE_HOME", join(host.home, ".kimi-code"))
+}
+
+const KIMI_CODE: JsonAgent = {
+  agent: "kimi-code",
+  dir: kimiHome,
+  config: (host) => join(kimiHome(host), "mcp.json"),
+  key: "mcpServers",
+  extra: {},
+  bundle: "",
+  // Its folder, made on first run: the older Kimi CLI installs a `kimi` launcher too.
+  installed: (host) => existsSync(kimiHome(host))
+}
+
+function copilotHome(host: AgentHost): string {
+  return envDir(host, "COPILOT_HOME", join(host.home, ".copilot"))
+}
+
+// A Copilot CLI entry names its transport and the tools it allows; this one allows them all.
+const COPILOT_CLI: JsonAgent = {
+  agent: "copilot-cli",
+  dir: copilotHome,
+  config: (host) => join(copilotHome(host), "mcp-config.json"),
+  key: "mcpServers",
+  extra: { type: "local", tools: ["*"] },
+  bundle: "",
+  // Its folder, made on first run: AWS's Copilot CLI installs a `copilot` launcher too.
+  installed: (host) => existsSync(copilotHome(host))
+}
+
 /**
  * Whether the agent has a settings folder or, on macOS, an app bundle. A `code` or `cursor`
  * launcher on `PATH` doesn't count: in a remote or WSL shell it belongs to an editor that reads
@@ -425,8 +486,12 @@ function jsonAgent(
     }
   }
   const servers = (doc[spec.key] as Record<string, unknown> | undefined) ?? {}
-  const before = SERVER_NAME in servers ? jsonEntry(servers[SERVER_NAME]) : null
-  if (target !== null && sameEntry(before, server)) {
+  const raw = servers[SERVER_NAME]
+  const before = SERVER_NAME in servers ? jsonEntry(raw) : null
+  // An entry missing a field the agent needs (the Copilot CLI's `type` and `tools`) is rewritten.
+  const ours = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}
+  const complete = Object.keys(spec.extra).every((key) => key in ours)
+  if (target !== null && complete && sameEntry(before, server)) {
     return { ...base, status: "already_connected", config, before, after: before }
   }
   if (target === null && before === null) {
@@ -439,7 +504,15 @@ function jsonAgent(
         ? others
         : {
             ...others,
-            [SERVER_NAME]: { ...spec.extra, command: target.command, args: target.args }
+            // Keep the user's own settings on the entry, such as Kiro's autoApprove.
+            [SERVER_NAME]: {
+              ...spec.extra,
+              ...Object.fromEntries(
+                Object.entries(ours).filter(([k]) => !["command", "args", "env"].includes(k))
+              ),
+              command: target.command,
+              args: target.args
+            }
           }
     writeAtomic(config, `${JSON.stringify({ ...doc, [spec.key]: entries }, null, 2)}\n`)
   }
@@ -477,7 +550,7 @@ const CLAUDE_CODE: CliAgent = {
 }
 
 function codexHome(host: AgentHost): string {
-  return host.env.CODEX_HOME ?? join(host.home, ".codex")
+  return envDir(host, "CODEX_HOME", join(host.home, ".codex"))
 }
 
 const CODEX_CLI: CliAgent = {
@@ -696,7 +769,15 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
   const gemini = await guard("gemini-cli", () =>
     jsonAgent(host, GEMINI_CLI, target, server, dryRun)
   )
-  return { server, agents: [desktop, code, app, codex, vscode, cursor, antigravity, gemini] }
+  const kiro = await guard("kiro", () => jsonAgent(host, KIRO, target, server, dryRun))
+  const kimi = await guard("kimi-code", () => jsonAgent(host, KIMI_CODE, target, server, dryRun))
+  const copilot = await guard("copilot-cli", () =>
+    jsonAgent(host, COPILOT_CLI, target, server, dryRun)
+  )
+  return {
+    server,
+    agents: [desktop, code, app, codex, vscode, cursor, antigravity, gemini, kiro, kimi, copilot]
+  }
 }
 
 /**
