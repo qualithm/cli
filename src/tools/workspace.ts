@@ -3,7 +3,6 @@ import {
   CapabilitiesApi,
   ListCapabilitiesTypeEnum,
   RolesApi,
-  SessionsApi,
   ZonesApi
 } from "@qualithm/platform"
 import { z } from "zod"
@@ -66,40 +65,6 @@ export const listRoles = defineTool({
   }
 })
 
-/** Lists the caller's authenticated sessions. */
-export const listSessions = defineTool({
-  name: "list_sessions",
-  description: "List the caller's authenticated sessions.",
-  mutating: false,
-  operations: ["listSessions"],
-  input: {
-    ...pageInput,
-    thisDeviceOnly: z.boolean().optional().describe("list only the session the token belongs to")
-  },
-  run: async (session, input) => {
-    const { thisDeviceOnly, ...page } = input
-    const { data } = await session.client
-      .api(SessionsApi)
-      .listSessions({ ...page, ...(thisDeviceOnly === true ? { thisDevice: "true" } : {}) })
-    return data
-  }
-})
-
-/** Fetches one session. */
-export const getSession = defineTool({
-  name: "get_session",
-  description: "Fetch a single session by id.",
-  mutating: false,
-  operations: ["getSession"],
-  input: { sessionId: z.string().min(1).describe("id of the session to fetch") },
-  run: async (session, input) => {
-    const { data } = await session.client
-      .api(SessionsApi)
-      .getSession({ sessionId: input.sessionId })
-    return data
-  }
-})
-
 /** Reads the caller's notification preferences. */
 export const getCommunicationPreferences = defineTool({
   name: "get_communication_preferences",
@@ -127,13 +92,11 @@ export const listZones = defineTool({
   }
 })
 
-/** Workspace tools: account, sessions, roles, capabilities and zones. */
+/** Workspace tools: account, roles, capabilities and zones. */
 export const workspaceTools: readonly Tool[] = [
   getAccount,
   listCapabilities,
   listRoles,
-  listSessions,
-  getSession,
   getCommunicationPreferences,
   listZones
 ]
