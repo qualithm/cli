@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
 import {
-  createTeam,
   deleteTeam,
   getTeam,
   getTeamDeviceState,
@@ -34,7 +33,6 @@ const STATE = {
 
 const routes = {
   ...DEFAULT_ROUTES,
-  "POST /v1/teams": { status: 201, body: { data: TEAM } },
   "GET /v1/teams/team_1": { status: 200, body: { data: { ...TEAM, id: "team_1" } } },
   "GET /v1/teams/team_2": { status: 200, body: { data: TEAM } },
   "PATCH /v1/teams/team_2": { status: 204 },
@@ -63,7 +61,6 @@ describe("team tools", () => {
   it("registers in Go order", () => {
     expect(teamTools.map((t) => t.name)).toEqual([
       "list_teams",
-      "create_team",
       "get_team",
       "update_team",
       "delete_team",
@@ -75,22 +72,6 @@ describe("team tools", () => {
     const { result, requests } = await call(listTeams, { page: 1, limit: 5 })
     expect(result).toMatchObject({ ok: true, data: { items: [{ id: "team_1" }] } })
     expect(requests).toMatchObject([{ method: "GET", path: "/v1/teams" }])
-  })
-
-  it("creates a team", async () => {
-    const { result, requests } = await call(createTeam, {})
-    expect(result).toMatchObject({ ok: true, data: { id: "team_2", memberRole: "owner" } })
-    expect(requests.at(-1)).toMatchObject({ method: "POST", path: "/v1/teams" })
-  })
-
-  it("plans a team on a dry run", async () => {
-    const { result, requests } = await call(createTeam, { dryRun: true })
-    expect(result).toEqual({
-      ok: true,
-      dryRun: true,
-      action: { method: "POST", path: "/v1/teams" }
-    })
-    expect(requests).toEqual([])
   })
 
   it("fetches the session's team without an id", async () => {
