@@ -16,20 +16,6 @@ export const listTeams = defineTool({
   }
 })
 
-/** Creates a team with the caller as owner. */
-export const createTeam = defineTool({
-  name: "create_team",
-  description:
-    "Create a team with the caller as owner. The platform assigns the initial name; rename it with update_team.",
-  mutating: true,
-  operations: ["createTeam"],
-  input: { ...dryRunInput },
-  run: async (session) => {
-    const { data } = await session.client.api(TeamsApi).createTeam()
-    return data
-  }
-})
-
 /** Fetches a team with the caller's role and permissions in it. */
 export const getTeam = defineTool({
   name: "get_team",
@@ -115,7 +101,6 @@ export const getTeamDeviceState = defineTool({
 /** Team tools: create, inspect, update and delete teams. */
 export const teamTools: readonly Tool[] = [
   listTeams,
-  createTeam,
   getTeam,
   updateTeam,
   deleteTeam,
