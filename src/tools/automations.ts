@@ -319,24 +319,30 @@ export const testAutomation = defineTool({
   }
 })
 
-/** Lists the template catalogue a device's declared capabilities allow. */
+/** Lists the team's template catalogue, or the part a device's declared capabilities allow. */
 export const listAutomationTemplates = defineTool({
   name: "list_automation_templates",
   description:
-    "List the automation template catalogue filtered to what a device declared it can do.",
+    "List the automation template catalogue. Without deviceId, the team's whole catalogue: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
   mutating: false,
-  operations: ["listDeviceAutomationTemplates"],
+  operations: ["listAutomationTemplates", "listDeviceAutomationTemplates"],
   input: {
     deviceId: z
       .string()
       .min(1)
-      .describe("id of the device whose declared capabilities filter the catalogue")
+      .optional()
+      .describe(
+        "id of a device whose declared capabilities filter the catalogue; omit for the team's"
+      )
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
-    const { data } = await session.client
-      .api(AutomationsApi)
-      .listDeviceAutomationTemplates({ teamId, deviceId: input.deviceId })
+    const api = session.client.api(AutomationsApi)
+    if (input.deviceId === undefined) {
+      const { data } = await api.listAutomationTemplates({ teamId })
+      return data
+    }
+    const { data } = await api.listDeviceAutomationTemplates({ teamId, deviceId: input.deviceId })
     return data
   }
 })
