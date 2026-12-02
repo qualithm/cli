@@ -1,6 +1,6 @@
 import type { CredentialStore, StoredLogin } from "../../auth/store.ts"
 import type { CliIo } from "../../cli.ts"
-import type { FetchAPI } from "../../platform.ts"
+import { type FetchAPI, RecentFailures } from "../../platform.ts"
 
 /** One request the fake platform received. */
 export type Recorded = {
@@ -248,6 +248,7 @@ export function capture(
       env: { QUALITHM_API_TOKEN: "qm_tok_x" },
       fetch,
       credentials: memoryStore(),
+      failures: new RecentFailures(),
       ...extra
     },
     out: () => out,

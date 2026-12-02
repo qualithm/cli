@@ -19,12 +19,19 @@ import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
 import { invoiceCommands } from "./commands/invoices.ts"
 import { scopeCommands } from "./commands/scopes.ts"
+import { supportCommands } from "./commands/support.ts"
 import { tokenCommands } from "./commands/tokens.ts"
 import { runUpgrade } from "./commands/upgrade.ts"
 import { type CoreIo, runCore } from "./core/command.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "./envelope.ts"
 import { buildMcpServer, callTool, type SessionFactory } from "./mcp.ts"
-import { type FetchAPI, Session, type SessionConfig } from "./platform.ts"
+import {
+  type FetchAPI,
+  fileFailureStore,
+  RecentFailures,
+  Session,
+  type SessionConfig
+} from "./platform.ts"
 import { nextPage } from "./table.ts"
 import { TOOLS } from "./tools/index.ts"
 import { VERSION } from "./version.ts"
@@ -45,6 +52,8 @@ export type CliIo = {
   agents?: AgentHost
   /** What `qualithm core run` reaches for; defaults to the real machine. @internal */
   core?: Omit<CoreIo, "stdout" | "stderr">
+  /** Where recent failed requests are kept for support tickets; defaults to a file. @internal */
+  failures?: RecentFailures
   /** Where sign-ins are kept; defaults to the OS keychain. @internal */
   credentials?: CredentialStore
   /** What `qualithm login` and refreshes reach for; defaults to the real machine. @internal */
@@ -61,6 +70,7 @@ export const COMMANDS: readonly Command[] = [
   ...enrollmentCommands,
   ...invoiceCommands,
   ...scopeCommands,
+  ...supportCommands,
   ...tokenCommands,
   ...applyCommands
 ]
@@ -116,6 +126,9 @@ Resources and verbs:
   enrollment list | create | revoke <id> | wait <id>
   invoice    document <id>
   scope      list | get <id> | create | update <id> | delete <id>
+  support    known [error-code] | subscribe <id> | unsubscribe <id>
+             open | list | show <id> | reply <id> | close <id>
+             open --subject --message [--error-code a,b] [--request-id x,y] [--no-recent]
   token      list | revoke <id>
   board      list | flash | reset | logs | console
   apply      <manifest.yaml>            idempotent device-as-code reconcile
@@ -130,6 +143,8 @@ Examples:
   qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run
   qualithm authority create --name fleet --kind byo --cert-file ca.pem --dry-run
   qualithm apply fleet.yaml --dry-run
+  qualithm support known zone_closed
+  qualithm support open --subject "writes refused" --message "..." --dry-run
   qualithm board flash
   qualithm board logs --follow
 
@@ -167,6 +182,16 @@ function apiOrigin(io: CliIo, values: Values): string {
 }
 
 const stores = new WeakMap<CliIo, CredentialStore>()
+const failureLogs = new WeakMap<CliIo, RecentFailures>()
+
+function failureLog(io: CliIo): RecentFailures {
+  let failures = io.failures ?? failureLogs.get(io)
+  if (failures === undefined) {
+    failures = new RecentFailures({ store: fileFailureStore() })
+    failureLogs.set(io, failures)
+  }
+  return failures
+}
 
 function credentialStore(io: CliIo): CredentialStore {
   let store = io.credentials ?? stores.get(io)
@@ -199,6 +224,7 @@ function sessionConfig(
   const team = pick(io, values, "team", "QUALITHM_TEAM")
   return {
     userAgent,
+    failures: failureLog(io),
     ...(token === undefined ? { credential: loginSource(io, values) } : { token }),
     ...(baseUrl === undefined ? {} : { baseUrl }),
     ...(team === undefined ? {} : { team }),
