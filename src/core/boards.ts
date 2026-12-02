@@ -164,7 +164,15 @@ function same(a: Running, b: Board): b is Running {
     : sameSerial(a.serialNumber, b.serialNumber)
 }
 
-async function backRunning(deps: BoardDeps, board: Running): Promise<Running> {
+/** Prints how long the board has run since it last started. */
+const UPTIME = "import time\nprint(time.ticks_ms())"
+
+async function backRunning(
+  deps: BoardDeps,
+  board: Running,
+  resetAt: number,
+  restartedSince: (board: Running, at: number) => Promise<boolean>
+): Promise<Running> {
   if (board.state === "esp32") {
     // Its USB-serial bridge or USB JTAG stays on USB while the chip restarts, and the reset
     // already read the chip's boot to the end.
@@ -181,7 +189,11 @@ async function backRunning(deps: BoardDeps, board: Running): Promise<Running> {
       return found
     }
     if (Date.now() >= deadline) {
-      // A board still on USB at the deadline never left it, so it never restarted.
+      // A board can drop off USB and return between two lists, so one never seen gone may still
+      // have restarted: its uptime says.
+      if (!gone && found !== undefined && (await restartedSince(found, resetAt))) {
+        return found
+      }
       throw new CliError(
         gone
           ? "the board didn't come back running MicroPython in time"
@@ -249,6 +261,20 @@ export function boardOps(deps: BoardDeps): BoardOps {
     return port
   }
   const taps = new Taps({ ...deps, open, pick: pickRunning })
+  const restartedSince = async (board: Running, at: number): Promise<boolean> => {
+    const port = await open(board)
+    try {
+      const uptime = Number((await runCode(port, UPTIME, deps.repl)).trim())
+      return Number.isFinite(uptime) && uptime < Date.now() - at
+    } catch (error) {
+      if (error instanceof CliError || error instanceof PortClosedError) {
+        return false
+      }
+      throw error
+    } finally {
+      await port.close()
+    }
+  }
   // A board whose port was released is another program's until it's reconnected.
   const refuse = (board: Board): void => {
     if (board.serialNumber !== undefined && taps.isReleased(board.serialNumber)) {
@@ -294,13 +320,14 @@ export function boardOps(deps: BoardDeps): BoardOps {
       }),
     reset: async (serialNumber) =>
       taps.hold(async () => {
+        const resetAt = Date.now()
         const { board } = await withBoard(serialNumber, async (port, target) => {
           await resetBoard(port, deps.repl)
           if (target.state === "esp32") {
             await awaitBoot(port, deps)
           }
         })
-        return ref(await backRunning(deps, board))
+        return ref(await backRunning(deps, board, resetAt, restartedSince))
       }),
     run: async (serialNumber, code) =>
       taps.hold(async () => {
