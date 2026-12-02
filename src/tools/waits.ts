@@ -97,7 +97,7 @@ async function enrollment(session: Session, enrollmentId: string): Promise<Enrol
 export const waitForDevice = defineTool({
   name: "wait_for_device",
   description:
-    "Wait until a device is online and return its state. Fails with code timeout if it is not online in time.",
+    "Wait until a device is online and return its state. Fails at once with code conflict if a member parked it, and with code timeout if it is not online in time.",
   mutating: false,
   operations: ["getDevice", "listTeamDeviceStates"],
   input: {
@@ -107,10 +107,19 @@ export const waitForDevice = defineTool({
   run: async (session, input) => {
     const teamId = await session.teamId()
     // A wrong id fails now with not_found rather than at the time-out.
-    await session.client.api(DevicesApi).getDevice({ teamId, deviceId: input.deviceId })
+    const { data: device } = await session.client
+      .api(DevicesApi)
+      .getDevice({ teamId, deviceId: input.deviceId })
+    // A member's park holds until a member lifts it; an idle park lifts when the device connects.
+    if (device.parkedReason === "member") {
+      throw new CliError(
+        `device ${input.deviceId} is parked by a member: unpark it with update_device, then wait again`,
+        "conflict"
+      )
+    }
     return until(
       input.timeoutSeconds ?? 300,
-      `device ${input.deviceId} not online: check it is powered and has its credentials, then wait again`,
+      `device ${input.deviceId} not online: check it is powered and has its credentials, then wait again. If the team is at its plan's connected-device limit, get_usage shows it`,
       async () => {
         const state = await deviceState(session, input.deviceId)
         return state?.online === true ? state : undefined

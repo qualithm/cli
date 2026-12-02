@@ -123,7 +123,36 @@ describe("wait_for_device", () => {
     )
     expect(result).toMatchObject({ ok: false, code: "timeout" })
     expect(result.message).toContain("device dev_1 not online")
+    expect(result.message).toContain("connected-device limit, get_usage shows it")
   }, 5000)
+
+  it("fails with conflict at once when a member parked the device", async () => {
+    const parked = { ...DEVICE, parkedAt: "2026-11-01T00:00:00.000Z", parkedReason: "member" }
+    const { result, requests } = await call(
+      waitForDevice,
+      { deviceId: "dev_1" },
+      { "GET /v1/teams/team_1/devices/dev_1": { status: 200, body: { data: parked } } }
+    )
+    expect(result).toMatchObject({ ok: false, code: "conflict" })
+    expect(result.message).toBe(
+      "device dev_1 is parked by a member: unpark it with update_device, then wait again"
+    )
+    expect(requests.some((r) => r.path.endsWith("/device-states"))).toBe(false)
+    expect(slept).toEqual([])
+  })
+
+  it("keeps waiting for an idle-parked device, whose park lifts when it connects", async () => {
+    const parked = { ...DEVICE, parkedAt: "2026-11-01T00:00:00.000Z", parkedReason: "idle" }
+    const { result } = await call(
+      waitForDevice,
+      { deviceId: "dev_1" },
+      {
+        "GET /v1/teams/team_1/devices/dev_1": { status: 200, body: { data: parked } },
+        [STATES]: [states([state("dev_1", false)]), states([state("dev_1", true)])]
+      }
+    )
+    expect(result).toMatchObject({ ok: true, data: { deviceId: "dev_1", online: true } })
+  })
 
   it("fails with not_found for an unknown device without waiting", async () => {
     const { result } = await call(waitForDevice, { deviceId: "dev_9" }, {})
