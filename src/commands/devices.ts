@@ -182,6 +182,7 @@ export const deviceCommands: readonly Command[] = [
           ["name", dash(device.name)],
           ["scope", device.scopeId],
           ["parkedAt", when(device.parkedAt)],
+          ["parkedReason", dash(device.parkedReason)],
           ["createdAt", when(device.createdAt)]
         ]) +
         levelLines(device) +

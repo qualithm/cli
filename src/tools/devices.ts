@@ -82,7 +82,7 @@ export const updateDevice = defineTool({
       .boolean()
       .optional()
       .describe(
-        "true to park the device: it stops connecting and counting against the active-device limit, while its credentials and history survive; false to return it to active"
+        "true to park the device: it stops connecting or writing until a member unparks it, and its credentials and history stay; false to return it to active"
       ),
     ...dryRunInput
   },
