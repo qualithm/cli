@@ -68,7 +68,26 @@ describe("device", () => {
   it("shows one device", async () => {
     const c = capture()
     expect(await run(["device", "show", "dev_1"], c.io)).toBe(0)
-    expect(c.out()).toMatch(/^id\s+dev_1\nname\s+sensor\nscope\s+spc_1\nparkedAt\s+-\n/)
+    expect(c.out()).toMatch(
+      /^id\s+dev_1\nname\s+sensor\nscope\s+spc_1\nparkedAt\s+-\nparkedReason\s+-\n/
+    )
+  })
+
+  it("shows why a device is parked", async () => {
+    const parked = {
+      ...DEVICE,
+      parkedAt: "2026-11-01T00:00:00.000Z",
+      parkedReason: "idle"
+    }
+    const c = capture(
+      {},
+      {
+        ...DEFAULT_ROUTES,
+        "GET /v1/teams/team_1/devices/dev_1": { status: 200, body: { data: parked } }
+      }
+    )
+    expect(await run(["device", "get", "dev_1"], c.io)).toBe(0)
+    expect(c.out()).toMatch(/parkedAt\s+2026-11-01T00:00:00.000Z\nparkedReason\s+idle\n/)
   })
 
   it("prints a development device's level and each check, with the fix for a failing one", async () => {

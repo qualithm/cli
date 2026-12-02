@@ -224,24 +224,125 @@ export const listAutomationRuns = defineTool({
   }
 })
 
-/** Lists the template catalogue a device's declared capabilities allow. */
+const sample = z
+  .looseObject({
+    metrics: z
+      .record(z.string(), z.number())
+      .optional()
+      .describe("the metrics the sample reports, by name"),
+    topic: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("the topic it stands for; the trigger's own when omitted"),
+    state: z
+      .enum(["online", "offline"])
+      .optional()
+      .describe("the connectivity state it stands for; the device's when omitted")
+  })
+  .optional()
+  .describe("a reading to test against in place of the device's latest")
+
+/** Tests a saved automation, or a draft, against a device's latest reading or a sample. */
+export const testAutomation = defineTool({
+  name: "test_automation",
+  description:
+    "Test what an automation would do with a device's latest reading, or a sample, without running it: whether it would fire, why not, each comparison and the actions it would take. Nothing is run, recorded or counted. Pass automationId for a saved automation, or a draft's payload or template.",
+  mutating: false,
+  operations: ["testAutomation", "testDraftAutomation"],
+  input: {
+    automationId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("id of the saved automation to test; omit to test a draft"),
+    name: z.string().min(1).optional().describe("the draft's name"),
+    scopeId: scopeId("the draft's scope id; omit for team-wide"),
+    payload: payload("the draft's trigger+chain document; exclusive with template"),
+    template: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("id of the catalogue template the draft expands; exclusive with payload"),
+    params: params("the draft's template slot values, used with template"),
+    deviceId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "id of the device whose latest reading to test against; the trigger's own device when omitted, and required for a draft without a sample"
+      ),
+    sample
+  },
+  run: async (session, input) => {
+    exclusive(input)
+    const draft = [input.name, input.scopeId, input.payload, input.template, input.params]
+    if (input.automationId !== undefined && draft.some((field) => field !== undefined)) {
+      throw new CliError(
+        "a saved automation is tested as saved: drop name, scopeId, payload, template and params, or drop automationId to test a draft"
+      )
+    }
+    if (
+      input.automationId === undefined &&
+      input.payload === undefined &&
+      input.template === undefined
+    ) {
+      throw new CliError("one of automationId, payload or template is required")
+    }
+    const reading = {
+      ...(input.deviceId === undefined ? {} : { deviceId: input.deviceId }),
+      ...(input.sample === undefined ? {} : { sample: input.sample })
+    }
+    const teamId = await session.teamId()
+    const api = session.client.api(AutomationsApi)
+    if (input.automationId !== undefined) {
+      const { data } = await api.testAutomation({
+        teamId,
+        automationId: input.automationId,
+        testAutomationRequest: reading
+      })
+      return data
+    }
+    const payload = input.payload === undefined ? undefined : automationPayload(input.payload)
+    const { data } = await api.testDraftAutomation({
+      teamId,
+      testDraftAutomationRequest: {
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.scopeId === undefined ? {} : { scopeId: input.scopeId }),
+        ...(payload === undefined ? {} : { payload }),
+        ...(input.template === undefined ? {} : { template: input.template }),
+        ...(input.params === undefined ? {} : { params: input.params }),
+        ...reading
+      }
+    })
+    return data
+  }
+})
+
+/** Lists the team's template catalogue, or the part a device's declared capabilities allow. */
 export const listAutomationTemplates = defineTool({
   name: "list_automation_templates",
   description:
-    "List the automation template catalogue filtered to what a device declared it can do.",
+    "List the automation template catalogue. Without deviceId, the team's whole catalogue: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
   mutating: false,
-  operations: ["listDeviceAutomationTemplates"],
+  operations: ["listAutomationTemplates", "listDeviceAutomationTemplates"],
   input: {
     deviceId: z
       .string()
       .min(1)
-      .describe("id of the device whose declared capabilities filter the catalogue")
+      .optional()
+      .describe(
+        "id of a device whose declared capabilities filter the catalogue; omit for the team's"
+      )
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
-    const { data } = await session.client
-      .api(AutomationsApi)
-      .listDeviceAutomationTemplates({ teamId, deviceId: input.deviceId })
+    const api = session.client.api(AutomationsApi)
+    if (input.deviceId === undefined) {
+      const { data } = await api.listAutomationTemplates({ teamId })
+      return data
+    }
+    const { data } = await api.listDeviceAutomationTemplates({ teamId, deviceId: input.deviceId })
     return data
   }
 })
@@ -299,6 +400,7 @@ export const automationTools: readonly Tool[] = [
   deleteAutomation,
   runAutomation,
   listAutomationRuns,
+  testAutomation,
   listAutomationTemplates,
   triggerAutomation,
   createAutomationTriggerSecret

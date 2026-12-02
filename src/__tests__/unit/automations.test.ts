@@ -12,6 +12,7 @@ import {
   listAutomations,
   listAutomationTemplates,
   runAutomation,
+  testAutomation,
   triggerAutomation,
   updateAutomation
 } from "../../tools/automations.ts"
@@ -66,6 +67,25 @@ const TEMPLATE = {
   slots: []
 }
 
+const TEST = {
+  matched: false,
+  reason: "trigger_not_matched",
+  device: { id: "dev_1", scopeId: "spc_1", online: true, lastSeenAt: "2026-10-01T00:00:00.000Z" },
+  reading: { source: "latest", metrics: { temp: 21 }, seenAt: "2026-10-01T00:00:00.000Z" },
+  trigger: { type: "telemetry", matched: false },
+  compared: [{ index: 0, metric: "temp", op: "gt", expected: 30, actual: 21, passed: false }],
+  steps: [],
+  actions: [],
+  decisions: DECISIONS
+}
+
+const TEAM_TEMPLATE = {
+  ...TEMPLATE,
+  needs: ["reading"],
+  usable: true,
+  devices: ["dev_1"]
+}
+
 const page = (items: unknown[]): { data: Record<string, unknown> } => ({
   data: { items, current: 1, last: 1, total: items.length, limit: 20 }
 })
@@ -79,10 +99,13 @@ const ROUTES = {
   "DELETE /v1/teams/team_1/automations/auto_1": { status: 204 },
   "POST /v1/teams/team_1/automations/auto_1/runs": { status: 202, body: { data: { id: "run_1" } } },
   "GET /v1/teams/team_1/automations/auto_1/runs": { status: 200, body: page([RUN, FIRED]) },
+  "GET /v1/teams/team_1/automation-templates": { status: 200, body: { data: [TEAM_TEMPLATE] } },
   "GET /v1/teams/team_1/devices/dev_1/automation-templates": {
     status: 200,
     body: { data: [TEMPLATE] }
   },
+  "POST /v1/teams/team_1/automations/auto_1/test": { status: 200, body: { data: TEST } },
+  "POST /v1/teams/team_1/automations/test": { status: 200, body: { data: TEST } },
   "POST /v1/automations/trigger": { status: 202, body: { data: { runId: "run_2" } } },
   "POST /v1/teams/team_1/automations/auto_1/trigger-secret": {
     status: 201,
@@ -125,6 +148,7 @@ describe("automation tools", () => {
       "delete_automation",
       "run_automation",
       "list_automation_runs",
+      "test_automation",
       "list_automation_templates",
       "trigger_automation",
       "create_automation_trigger_secret"
@@ -301,6 +325,15 @@ describe("automation tools", () => {
     expect((await call(listAutomationRuns, {})).result).toMatchObject({ code: "usage" })
   })
 
+  it("lists the team's catalogue with what each template needs and which devices can use it", async () => {
+    const { result, requests } = await call(listAutomationTemplates, {})
+    expect(result).toMatchObject({
+      ok: true,
+      data: [{ id: "tpl_1", needs: ["reading"], usable: true, devices: ["dev_1"] }]
+    })
+    expect(requests.at(-1)?.path).toBe("/v1/teams/team_1/automation-templates")
+  })
+
   it("lists a device's templates", async () => {
     const { result, requests } = await call(listAutomationTemplates, { deviceId: "dev_1" })
     expect(result).toMatchObject({ ok: true, data: [{ id: "tpl_1" }] })
@@ -343,5 +376,79 @@ describe("automation tools", () => {
     expect(result).toMatchObject({ ok: true, data: { secret: "qma_s" } })
     const dry = await call(createAutomationTriggerSecret, { automationId: "auto_1", dryRun: true })
     planned(dry.result, "POST", "/v1/teams/team_1/automations/auto_1/trigger-secret")
+  })
+})
+
+describe("test_automation", () => {
+  it("tests a saved automation against a device's latest reading", async () => {
+    const { result, requests } = await call(testAutomation, {
+      automationId: "auto_1",
+      deviceId: "dev_1"
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      data: { matched: false, reason: "trigger_not_matched", decisions: DECISIONS }
+    })
+    expect(requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/teams/team_1/automations/auto_1/test",
+      body: { deviceId: "dev_1" }
+    })
+  })
+
+  it("tests a saved automation against a sample", async () => {
+    const sample = { metrics: { temp: 31 }, state: "online" }
+    const { requests } = await call(testAutomation, { automationId: "auto_1", sample })
+    expect(requests.at(-1)?.body).toEqual({ sample })
+  })
+
+  it("tests a draft payload", async () => {
+    const input = { name: "hot", scopeId: "spc_1", payload: PAYLOAD, deviceId: "dev_1" }
+    const { result, requests } = await call(testAutomation, input)
+    expect(result.ok).toBe(true)
+    expect(requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/teams/team_1/automations/test",
+      body: { name: "hot", scopeId: "spc_1", payload: PAYLOAD, deviceId: "dev_1" }
+    })
+  })
+
+  it("tests a draft template", async () => {
+    const input = { template: "tpl_1", params: { threshold: 30 }, sample: { metrics: { t: 1 } } }
+    const { requests } = await call(testAutomation, input)
+    expect(requests.at(-1)?.body).toEqual({
+      template: "tpl_1",
+      params: { threshold: 30 },
+      sample: { metrics: { t: 1 } }
+    })
+  })
+
+  it("refuses draft fields with a saved automation", async () => {
+    const { result, requests } = await call(testAutomation, {
+      automationId: "auto_1",
+      payload: PAYLOAD
+    })
+    expect(result).toMatchObject({ ok: false, code: "usage" })
+    expect(requests).toEqual([])
+  })
+
+  it("refuses a test with nothing to test", async () => {
+    const { result, requests } = await call(testAutomation, { deviceId: "dev_1" })
+    expect(result).toMatchObject({
+      ok: false,
+      code: "usage",
+      message: "one of automationId, payload or template is required"
+    })
+    expect(requests).toEqual([])
+  })
+
+  it("refuses a payload and a template together", async () => {
+    const { result } = await call(testAutomation, { payload: PAYLOAD, template: "tpl_1" })
+    expect(result).toMatchObject({ ok: false, code: "usage" })
+  })
+
+  it("is read-only and names both operations", () => {
+    expect(testAutomation.mutating).toBe(false)
+    expect(testAutomation.operations).toEqual(["testAutomation", "testDraftAutomation"])
   })
 })

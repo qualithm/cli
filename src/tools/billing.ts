@@ -38,6 +38,28 @@ export const listInvoices = defineTool({
 })
 
 /**
+ * Gets the link to an invoice's document. Read-only despite the POST: the platform builds the
+ * document on the first request and returns the same link after.
+ */
+export const getInvoiceDocument = defineTool({
+  name: "get_invoice_document",
+  description:
+    "Get the link to an invoice's document (its PDF). status is ready with the url, or generating while it is built on first request: call again in a few seconds. Read-only.",
+  mutating: false,
+  operations: ["createInvoiceDocument"],
+  input: {
+    invoiceId: z.string().min(1).describe("id of the invoice, from list_invoices")
+  },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client
+      .api(BillingApi)
+      .createInvoiceDocument({ teamId, invoiceId: input.invoiceId })
+    return data
+  }
+})
+
+/**
  * Prices a tier change without applying it. Read-only despite the POST, so it takes no `dryRun`:
  * money-moving billing operations stay human-only.
  */
@@ -57,4 +79,9 @@ export const previewTierChange = defineTool({
 })
 
 /** Billing tools. */
-export const billingTools: readonly Tool[] = [getBillingSummary, listInvoices, previewTierChange]
+export const billingTools: readonly Tool[] = [
+  getBillingSummary,
+  listInvoices,
+  getInvoiceDocument,
+  previewTierChange
+]
