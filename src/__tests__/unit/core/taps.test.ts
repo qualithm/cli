@@ -106,7 +106,30 @@ describe("Taps", () => {
 
   it("returns nothing new when the wait ends quietly", async () => {
     const { taps: t } = taps([new StreamPort()])
-    expect(await t.logs(undefined, 5, 5, 10)).toMatchObject({ chunks: [], next: 5 })
+    expect(await t.logs(undefined, 0, 5, 10)).toMatchObject({ chunks: [], next: 0 })
+  })
+
+  it("reads everything kept when the cursor came from an earlier core", async () => {
+    const port = new StreamPort()
+    const { taps: t } = taps([port])
+    port.say("a")
+    port.say("b")
+    await t.logs(undefined, 0, 1000, 10)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const page = await t.logs(undefined, 40, 0, 10)
+    expect(page.chunks.map((c) => c.text)).toEqual(["a", "b"])
+    expect(page).toMatchObject({ next: 2, more: false })
+  })
+
+  it("still reads only newer output from a cursor at or below the latest", async () => {
+    const port = new StreamPort()
+    const { taps: t } = taps([port])
+    port.say("a")
+    port.say("b")
+    await t.logs(undefined, 0, 1000, 10)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect((await t.logs(undefined, 1, 0, 10)).chunks.map((c) => c.text)).toEqual(["b"])
+    expect(await t.logs(undefined, 2, 0, 10)).toMatchObject({ chunks: [], next: 2 })
   })
 
   it("keeps a character split across reads whole", async () => {
