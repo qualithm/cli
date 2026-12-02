@@ -86,7 +86,7 @@ export function parseMounts(text: string): Map<string, string> {
 type Lsblk = { mountpoint?: string | null; serial?: string | null; children?: Lsblk[] }
 
 /**
- * Reads `lsblk -J -o PATH,SERIAL,MOUNTPOINT` output into each mount point's disk serial number.
+ * Reads `lsblk -J -o NAME,PATH,SERIAL,MOUNTPOINT` output into each mount point's disk serial number.
  *
  * @param text - the `lsblk` output
  * @returns the serial number of the disk under each mount point
@@ -131,7 +131,7 @@ async function bootselSerials(host: DiscoverHost): Promise<Map<string, string>> 
       return serials
     }
     if (host.platform === "linux") {
-      return parseLsblk(await host.run("lsblk", ["-J", "-o", "PATH,SERIAL,MOUNTPOINT"]))
+      return parseLsblk(await host.run("lsblk", ["-J", "-o", "NAME,PATH,SERIAL,MOUNTPOINT"]))
     }
   } catch {
     // The drive is still listed, only without its serial number.
