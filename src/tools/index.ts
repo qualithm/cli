@@ -74,6 +74,9 @@ export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
   addSupportTicketMessage: "qualithm/pm#4401",
   closeSupportTicket: "qualithm/pm#4401",
   getSupportTicket: "qualithm/pm#4401",
+  listKnownProblems: "qualithm/pm#4401",
   listSupportTickets: "qualithm/pm#4401",
-  openSupportTicket: "qualithm/pm#4401"
+  openSupportTicket: "qualithm/pm#4401",
+  subscribeKnownProblem: "qualithm/pm#4401",
+  unsubscribeKnownProblem: "qualithm/pm#4401"
 }
