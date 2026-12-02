@@ -107,7 +107,7 @@ Flags, accepted by every verb before or after its arguments:
 
 Resources and verbs:
   authority  list | create | revoke <id>
-  automation runs <id>
+  automation runs <id> | test <id> [--device <id>]
   credential list | create | cert | rotate | revoke
   device     list | get <id> | state | wait <id> | create | update <id> | delete <id>
   enrollment list | create | revoke <id> | wait <id>

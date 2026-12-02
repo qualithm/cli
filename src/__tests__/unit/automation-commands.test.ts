@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { run } from "../../cli.ts"
 import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
-import { listAutomationRuns } from "../../tools/automations.ts"
+import { listAutomationRuns, testAutomation } from "../../tools/automations.ts"
 import { capture, DEFAULT_ROUTES, fakePlatform } from "./fake-platform.ts"
 
 const QUIET = {
@@ -82,5 +82,83 @@ describe("qualithm automation runs", () => {
     const c = capture({}, ROUTES)
 
     expect(await run(["automation", "runs"], c.io)).toBe(2)
+  })
+})
+
+const TESTED = {
+  matched: false,
+  reason: "condition_halted",
+  device: null,
+  reading: { source: "latest", metrics: { temp: 21 }, seenAt: null },
+  trigger: { type: "telemetry", matched: true },
+  compared: [
+    { index: 1, metric: "temp", op: "gt", expected: 30, actual: 21, passed: false },
+    { index: 2, metric: "rh", op: "lt", expected: 80, actual: null, passed: false }
+  ],
+  steps: [],
+  actions: [{ index: 3, type: "notify", config: {} }],
+  decisions: FIRED.decisions
+}
+
+const TEST_ROUTES = {
+  ...DEFAULT_ROUTES,
+  "POST /v1/teams/team_1/automations/auto_1/test": { status: 200, body: { data: TESTED } }
+}
+
+describe("qualithm automation test", () => {
+  it("prints the verdict, each comparison, the actions and the decisions", async () => {
+    const c = capture({}, TEST_ROUTES)
+
+    expect(await run(["automation", "test", "auto_1", "--device", "dev_1"], c.io)).toBe(0)
+
+    const out = c.out()
+    expect(out).toMatch(/^Would not fire: condition halted\n/)
+    expect(out).toMatch(/METRIC\s+OP\s+EXPECTED\s+ACTUAL\s+PASSED\n/)
+    expect(out).toMatch(/temp\s+gt\s+30\s+21\s+no\n/)
+    expect(out).toMatch(/rh\s+lt\s+80\s+-\s+no\n/)
+    expect(out).toMatch(/ACTION\nnotify\n/)
+    expect(out).toContain(
+      "\nDecided for this test\nChannel  push  https://docs.qualithm.com/notifications\n"
+    )
+  })
+
+  it("says when it would fire, with no comparisons or actions", async () => {
+    const fired = {
+      ...TESTED,
+      matched: true,
+      reason: undefined,
+      compared: [],
+      actions: [],
+      decisions: []
+    }
+    const c = capture(
+      {},
+      {
+        ...DEFAULT_ROUTES,
+        "POST /v1/teams/team_1/automations/auto_1/test": { status: 200, body: { data: fired } }
+      }
+    )
+
+    expect(await run(["automation", "test", "auto_1"], c.io)).toBe(0)
+    expect(c.out()).toBe("Would fire\n")
+  })
+
+  it("returns the same data as test_automation with --json", async () => {
+    const c = capture({}, TEST_ROUTES)
+    expect(await run(["automation", "test", "auto_1", "--json"], c.io)).toBe(0)
+
+    const fake = fakePlatform(TEST_ROUTES)
+    const tool = await callTool(
+      testAutomation,
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: fake.fetch, dryRun }),
+      { automationId: "auto_1" }
+    )
+    expect(JSON.parse(c.out())).toEqual(JSON.parse(JSON.stringify(tool)))
+  })
+
+  it("asks for the automation id", async () => {
+    const c = capture({}, TEST_ROUTES)
+
+    expect(await run(["automation", "test"], c.io)).toBe(2)
   })
 })
