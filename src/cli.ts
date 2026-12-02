@@ -12,6 +12,7 @@ import { type AuthIo, runAuth } from "./commands/auth.ts"
 import { authorityCommands } from "./commands/authorities.ts"
 import { automationCommands } from "./commands/automations.ts"
 import { type BoardIo, runBoard } from "./commands/boards.ts"
+import { capabilityCommands } from "./commands/capabilities.ts"
 import type { Command, ToolCommand } from "./commands/command.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { deviceCommands } from "./commands/devices.ts"
@@ -53,6 +54,7 @@ export type CliIo = {
 export const COMMANDS: readonly Command[] = [
   ...authorityCommands,
   ...automationCommands,
+  ...capabilityCommands,
   ...credentialCommands,
   ...deviceCommands,
   ...enrollmentCommands,
@@ -64,6 +66,7 @@ export const COMMANDS: readonly Command[] = [
 const RESOURCE_ALIASES: Readonly<Record<string, string>> = {
   authorities: "authority",
   automations: "automation",
+  capabilities: "capability",
   credentials: "credential",
   devices: "device",
   enrollments: "enrollment",

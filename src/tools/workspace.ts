@@ -7,7 +7,8 @@ import {
 } from "@qualithm/platform"
 import { z } from "zod"
 
-import { defineTool, pageInput, type Tool } from "./tool.ts"
+import { CliError } from "../envelope.ts"
+import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 
 const capabilityTypes = Object.values(ListCapabilitiesTypeEnum) as [
   ListCapabilitiesTypeEnum,
@@ -48,6 +49,45 @@ export const listCapabilities = defineTool({
     const { data } = await session.client
       .api(CapabilitiesApi)
       .listCapabilities({ teamId, ...input })
+    return data
+  }
+})
+
+/** Renames or retags a capability. */
+export const updateCapability = defineTool({
+  name: "update_capability",
+  description:
+    "Rename or retag a device capability. Tags replace the capability's current set: an empty list clears them.",
+  mutating: true,
+  operations: ["updateCapability"],
+  input: {
+    capabilityId: z.string().min(1).describe("id of the capability to update"),
+    name: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe("new display name; null clears it, so the capability shows its key"),
+    tags: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("the capability's tags, replacing the current set; [] clears them"),
+    ...dryRunInput
+  },
+  run: async (session, input) => {
+    const { capabilityId, name, tags } = input
+    if (name === undefined && tags === undefined) {
+      throw new CliError("set name or tags")
+    }
+    const teamId = await session.teamId()
+    const { data } = await session.client.api(CapabilitiesApi).updateCapability({
+      teamId,
+      capabilityId,
+      updateCapabilityRequest: {
+        ...(name === undefined ? {} : { name }),
+        ...(tags === undefined ? {} : { tags })
+      }
+    })
     return data
   }
 })
@@ -96,6 +136,7 @@ export const listZones = defineTool({
 export const workspaceTools: readonly Tool[] = [
   getAccount,
   listCapabilities,
+  updateCapability,
   listRoles,
   getCommunicationPreferences,
   listZones

@@ -74,6 +74,5 @@ export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
   createInvoiceDocument: "qualithm/pm#4077",
   listAutomationTemplates: "qualithm/pm#4063",
   testAutomation: "qualithm/pm#4062",
-  testDraftAutomation: "qualithm/pm#4062",
-  updateCapability: "qualithm/pm#4064"
+  testDraftAutomation: "qualithm/pm#4062"
 }

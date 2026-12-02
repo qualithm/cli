@@ -24,8 +24,9 @@ export const AGENTS_USAGE = `Usage:
   qualithm agents connect      register qualithm mcp with every agent on this computer
   qualithm agents disconnect   remove it again
 
-Connects Claude desktop, Claude Code, the Codex app, the Codex CLI, VS Code (Copilot) and Cursor,
-where installed. Running connect again changes nothing. No token is written to any config.
+Connects Claude desktop, Claude Code, the Codex app, the Codex CLI, VS Code (Copilot), Cursor,
+Antigravity, the Gemini CLI, Kiro, the Kimi Code CLI, the Copilot CLI and Zed, where installed.
+Running connect again changes nothing. No token is written to any config.
 
 Flags:
   --json      print one JSON envelope line

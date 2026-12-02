@@ -146,6 +146,12 @@ This registers `qualithm mcp` with every agent installed on this computer:
 | Codex CLI and app | `codex mcp add`, or `~/.codex/config.toml` without the CLI |
 | VS Code (Copilot) | the user `mcp.json`, beside VS Code's `settings.json`      |
 | Cursor            | `~/.cursor/mcp.json`                                       |
+| Antigravity       | `~/.gemini/config/mcp_config.json`                         |
+| Gemini CLI        | `~/.gemini/settings.json`                                  |
+| Kiro              | `~/.kiro/settings/mcp.json`                                |
+| Kimi Code CLI     | `~/.kimi-code/mcp.json`                                    |
+| Copilot CLI       | `~/.copilot/mcp-config.json`                               |
+| Zed               | `context_servers` in Zed's `settings.json`, comments kept  |
 
 Each gets one MCP server named `qualithm` that starts this `qualithm` by its absolute path. No token
 is written to any config: the server uses your `qualithm login` sign-in. Running it again changes
