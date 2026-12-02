@@ -118,6 +118,18 @@ describe("BOOTSEL serial numbers", () => {
     ])
   })
 
+  it("asks lsblk for NAME, without which it prints partitions apart from their disk", async () => {
+    const calls: string[] = []
+    const linux = host("linux", { lsblk: '{"blockdevices":[]}' }, ["/media/me/RP2350"])
+    const { run } = linux
+    linux.run = async (command, args) => {
+      calls.push(args.join(" "))
+      return run(command, args)
+    }
+    await findBootselDrives(linux, "me")
+    expect(calls).toEqual(["-J -o NAME,PATH,SERIAL,MOUNTPOINT"])
+  })
+
   it("still lists a drive whose serial number the OS won't give", async () => {
     const mac = host("darwin", {}, ["/Volumes/RP2350"])
     await expect(findBootselDrives(mac)).resolves.toEqual([
