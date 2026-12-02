@@ -82,7 +82,7 @@ export class Taps {
    * Reads a board's output after `after`, waiting up to `waitMs` for some to arrive.
    *
    * @param serialNumber - which board, when more than one is running
-   * @param after - the last sequence number already read; 0 reads everything kept
+   * @param after - the last sequence number already read; 0, or one past this core's latest (a cursor from an earlier core), reads everything kept
    * @param waitMs - how long to wait when nothing new has arrived
    * @param limit - the most chunks to return
    * @returns the page
@@ -95,6 +95,10 @@ export class Taps {
     limit: number
   ): Promise<LogPage> {
     const buffer = await this.#attach(serialNumber, false)
+    // A cursor past this core's numbering came from a core before it: read from the start.
+    if (after > buffer.seq) {
+      after = 0
+    }
     const deadline = Date.now() + waitMs
     while (buffer.seq <= after && Date.now() < deadline) {
       await this.#deps.sleep(this.#deps.poll_ms)
