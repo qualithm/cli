@@ -17,6 +17,14 @@ const TEAM = {
   updatedAt: "2026-10-01T00:00:00.000Z"
 }
 
+const ACCOUNT = {
+  id: "acc_1",
+  email: "ada@example.com",
+  name: "Ada",
+  createdAt: "2026-10-01T00:00:00.000Z",
+  updatedAt: "2026-10-01T00:00:00.000Z"
+}
+
 type Grant = { revoked: boolean; scope: string }
 type Code = { challenge: string; redirectUri: string; scope: string; used: boolean }
 
@@ -186,6 +194,12 @@ export function fakeAuth(): FakeAuth {
       return json(200, {
         data: { items: [TEAM], current: 1, last: 1, total: 1, limit: 2, nextCursor: null }
       })
+    }
+    if (method === "GET" && url.pathname === "/v1/account") {
+      // An API token acts for a team, not a member, so it has no account.
+      return bearer === "qm_tok_env"
+        ? json(403, { message: "forbidden", code: "forbidden" })
+        : json(200, { data: ACCOUNT })
     }
     if (method === "GET" && url.pathname === "/v1/teams/team_1/api-tokens") {
       return json(200, {

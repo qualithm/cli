@@ -40,7 +40,7 @@ describe("qualithm login", () => {
     expect(stored?.refreshToken).toMatch(/^qm_oar_/)
     expect(stored?.expiresAt).toBe(c.clock.now + HOUR)
     expect(stored?.scope).toBe("manager")
-    expect(c.out()).toBe("logged in to team Acme (team_1) as manager\n")
+    expect(c.out()).toBe("logged in: ada@example.com in team Acme (team_1) as manager\n")
     expect(c.err()).toContain("Approve the Qualithm CLI in your browser")
   })
 
@@ -51,7 +51,12 @@ describe("qualithm login", () => {
     const out = c.out()
     expect(JSON.parse(out)).toEqual({
       ok: true,
-      data: { api: API, team: { id: "team_1", name: "Acme" }, role: "manager" }
+      data: {
+        api: API,
+        team: { id: "team_1", name: "Acme" },
+        role: "manager",
+        member: { email: "ada@example.com" }
+      }
     })
     expect(out + c.err()).not.toMatch(/qm_oaa_|qm_oar_/)
   })
@@ -61,7 +66,7 @@ describe("qualithm login", () => {
     const c = authCapture(fake)
     expect(await run(["login", "--role", "viewer"], c.io)).toBe(0)
     expect(fake.opened[0]?.searchParams.get("scope")).toBe("viewer")
-    expect(c.out()).toBe("logged in to team Acme (team_1) as viewer\n")
+    expect(c.out()).toBe("logged in: ada@example.com in team Acme (team_1) as viewer\n")
   })
 
   it("refuses an unknown role", async () => {
@@ -335,17 +340,30 @@ describe("qualithm whoami", () => {
         api: API,
         credential: "login",
         team: { id: "team_1", name: "Acme" },
-        role: "manager"
+        role: "manager",
+        member: { email: "ada@example.com" }
       }
     })
   })
 
-  it("prints the team and role in a terminal", async () => {
+  it("prints the member, team and role in a terminal", async () => {
     const { c } = await loggedIn()
     expect(await run(["whoami"], c.io)).toBe(0)
     expect(c.out()).toMatch(
-      /team Acme \(team_1\) as manager on https:\/\/api\.example\.com, with your sign-in\n$/
+      /\nada@example\.com in team Acme \(team_1\) as manager on https:\/\/api\.example\.com, with your sign-in\n$/
     )
+  })
+
+  it("names no member for an API token, without asking for an account", async () => {
+    const { fake, c } = await loggedIn()
+    c.io.env = { QUALITHM_API_URL: API, QUALITHM_API_TOKEN: "qm_tok_env" }
+    expect(await run(["whoami", "--json"], c.io)).toBe(0)
+    const { data } = JSON.parse(c.out().split("\n").at(-2) ?? "") as {
+      data: Record<string, unknown>
+    }
+    expect(data.credential).toBe("QUALITHM_API_TOKEN")
+    expect(data).not.toHaveProperty("member")
+    expect(fake.requests.filter((r) => r === "GET /v1/account")).toHaveLength(1)
   })
 
   it("says to log in when there is no credential", async () => {

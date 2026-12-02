@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { parseArgs } from "node:util"
 
-import { TeamsApi } from "@qualithm/platform"
+import { AccountApi, TeamsApi } from "@qualithm/platform"
 
 import {
   authorizeUrl,
@@ -120,9 +120,14 @@ const rank = (role: string): number => {
 /** The lower of two roles: a sign-in never acts above its ceiling or the member's role. */
 const lower = (a: string, b: string): string => (rank(a) >= rank(b) ? a : b)
 
-type Identity = { team: { id: string; name: string }; role: string }
+type Identity = {
+  team: { id: string; name: string }
+  role: string
+  /** The signed-in member; an API token acts for a team, not a member, so it has none. */
+  member?: { email: string }
+}
 
-async function identify(session: Session, ceiling?: string): Promise<Identity> {
+async function identify(session: Session, ceiling?: string, member = false): Promise<Identity> {
   const { data } = await session.client.api(TeamsApi).listTeams({ limit: 2 })
   const [team, second] = data.items
   if (team === undefined || second !== undefined) {
@@ -130,7 +135,12 @@ async function identify(session: Session, ceiling?: string): Promise<Identity> {
   }
   const role =
     ceiling === undefined || ceiling === "" ? team.memberRole : lower(team.memberRole, ceiling)
-  return { team: { id: team.id, name: team.name }, role }
+  const identity: Identity = { team: { id: team.id, name: team.name }, role }
+  if (member) {
+    const { data: account } = await session.client.api(AccountApi).getAccount()
+    identity.member = { email: account.email }
+  }
+  return identity
 }
 
 async function login(
@@ -182,7 +192,7 @@ async function login(
       // The earlier sign-in is replaced; end its grant too, and never fail the login over it.
       await revoke(server, previous.refreshToken, io.fetch).catch(() => undefined)
     }
-    const who = await identify(io.newSession(values, true), signedIn.scope)
+    const who = await identify(io.newSession(values, true), signedIn.scope, true)
     const override = io.override(values)
     if (override !== undefined) {
       io.stderr(`${override} is set, and takes precedence over this sign-in until you unset it\n`)
@@ -223,7 +233,7 @@ async function whoami(
   const api = io.api(values)
   const override = io.override(values)
   const stored = override === undefined ? await io.store.read(api) : undefined
-  const who = await identify(io.newSession(values), stored?.scope)
+  const who = await identify(io.newSession(values), stored?.scope, override === undefined)
   return success({ api, credential: override ?? "login", ...who })
 }
 
@@ -232,9 +242,10 @@ function human(verb: string, data: Record<string, unknown>): string {
   if (verb === "logout") {
     return who.loggedOut === true ? `logged out of ${who.api}\n` : `not logged in to ${who.api}\n`
   }
-  const line = `team ${who.team?.name ?? ""} (${who.team?.id ?? ""}) as ${who.role ?? ""}`
+  const team = `team ${who.team?.name ?? ""} (${who.team?.id ?? ""}) as ${who.role ?? ""}`
+  const line = who.member === undefined ? team : `${who.member.email} in ${team}`
   return verb === "login"
-    ? `logged in to ${line}\n`
+    ? `logged in: ${line}\n`
     : `${line} on ${who.api}, with ${who.credential === "login" ? "your sign-in" : (who.credential ?? "")}\n`
 }
 
