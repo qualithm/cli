@@ -95,6 +95,9 @@ describe("tool registry conformance", () => {
       idempotentHint: true
     })
     expect(byName.get("connect_agents")).toMatchObject({ idempotentHint: true })
+    expect(byName.get("close_support_ticket")).toMatchObject({ idempotentHint: true })
+    expect(byName.get("subscribe_known_problem")).toMatchObject({ idempotentHint: true })
+    expect(byName.get("open_support_ticket")).toMatchObject({ idempotentHint: false })
     expect(byName.get("list_api_tokens")).toEqual({ readOnlyHint: true })
   })
 })
