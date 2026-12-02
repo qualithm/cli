@@ -17,6 +17,7 @@ import type { Command, ToolCommand } from "./commands/command.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
+import { invoiceCommands } from "./commands/invoices.ts"
 import { scopeCommands } from "./commands/scopes.ts"
 import { tokenCommands } from "./commands/tokens.ts"
 import { runUpgrade } from "./commands/upgrade.ts"
@@ -58,6 +59,7 @@ export const COMMANDS: readonly Command[] = [
   ...credentialCommands,
   ...deviceCommands,
   ...enrollmentCommands,
+  ...invoiceCommands,
   ...scopeCommands,
   ...tokenCommands,
   ...applyCommands
@@ -70,6 +72,7 @@ const RESOURCE_ALIASES: Readonly<Record<string, string>> = {
   credentials: "credential",
   devices: "device",
   enrollments: "enrollment",
+  invoices: "invoice",
   scopes: "scope",
   tokens: "token",
   "api-token": "token"
@@ -111,6 +114,7 @@ Resources and verbs:
   credential list | create | cert | rotate | revoke
   device     list | get <id> | state | wait <id> | create | update <id> | delete <id>
   enrollment list | create | revoke <id> | wait <id>
+  invoice    document <id>
   scope      list | get <id> | create | update <id> | delete <id>
   token      list | revoke <id>
   board      list | flash | reset | logs | console
