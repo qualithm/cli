@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
-import { getBillingSummary, listInvoices, previewTierChange } from "../../tools/billing.ts"
+import {
+  getBillingSummary,
+  getInvoiceDocument,
+  listInvoices,
+  previewTierChange
+} from "../../tools/billing.ts"
 import type { Tool } from "../../tools/tool.ts"
 import { DEFAULT_ROUTES, fakePlatform } from "./fake-platform.ts"
 
@@ -11,6 +16,14 @@ const money = { amount: 1900, currency: "usd" }
 
 const ROUTES = {
   ...DEFAULT_ROUTES,
+  "POST /v1/teams/team_1/invoices/inv_1/document": {
+    status: 200,
+    body: { data: { status: "ready", url: "https://pay.example/inv_1.pdf" } }
+  },
+  "POST /v1/teams/team_1/invoices/inv_2/document": {
+    status: 202,
+    body: { data: { status: "generating", url: null } }
+  },
   "GET /v1/teams/team_1/billing/summary": {
     status: 200,
     body: { data: { tier: "plus", month: "2026-01", limitGrace: null, monthlyTotal: money } }
@@ -95,5 +108,29 @@ describe("preview_tier_change", () => {
     const { result, requests } = await call(previewTierChange, { tier: "free" })
     expect(result).toMatchObject({ ok: false, code: "usage" })
     expect(requests).toEqual([])
+  })
+})
+
+describe("get_invoice_document", () => {
+  it("returns a ready invoice's link", async () => {
+    const { result, requests } = await call(getInvoiceDocument, { invoiceId: "inv_1" })
+    expect(result).toMatchObject({
+      ok: true,
+      data: { status: "ready", url: "https://pay.example/inv_1.pdf" }
+    })
+    expect(requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/teams/team_1/invoices/inv_1/document"
+    })
+  })
+
+  it("reports a document still generating", async () => {
+    const { result } = await call(getInvoiceDocument, { invoiceId: "inv_2" })
+    expect(result).toMatchObject({ ok: true, data: { status: "generating", url: null } })
+  })
+
+  it("is read-only and asks for the invoice", async () => {
+    expect(getInvoiceDocument.mutating).toBe(false)
+    expect((await call(getInvoiceDocument, {})).result).toMatchObject({ code: "usage" })
   })
 })
