@@ -162,3 +162,68 @@ describe("qualithm automation test", () => {
     expect(await run(["automation", "test"], c.io)).toBe(2)
   })
 })
+
+const CATALOGUE = [
+  {
+    id: "tpl_hot",
+    version: 1,
+    name: "Too hot",
+    description: "alert above a temperature",
+    trigger: "telemetry",
+    slots: [],
+    needs: ["reading"],
+    usable: true,
+    devices: ["dev_1", "dev_2"]
+  },
+  {
+    id: "tpl_hook",
+    version: 1,
+    name: "On webhook",
+    description: "run on a webhook",
+    trigger: "webhook",
+    slots: [],
+    needs: ["webhook", "command"],
+    usable: false,
+    devices: []
+  }
+]
+
+const TEMPLATE_ROUTES = {
+  ...DEFAULT_ROUTES,
+  "GET /v1/teams/team_1/automation-templates": { status: 200, body: { data: CATALOGUE } },
+  "GET /v1/teams/team_1/devices/dev_1/automation-templates": {
+    status: 200,
+    body: {
+      data: [
+        {
+          id: "tpl_hot",
+          version: 1,
+          name: "Too hot",
+          description: "",
+          trigger: "telemetry",
+          slots: []
+        }
+      ]
+    }
+  }
+}
+
+describe("qualithm automation templates", () => {
+  it("lists the team's catalogue with what each needs and how many devices can use it", async () => {
+    const c = capture({}, TEMPLATE_ROUTES)
+
+    expect(await run(["automation", "templates"], c.io)).toBe(0)
+
+    const out = c.out()
+    expect(out).toMatch(/^ID\s+NAME\s+TRIGGER\s+NEEDS\s+DEVICES\n/)
+    expect(out).toMatch(/tpl_hot\s+Too hot\s+telemetry\s+reading\s+2\n/)
+    expect(out).toMatch(/tpl_hook\s+On webhook\s+webhook\s+webhook, command\s+none can use it\n/)
+  })
+
+  it("lists a device's templates without the team columns", async () => {
+    const c = capture({}, TEMPLATE_ROUTES)
+
+    expect(await run(["automation", "templates", "--device", "dev_1"], c.io)).toBe(0)
+    expect(c.out()).toBe("ID       NAME     TRIGGER\ntpl_hot  Too hot  telemetry\n")
+  })
+})

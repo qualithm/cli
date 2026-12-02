@@ -79,6 +79,13 @@ const TEST = {
   decisions: DECISIONS
 }
 
+const TEAM_TEMPLATE = {
+  ...TEMPLATE,
+  needs: ["reading"],
+  usable: true,
+  devices: ["dev_1"]
+}
+
 const page = (items: unknown[]): { data: Record<string, unknown> } => ({
   data: { items, current: 1, last: 1, total: items.length, limit: 20 }
 })
@@ -92,6 +99,7 @@ const ROUTES = {
   "DELETE /v1/teams/team_1/automations/auto_1": { status: 204 },
   "POST /v1/teams/team_1/automations/auto_1/runs": { status: 202, body: { data: { id: "run_1" } } },
   "GET /v1/teams/team_1/automations/auto_1/runs": { status: 200, body: page([RUN, FIRED]) },
+  "GET /v1/teams/team_1/automation-templates": { status: 200, body: { data: [TEAM_TEMPLATE] } },
   "GET /v1/teams/team_1/devices/dev_1/automation-templates": {
     status: 200,
     body: { data: [TEMPLATE] }
@@ -315,6 +323,15 @@ describe("automation tools", () => {
 
   it("rejects a runs list without an automation", async () => {
     expect((await call(listAutomationRuns, {})).result).toMatchObject({ code: "usage" })
+  })
+
+  it("lists the team's catalogue with what each template needs and which devices can use it", async () => {
+    const { result, requests } = await call(listAutomationTemplates, {})
+    expect(result).toMatchObject({
+      ok: true,
+      data: [{ id: "tpl_1", needs: ["reading"], usable: true, devices: ["dev_1"] }]
+    })
+    expect(requests.at(-1)?.path).toBe("/v1/teams/team_1/automation-templates")
   })
 
   it("lists a device's templates", async () => {
