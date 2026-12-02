@@ -10,6 +10,7 @@ import { API_VERSION } from "../../core/protocol.ts"
 import type { LogPage } from "../../core/taps.ts"
 import { CliError, type ErrorCode } from "../../envelope.ts"
 import { callTool } from "../../mcp.ts"
+import { RecentFailures } from "../../platform.ts"
 import { boardTools, consoleExchange } from "../../tools/boards.ts"
 import { boardDecisions } from "../../tools/receipt.ts"
 import type { Tool } from "../../tools/tool.ts"
@@ -100,6 +101,7 @@ function capture(board: CliIo["board"]): Captured {
     },
     out: () => out,
     err: () => err,
+    failures: new RecentFailures(),
     ...(board === undefined ? {} : { board: { sdk: noSdkFiles, ...board } })
   }
 }

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 
 import type { CliIo } from "../../../cli.ts"
-import type { FetchAPI } from "../../../platform.ts"
+import { type FetchAPI, RecentFailures } from "../../../platform.ts"
 import { memoryStore } from "../fake-platform.ts"
 
 export const API = "https://api.example.com"
@@ -251,6 +251,7 @@ export function authCapture(
       env: { QUALITHM_API_URL: API },
       fetch: fake.fetch,
       credentials: store,
+      failures: new RecentFailures(),
       login: {
         openBrowser: fake.openBrowser,
         now: () => clock.now,
