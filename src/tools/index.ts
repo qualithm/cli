@@ -79,5 +79,6 @@ export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
   getSharedDashboard: "qualithm/pm#6523",
   getSharedDashboardAutomations: "qualithm/pm#6523",
   getSharedDashboardTelemetry: "qualithm/pm#6523",
-  getSharedDashboardValues: "qualithm/pm#6523"
+  getSharedDashboardValues: "qualithm/pm#6523",
+  streamSharedDashboardEvents: "qualithm/pm#6523"
 }
