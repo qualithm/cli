@@ -106,7 +106,7 @@ const ROUTES = {
   },
   "POST /v1/teams/team_1/automations/auto_1/test": { status: 200, body: { data: TEST } },
   "POST /v1/teams/team_1/automations/test": { status: 200, body: { data: TEST } },
-  "POST /v1/automations/trigger": { status: 202, body: { data: { runId: "run_2" } } },
+  "POST /v1/automations/trigger": { status: 202, body: { data: { id: "run_2" } } },
   "POST /v1/teams/team_1/automations/auto_1/trigger-secret": {
     status: 201,
     body: { data: { url: "https://api.qualithm.com/v1/automations/trigger", secret: "qma_s" } }
@@ -343,7 +343,7 @@ describe("automation tools", () => {
   it("fires a trigger with its secret, not the API token", async () => {
     const input = { secret: "qma_s", context: { reading: 31 } }
     const { result, requests, auth } = await call(triggerAutomation, input)
-    expect(result).toMatchObject({ ok: true, data: { runId: "run_2" } })
+    expect(result).toMatchObject({ ok: true, data: { id: "run_2" } })
     expect(requests).toEqual([
       expect.objectContaining({
         method: "POST",
@@ -352,6 +352,19 @@ describe("automation tools", () => {
       })
     ])
     expect(auth).toEqual(["Bearer qma_s"])
+  })
+
+  it.each([
+    ["data.runId", { runId: "run_top", data: { runId: "run_2" } }],
+    ["the top-level runId", { runId: "run_2" }]
+  ])("reads the run id from %s when the platform answers in the earlier shape", async (_, body) => {
+    const platform = fakePlatform({ "POST /v1/automations/trigger": { status: 200, body } })
+    const result = await callTool(
+      triggerAutomation,
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: platform.fetch, dryRun }),
+      { secret: "qma_s" }
+    )
+    expect(result).toMatchObject({ ok: true, data: { id: "run_2" } })
   })
 
   it("fires a trigger with no body when the context is empty", async () => {
@@ -369,6 +382,23 @@ describe("automation tools", () => {
 
   it("rejects a trigger without a secret", async () => {
     expect((await call(triggerAutomation, { secret: "" })).result).toMatchObject({ code: "usage" })
+  })
+
+  it("reads a trigger secret from data when the platform also sends top-level copies", async () => {
+    const issued = { url: "https://api.qualithm.com/v1/automations/trigger", secret: "qma_s" }
+    const platform = fakePlatform({
+      ...DEFAULT_ROUTES,
+      "POST /v1/teams/team_1/automations/auto_1/trigger-secret": {
+        status: 201,
+        body: { url: "stale", secret: "stale", data: issued }
+      }
+    })
+    const result = await callTool(
+      createAutomationTriggerSecret,
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: platform.fetch, dryRun }),
+      { automationId: "auto_1" }
+    )
+    expect(result).toMatchObject({ ok: true, data: issued })
   })
 
   it("creates a trigger secret, and plans it on a dry run", async () => {
