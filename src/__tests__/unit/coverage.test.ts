@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { routeCoverage, specOperations } from "../../tools/coverage.ts"
+import { newOperationCoverage, routeCoverage, specOperations } from "../../tools/coverage.ts"
 import { TOOLS, UNTOOLED_OPERATIONS } from "../../tools/index.ts"
 import { defineTool, type Tool } from "../../tools/tool.ts"
 
@@ -89,6 +89,65 @@ describe("routeCoverage", () => {
   })
 })
 
+describe("newOperationCoverage", () => {
+  const base = { paths: { "/v1/teams/{teamId}/devices": { get: op("listDevices", "management") } } }
+
+  it("fails a new management operation with no tool and no tracked gap", () => {
+    expect(newOperationCoverage(base, spec, devices.slice(0, 1), {})).toEqual({
+      problems: [
+        "createDevice is a new management operation with no tool: add one, or list it in UNTOOLED_OPERATIONS with its issue"
+      ],
+      notes: []
+    })
+  })
+
+  it("fails an operation that becomes a management operation", () => {
+    const wasDevice = { paths: { "/v1/devices": { post: op("createDevice", "device") } } }
+    expect(newOperationCoverage(wasDevice, spec, devices.slice(0, 1), {}).problems).toEqual([
+      "createDevice is a new management operation with no tool: add one, or list it in UNTOOLED_OPERATIONS with its issue"
+    ])
+  })
+
+  it("passes a new management operation that has a tool or a tracked gap", () => {
+    expect(newOperationCoverage(base, spec, devices, {}).problems).toEqual([])
+    expect(
+      newOperationCoverage(base, spec, devices.slice(0, 1), { createDevice: "qualithm/pm#1" })
+        .problems
+    ).toEqual([])
+  })
+
+  it("notes, without failing, a cli entry for an operation the spec doesn't have yet", () => {
+    expect(
+      newOperationCoverage(base, spec, [...devices, tool("next_tool", ["nextOp"])], {
+        laterOp: "qualithm/pm#1"
+      })
+    ).toEqual({
+      problems: [],
+      notes: [
+        "next_tool names nextOp, which the spec doesn't have yet",
+        "laterOp is untooled but the spec doesn't have it yet"
+      ]
+    })
+  })
+
+  it("leaves an uncovered operation the base already had to the full check", () => {
+    expect(newOperationCoverage(spec, spec, devices.slice(0, 1), {}).problems).toEqual([])
+  })
+
+  it("passes a change that removes an operation", () => {
+    const removed = {
+      paths: { "/v1/teams/{teamId}/devices": { get: op("listDevices", "management") } }
+    }
+    expect(newOperationCoverage(spec, removed, devices.slice(0, 1), {}).problems).toEqual([])
+  })
+
+  it("fails an empty head spec rather than passing it", () => {
+    expect(newOperationCoverage(spec, { paths: {} }, devices, {}).problems).toEqual([
+      "the spec has no operations"
+    ])
+  })
+})
+
 describe("the served tools", () => {
   it("name each operation once, and every untooled entry names its issue", () => {
     for (const served of TOOLS) {
@@ -97,5 +156,12 @@ describe("the served tools", () => {
     for (const issue of Object.values(UNTOOLED_OPERATIONS)) {
       expect(issue).toMatch(/^qualithm\/pm#\d+$/)
     }
+  })
+
+  it("never list a tooled operation as untooled", () => {
+    const tooled = new Set(TOOLS.flatMap((served) => served.operations))
+    expect(
+      Object.keys(UNTOOLED_OPERATIONS).filter((operationId) => tooled.has(operationId))
+    ).toEqual([])
   })
 })

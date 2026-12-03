@@ -1,3 +1,7 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, join } from "node:path"
+
 import { DEFAULT_BASE_URL, PlatformClient, TeamsApi } from "@qualithm/platform"
 
 import { CliError, DryRunError } from "./envelope.ts"
@@ -30,6 +34,213 @@ export type SessionConfig = {
   userAgent?: string
   /** The `fetch` to send requests with; defaults to the global one. */
   fetch?: FetchAPI
+  /** Where failed requests are noted; defaults to the one this process shares. */
+  failures?: RecentFailures
+}
+
+/** The most failed requests kept, as many as a ticket's diagnostics carry. */
+const MAX_FAILURES = 20
+/** The longest diagnostic text the API accepts. */
+const MAX_DIAGNOSTIC_TEXT = 200
+/** How long a failure stays recent enough to attach to a ticket. */
+export const FAILURE_WINDOW_MS = 15 * 60 * 1000
+
+/** One failed request: when, its error code and its request ID; never its body. */
+export type FailureEntry = { at: number; code?: string; requestId?: string }
+
+/** Where failures are kept between calls. */
+export type FailureStore = {
+  load: () => FailureEntry[]
+  save: (entries: readonly FailureEntry[]) => void
+}
+
+/** Settings for {@link RecentFailures}. */
+export type RecentFailuresConfig = {
+  /** Where entries are kept; defaults to memory. */
+  store?: FailureStore
+  /** The clock, in milliseconds since the epoch. */
+  now?: () => number
+  /** How long a failure stays recent; defaults to {@link FAILURE_WINDOW_MS}. */
+  windowMs?: number
+}
+
+/** What a ticket's diagnostics take from the recent failures. */
+export type RecentSnapshot = {
+  /** When it was taken; {@link RecentFailures.clear} forgets everything up to it. */
+  at: number
+  /** The distinct error codes, newest first. */
+  errorCodes: string[]
+  /** The failed requests' IDs, newest first. */
+  requestIds: string[]
+}
+
+function diagnosticText(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" && value.length <= MAX_DIAGNOSTIC_TEXT
+    ? value
+    : undefined
+}
+
+function entryOf(value: unknown): FailureEntry | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined
+  }
+  const raw = value as { at?: unknown; code?: unknown; requestId?: unknown }
+  if (typeof raw.at !== "number" || !Number.isFinite(raw.at)) {
+    return undefined
+  }
+  const code = diagnosticText(raw.code)
+  const requestId = diagnosticText(raw.requestId)
+  return {
+    at: raw.at,
+    ...(code === undefined ? {} : { code }),
+    ...(requestId === undefined ? {} : { requestId })
+  }
+}
+
+/**
+ * Failures kept in memory, for one process.
+ *
+ * @returns the store
+ */
+export function memoryFailureStore(): FailureStore {
+  let kept: FailureEntry[] = []
+  return {
+    load: () => [...kept],
+    save: (entries) => {
+      kept = [...entries]
+    }
+  }
+}
+
+/**
+ * Where the CLI keeps recent failures, so a later command's ticket can carry them.
+ *
+ * @param home - the user's home folder
+ * @returns the file's path
+ */
+export function failuresPath(home: string = homedir()): string {
+  return join(home, ".qualithm", "failures.json")
+}
+
+/**
+ * Failures in a JSON file, reread on every call and replaced whole through a rename. A missing or
+ * damaged file holds none.
+ *
+ * @param path - the file
+ * @returns the store
+ */
+export function fileFailureStore(path: string = failuresPath()): FailureStore {
+  return {
+    load: () => {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(readFileSync(path, "utf8"))
+      } catch {
+        return []
+      }
+      return Array.isArray(parsed) ? parsed.map(entryOf).filter((entry) => entry !== undefined) : []
+    },
+    save: (entries) => {
+      // Diagnostics are best effort: a home folder that can't be written must not fail the command.
+      try {
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+        const temp = `${path}.${String(process.pid)}.tmp`
+        writeFileSync(temp, `${JSON.stringify(entries)}\n`, { mode: 0o600 })
+        renameSync(temp, path)
+      } catch {
+        return
+      }
+    }
+  }
+}
+
+/**
+ * The error codes and request IDs of recent failed requests, newest first, so a support ticket
+ * carries them without the caller copying them out. Failures older than the window are dropped.
+ */
+export class RecentFailures {
+  private readonly store: FailureStore
+  private readonly now: () => number
+  private readonly windowMs: number
+
+  /**
+   * @param config - the store, clock and window
+   */
+  constructor(config: RecentFailuresConfig = {}) {
+    this.store = config.store ?? memoryFailureStore()
+    this.now = config.now ?? Date.now
+    this.windowMs = config.windowMs ?? FAILURE_WINDOW_MS
+  }
+
+  private fresh(now: number): FailureEntry[] {
+    return this.store.load().filter((entry) => entry.at > now - this.windowMs)
+  }
+
+  /**
+   * Notes a failed response's error code and request ID.
+   *
+   * @param response - a non-2xx response; its body is read from a clone
+   */
+  async record(response: Response): Promise<void> {
+    let body: unknown
+    try {
+      body = await response.clone().json()
+    } catch {
+      body = undefined
+    }
+    const envelope = (typeof body === "object" && body !== null ? body : {}) as {
+      code?: unknown
+      requestId?: unknown
+    }
+    const code = diagnosticText(envelope.code)
+    const requestId = diagnosticText(response.headers.get("Request-Id") ?? envelope.requestId)
+    if (code === undefined && requestId === undefined) {
+      return
+    }
+    const now = this.now()
+    const entry: FailureEntry = {
+      at: now,
+      ...(code === undefined ? {} : { code }),
+      ...(requestId === undefined ? {} : { requestId })
+    }
+    this.store.save([entry, ...this.fresh(now)].slice(0, MAX_FAILURES))
+  }
+
+  /**
+   * The failures inside the window.
+   *
+   * @returns their codes and request IDs, and when they were read
+   */
+  recent(): RecentSnapshot {
+    const at = this.now()
+    const entries = this.fresh(at)
+    const pick = (key: "code" | "requestId"): string[] => [
+      ...new Set(entries.flatMap((entry) => (entry[key] === undefined ? [] : [entry[key]])))
+    ]
+    return { at, errorCodes: pick("code"), requestIds: pick("requestId") }
+  }
+
+  /**
+   * Forgets every failure up to a time, once a ticket carries them.
+   *
+   * @param through - the snapshot's `at`
+   */
+  clear(through: number): void {
+    this.store.save(this.fresh(this.now()).filter((entry) => entry.at > through))
+  }
+}
+
+/** The failures sessions note when given none, so an MCP server keeps them across calls. */
+export const recentFailures = new RecentFailures()
+
+/**
+ * Whether a path is a support call, whose own failures say nothing about the problem reported.
+ *
+ * @param pathname - the request's path
+ * @returns true for a ticket or known-problem path
+ */
+export function isSupportPath(pathname: string): boolean {
+  return pathname.includes("/support/") || pathname.includes("/known-problems")
 }
 
 /** Methods a dry run never sends. */
@@ -47,17 +258,19 @@ function bodyOf(init: RequestInit | undefined): unknown {
 }
 
 /**
- * Wraps `fetch` to add the User-Agent and, on a dry run, to refuse any mutating request by
- * throwing the `DryRunError` that carries it.
+ * Wraps `fetch` to add the User-Agent, to note each failed response in `failures` and, on a dry
+ * run, to refuse any mutating request by throwing the `DryRunError` that carries it.
  *
  * @param base - the `fetch` to wrap
- * @param config - the dry-run flag and User-Agent
+ * @param config - the dry-run flag, User-Agent, stored sign-in and where failures are noted
  * @returns the wrapped `fetch`
  */
 export function sessionFetch(
   base: FetchAPI,
-  config: Pick<SessionConfig, "dryRun" | "userAgent" | "credential">
+  config: Pick<SessionConfig, "dryRun" | "userAgent" | "credential" | "failures">
 ): FetchAPI {
+  const failures = config.failures ?? recentFailures
+  const send = sendAuthorized(base, config)
   return async (input, init) => {
     const method = (init?.method ?? "GET").toUpperCase()
     const url = new URL(input instanceof Request ? input.url : input.toString())
@@ -69,6 +282,19 @@ export function sessionFetch(
         ...(body === undefined ? {} : { body })
       })
     }
+    const response = await send(input, init)
+    if (!response.ok && !isSupportPath(url.pathname)) {
+      await failures.record(response)
+    }
+    return response
+  }
+}
+
+function sendAuthorized(
+  base: FetchAPI,
+  config: Pick<SessionConfig, "userAgent" | "credential">
+): FetchAPI {
+  return async (input, init) => {
     const headers = new Headers(init?.headers)
     if (config.userAgent !== undefined) {
       headers.set("User-Agent", config.userAgent)
@@ -94,6 +320,10 @@ export class Session {
   readonly client: PlatformClient
   /** The API this session talks to, without a trailing slash; the SDK's provisioning URL. */
   readonly baseUrl: string
+  /** The User-Agent it sends, which says whether the CLI or the MCP server is calling. */
+  readonly userAgent: string | undefined
+  /** Where its failed requests are noted. */
+  readonly failures: RecentFailures
   private team: string | undefined
 
   /**
@@ -103,13 +333,15 @@ export class Session {
   constructor(config: SessionConfig = {}) {
     const base = config.fetch ?? (async (input, init) => fetch(input, init))
     const { credential, ...rest } = config
+    this.userAgent = config.userAgent
+    this.failures = config.failures ?? recentFailures
     const signedIn = config.token === undefined && credential !== undefined
     this.client = new PlatformClient({
       // A stored sign-in's token is set per request by `sessionFetch`; the client needs a stand-in.
       ...(signedIn ? { token: "stored-sign-in" } : {}),
       ...(config.token === undefined ? {} : { token: config.token }),
       ...(config.baseUrl === undefined ? {} : { baseUrl: config.baseUrl }),
-      fetch: sessionFetch(base, signedIn ? config : rest)
+      fetch: sessionFetch(base, { ...(signedIn ? config : rest), failures: this.failures })
     })
     this.team = config.team === "" ? undefined : config.team
     this.baseUrl = (config.baseUrl ?? process.env.QUALITHM_API_URL ?? DEFAULT_BASE_URL).replace(

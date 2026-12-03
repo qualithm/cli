@@ -196,6 +196,43 @@ describe("boardOps", () => {
     )
   })
 
+  /** Opens `first` for the reset, then `after` for every later open. */
+  const reopened = (first: FakeBoard, after: FakeBoard): { open: () => Promise<FakeBoard> } => {
+    let opens = 0
+    return { open: async () => Promise.resolve(opens++ === 0 ? first : after) }
+  }
+  const uptime = "import time\nprint(time.ticks_ms())"
+
+  it("reports a board back running when it restarted between two lists", async () => {
+    const board = new FakeBoard()
+    board.vanishes = true
+    const back = new FakeBoard({ [uptime]: { stdout: "3\r\n" } })
+    expect(
+      await ops(board, [[pico]], { appear_timeout_ms: 20, ...reopened(board, back) }).reset()
+    ).toEqual({ port: "/dev/cu.pico", serialNumber: "abc" })
+    expect(back.ran).toEqual([uptime])
+    expect(back.closed).toBe(true)
+  })
+
+  it("still fails when a board seen throughout has run since before the reset", async () => {
+    const board = new FakeBoard()
+    board.vanishes = true
+    const same = new FakeBoard({ [uptime]: { stdout: "86400000\r\n" } })
+    await expect(
+      ops(board, [[pico]], { appear_timeout_ms: 5, ...reopened(board, same) }).reset()
+    ).rejects.toEqual(new CliError("the board didn't restart: it never left USB", "unavailable"))
+  })
+
+  it("lets an unexpected error from the uptime check through", async () => {
+    const board = new FakeBoard()
+    board.vanishes = true
+    const broken = new FakeBoard()
+    broken.read = async () => Promise.reject(new Error("EIO"))
+    await expect(
+      ops(board, [[pico]], { appear_timeout_ms: 5, ...reopened(board, broken) }).reset()
+    ).rejects.toThrow("EIO")
+  })
+
   it("fails when the board doesn't come back", async () => {
     const board = new FakeBoard()
     board.vanishes = true

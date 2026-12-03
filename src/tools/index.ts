@@ -18,6 +18,7 @@ import { createEnrollment, listEnrollments, revokeEnrollment } from "./enrollmen
 import { memberTools } from "./members.ts"
 import { observabilityTools } from "./observability.ts"
 import { createScope, deleteScope, getScope, listScopes, updateScope } from "./scopes.ts"
+import { supportTools } from "./support.ts"
 import { teamTools } from "./teams.ts"
 import { listApiTokens, revokeApiToken } from "./tokens.ts"
 import type { Tool } from "./tool.ts"
@@ -61,6 +62,7 @@ export const TOOLS: readonly Tool[] = [
   ...workspaceTools,
   ...automationTools,
   ...billingTools,
+  ...supportTools,
   ...boardTools(socketClient()),
   ...agentTools()
 ]
@@ -71,9 +73,12 @@ export const TOOLS: readonly Tool[] = [
  * tool now calls.
  */
 export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
-  addSupportTicketMessage: "qualithm/pm#4401",
-  closeSupportTicket: "qualithm/pm#4401",
-  getSupportTicket: "qualithm/pm#4401",
-  listSupportTickets: "qualithm/pm#4401",
-  openSupportTicket: "qualithm/pm#4401"
+  createDashboardShare: "qualithm/pm#6523",
+  deleteDashboardShare: "qualithm/pm#6523",
+  getDashboardShare: "qualithm/pm#6523",
+  getSharedDashboard: "qualithm/pm#6523",
+  getSharedDashboardAutomations: "qualithm/pm#6523",
+  getSharedDashboardTelemetry: "qualithm/pm#6523",
+  getSharedDashboardValues: "qualithm/pm#6523",
+  streamSharedDashboardEvents: "qualithm/pm#6523"
 }
