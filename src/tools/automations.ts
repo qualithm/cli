@@ -361,16 +361,22 @@ export const triggerAutomation = defineTool({
   run: async (session, input) => {
     const context = input.context ?? {}
     // The trigger route authenticates with the trigger secret, not the member API token.
-    const { data } = await session.client
+    const response = await session.client
       .api(AutomationsApi)
-      .triggerAutomation(
+      .triggerAutomationRaw(
         Object.keys(context).length === 0 ? {} : { body: context },
         async ({ init }) =>
           Promise.resolve({
             headers: { ...init.headers, Authorization: `Bearer ${input.secret}` }
           })
       )
-    return data
+    // Read raw: the run id moved from `data.runId` (and a top-level copy) to `data.id`, and the
+    // typed model keeps only `runId`, so either platform shape gives the same answer.
+    const body = (await response.raw.json()) as {
+      runId?: string
+      data?: { id?: string; runId?: string }
+    }
+    return { id: body.data?.id ?? body.data?.runId ?? body.runId }
   }
 })
 
