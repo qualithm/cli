@@ -5,7 +5,15 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { fileLock, LoginSource } from "../../../auth/login.ts"
-import { authorizeUrl, discover, listen, pkce, refresh, revoke } from "../../../auth/oauth.ts"
+import {
+  authorizeUrl,
+  discover,
+  listen,
+  pkce,
+  refresh,
+  resultPage,
+  revoke
+} from "../../../auth/oauth.ts"
 import { run } from "../../../cli.ts"
 import { browserCommand, openBrowser } from "../../../commands/auth.ts"
 import { memoryStore } from "../fake-platform.ts"
@@ -492,6 +500,64 @@ describe("oauth requests", () => {
     const bad = await fetch(`${loopback.redirectUri}?state=s&iss=${encodeURIComponent(API)}`)
     expect(bad.status).toBe(400)
     await expect(loopback.code).rejects.toThrow("sign-in failed: no code returned")
+  })
+})
+
+describe("the browser after a sign-in", () => {
+  const RESULT = "https://id.example.com/cli/sign-in?result="
+
+  it("lands on id's result page for a sign-in, a refusal and a failure, with only the outcome", async () => {
+    const signedIn = fakeAuth()
+    expect(await run(["login"], authCapture(signedIn).io)).toBe(0)
+    expect(signedIn.landed).toEqual([`${RESULT}signed-in`])
+
+    const declined = fakeAuth()
+    declined.consent = "deny"
+    expect(await run(["login"], authCapture(declined).io)).not.toBe(0)
+    expect(declined.landed).toEqual([`${RESULT}declined`])
+
+    const failed = fakeAuth()
+    failed.consent = "wrong-state"
+    expect(await run(["login"], authCapture(failed).io)).not.toBe(0)
+    expect(failed.landed).toEqual([`${RESULT}failed`])
+  })
+
+  it("names the result page only when the authorization page is not on the API", () => {
+    const server = {
+      issuer: API,
+      authorizationEndpoint: "https://id.example.com/authorize",
+      tokenEndpoint: `${API}/oauth/token`,
+      revocationEndpoint: `${API}/oauth/revoke`
+    }
+    expect(resultPage(server)).toBe("https://id.example.com/cli/sign-in")
+    expect(resultPage({ ...server, authorizationEndpoint: `${API}/authorize` })).toBeUndefined()
+  })
+
+  it("shows a plain page when there is no result page to send the browser to", async () => {
+    const loopback = await listen({ state: "s", issuer: API })
+    const ok = await fetch(`${loopback.redirectUri}?state=s&iss=${encodeURIComponent(API)}&code=c`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get("Cache-Control")).toBe("no-store")
+    const page = await ok.text()
+    expect(page).toContain("<h1>Signed in</h1>")
+    expect(page).not.toContain("style")
+    expect(await loopback.code).toBe("c")
+  })
+
+  it("keeps the code, state and error out of the redirect", async () => {
+    const loopback = await listen({
+      state: "s",
+      issuer: API,
+      resultPage: "https://id.example.com/cli/sign-in"
+    })
+    const answer = await fetch(
+      `${loopback.redirectUri}?state=s&iss=${encodeURIComponent(API)}&error=server_error&error_description=secret`,
+      { redirect: "manual" }
+    )
+    expect(answer.status).toBe(302)
+    expect(answer.headers.get("Cache-Control")).toBe("no-store")
+    expect(answer.headers.get("Location")).toBe(`${RESULT}failed`)
+    await expect(loopback.code).rejects.toThrow("sign-in failed: server_error")
   })
 })
 
