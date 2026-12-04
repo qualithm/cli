@@ -152,21 +152,47 @@ export type Loopback = {
   close: () => void
 }
 
+/** How a sign-in ended, as the result page names it. */
+type SignInResult = "signed-in" | "declined" | "failed"
+
+/** The plain page shown only when the sign-in server names no result page to send the browser to. */
 const PAGE = (title: string, body: string): string =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>` +
-  `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">` +
-  `<h1>${title}</h1><p>${body}</p></body></html>`
+  `<body><h1>${title}</h1><p>${body}</p></body></html>`
+
+const FALLBACK: Record<SignInResult, string> = {
+  "signed-in": PAGE("Signed in", "The Qualithm CLI is signed in. You can close this tab."),
+  declined: PAGE("Sign-in declined", "The Qualithm CLI did not sign in. Return to your terminal."),
+  failed: PAGE("Not signed in", "The Qualithm CLI did not sign in. Return to your terminal.")
+}
+
+/**
+ * The page that shows a CLI sign-in's result: on the host that serves the authorization page, when
+ * that is not the API itself. Without one, the loopback answers with a plain page of its own.
+ *
+ * @param server - the authorization server
+ * @returns the result page's URL, or undefined when the sign-in server names none
+ */
+export function resultPage(server: AuthServer): string | undefined {
+  const authorize = new URL(server.authorizationEndpoint)
+  if (authorize.origin === new URL(server.issuer).origin) {
+    return undefined
+  }
+  return new URL("/cli/sign-in", authorize.origin).toString()
+}
 
 /**
  * Listens on an ephemeral port on 127.0.0.1 for the one redirect that carries the code, checking
- * its `state` and `iss`. Any other path gets a 404; the first callback settles the sign-in.
+ * its `state` and `iss`. The browser is sent on to the result page with only the outcome, never the
+ * code or the error; with no result page, it gets a plain page. Any other path gets a 404; the
+ * first callback settles the sign-in.
  *
- * @param expected - the state sent and the issuer that must answer
+ * @param expected - the state sent, the issuer that must answer, and the result page, if any
  * @param timeoutMs - how long to wait for the browser
  * @returns the listener, once it is bound
  */
 export async function listen(
-  expected: { state: string; issuer: string },
+  expected: { state: string; issuer: string; resultPage?: string },
   timeoutMs: number = LOGIN_TIMEOUT_MS
 ): Promise<Loopback> {
   let settle: { resolve: (code: string) => void; reject: (error: Error) => void } | undefined
@@ -180,15 +206,19 @@ export async function listen(
       return
     }
     const outcome = callbackOutcome(url.searchParams, expected)
-    response.writeHead(outcome.ok ? 200 : 400, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store"
-    })
-    response.end(
-      outcome.ok
-        ? PAGE("Signed in", "The Qualithm CLI is signed in. You can close this tab.")
-        : PAGE("Not signed in", "The Qualithm CLI did not sign in. Return to your terminal.")
-    )
+    const result: SignInResult = outcome.ok ? "signed-in" : outcome.result
+    if (expected.resultPage === undefined) {
+      response.writeHead(outcome.ok ? 200 : 400, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
+      })
+      response.end(FALLBACK[result])
+    } else {
+      const page = new URL(expected.resultPage)
+      page.searchParams.set("result", result)
+      response.writeHead(302, { Location: page.toString(), "Cache-Control": "no-store" })
+      response.end()
+    }
     if (outcome.ok) {
       settle?.resolve(outcome.code)
     } else {
@@ -219,25 +249,35 @@ export async function listen(
 function callbackOutcome(
   params: URLSearchParams,
   expected: { state: string; issuer: string }
-): { ok: true; code: string } | { ok: false; error: CliError } {
+): { ok: true; code: string } | { ok: false; error: CliError; result: "declined" | "failed" } {
   if (params.get("state") !== expected.state) {
-    return { ok: false, error: new CliError("the sign-in answer did not match this login", "auth") }
+    return {
+      ok: false,
+      error: new CliError("the sign-in answer did not match this login", "auth"),
+      result: "failed"
+    }
   }
   if (params.get("iss") !== expected.issuer) {
     return {
       ok: false,
-      error: new CliError("the sign-in answer came from another server than the API", "auth")
+      error: new CliError("the sign-in answer came from another server than the API", "auth"),
+      result: "failed"
     }
   }
   const error = params.get("error")
   if (error === "access_denied") {
-    return { ok: false, error: new CliError("sign-in was declined in the browser", "auth") }
+    return {
+      ok: false,
+      error: new CliError("sign-in was declined in the browser", "auth"),
+      result: "declined"
+    }
   }
   const code = params.get("code")
   if (error !== null || code === null || code === "") {
     return {
       ok: false,
-      error: new CliError(`sign-in failed: ${error ?? "no code returned"}`, "auth")
+      error: new CliError(`sign-in failed: ${error ?? "no code returned"}`, "auth"),
+      result: "failed"
     }
   }
   return { ok: true, code }
