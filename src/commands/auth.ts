@@ -11,6 +11,7 @@ import {
   listen,
   newState,
   pkce,
+  resultPage,
   revoke,
   ROLES
 } from "../auth/oauth.ts"
@@ -163,7 +164,11 @@ async function login(
   }
   const { verifier, challenge } = pkce()
   const state = newState()
-  const loopback = await listen({ state, issuer: server.issuer }, io.timeoutMs)
+  const page = resultPage(server)
+  const loopback = await listen(
+    { state, issuer: server.issuer, ...(page === undefined ? {} : { resultPage: page }) },
+    io.timeoutMs
+  )
   try {
     const url = authorizeUrl(server, {
       redirectUri: loopback.redirectUri,

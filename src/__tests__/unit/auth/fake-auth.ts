@@ -38,6 +38,8 @@ export type FakeAuth = {
   openBrowser: (url: string) => Promise<boolean>
   /** Every authorize URL the browser was sent to. */
   opened: URL[]
+  /** Where the loopback sent the browser after each callback, or its status when it didn't. */
+  landed: string[]
   /** Every request to the API, as `METHOD /path`. */
   requests: string[]
   /** Form bodies sent to the token and revocation endpoints. */
@@ -75,6 +77,7 @@ export function fakeAuth(): FakeAuth {
   const refreshTokens = new Map<string, string>()
   const fake: FakeAuth = {
     opened: [],
+    landed: [],
     requests: [],
     forms: [],
     bearers: [],
@@ -233,7 +236,8 @@ export function fakeAuth(): FakeAuth {
     }
     redirect.searchParams.set("state", consent === "wrong-state" ? "forged" : state)
     redirect.searchParams.set("iss", consent === "wrong-iss" ? "https://evil.example.com" : API)
-    await fetch(redirect)
+    const answer = await fetch(redirect, { redirect: "manual" })
+    fake.landed.push(answer.headers.get("Location") ?? String(answer.status))
     return true
   }
   return fake
