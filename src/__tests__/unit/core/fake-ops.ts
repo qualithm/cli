@@ -41,6 +41,13 @@ export function fakeOps(): FakeOps {
       ops.calls.push("flash:end")
       return { ...REF, version: "1.29.0", machine: "Pico" } satisfies FlashResult
     },
+    flashImage: async (serialNumber, path) => {
+      ops.calls.push(`flash_image:${serialNumber ?? "-"}:${path}`)
+      if (ops.fail !== undefined) {
+        throw ops.fail
+      }
+      return Promise.resolve({ ...REF, chip: "ESP32-S3", bytes: 4 })
+    },
     reset: async (serialNumber) => {
       ops.calls.push(`reset:${serialNumber ?? "-"}`)
       if (ops.fail !== undefined) {

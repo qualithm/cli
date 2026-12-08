@@ -68,6 +68,13 @@ describe("Core", () => {
     })
   })
 
+  it("refuses an image path that isn't absolute", async () => {
+    expect(await core().handle(line({ verb: "flash_image", path: "s.bin" }))).toMatchObject({
+      ok: false,
+      error: { code: "usage" }
+    })
+  })
+
   it("lists the boards", async () => {
     expect(await core().handle(line({ verb: "list" }))).toMatchObject({ ok: true, data: [BOARD] })
   })
@@ -76,10 +83,17 @@ describe("Core", () => {
     const ops = fakeOps()
     const c = core(ops)
     await c.handle(line({ verb: "flash", serialNumber: "abc" }))
+    await c.handle(line({ verb: "flash_image", path: "/tmp/s.bin" }))
     await c.handle(line({ verb: "reset" }))
     const ran = await c.handle(line({ verb: "run", serialNumber: "abc", code: "print(42)" }))
     expect(ran).toMatchObject({ ok: true, data: { output: "42\n" } })
-    expect(ops.calls).toEqual(["flash:start:abc", "flash:end", "reset:-", "run:abc:print(42)"])
+    expect(ops.calls).toEqual([
+      "flash:start:abc",
+      "flash:end",
+      "flash_image:-:/tmp/s.bin",
+      "reset:-",
+      "run:abc:print(42)"
+    ])
   })
 
   it("reads logs and types without waiting behind a board verb", async () => {
