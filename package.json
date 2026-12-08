@@ -66,7 +66,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
-    "@qualithm/platform": "2.0.0",
+    "@qualithm/platform": "4.0.0",
     "esptool-js": "0.7.0",
     "jsonc-parser": "3.3.1",
     "yaml": "2.9.1",
@@ -93,10 +93,10 @@
     "qualithm": "./bin/qualithm.js"
   },
   "overrides": {
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.10"
   },
   "//overrides": {
-    "minimatch": "security: GHSA-g3hv-75wg-m249 and GHSA-cf2h-pxjq-68xw fixed only in >=11.0.7; typedoc asks ^10, so it is patched to use 11's public match()",
+    "minimatch": "security: GHSA-g3hv-75wg-m249 and GHSA-cf2h-pxjq-68xw fixed only in >=11.0.7, GHSA-3924-r96c-gp9w in >=11.0.10; typedoc asks ^10, so it is patched to use 11's public match()",
     "typedoc": "patched (patches/): calls Minimatch#matchOne, which minimatch 11 made internal; drop once TypeStrong/typedoc#3150 ships"
   },
   "patchedDependencies": {

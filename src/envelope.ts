@@ -1,4 +1,4 @@
-import { PlatformError } from "@qualithm/platform"
+import { PlatformError, type PlatformErrorCode } from "@qualithm/platform"
 
 /**
  * A failure's stable code. Agents branch on it, so a value never changes meaning. Each maps
@@ -14,6 +14,13 @@ export type ErrorCode =
   | "api"
   | "unavailable"
   | "timeout"
+
+/**
+ * A code the platform sent with an error response, passed through unchanged so an agent can
+ * recover by it (`last_owner`, `plan_limit`, ...). `unknown` never appears: a response without a
+ * code this client knows falls back to an {@link ErrorCode} from its HTTP status.
+ */
+export type PlatformCode = Exclude<PlatformErrorCode, "unknown">
 
 /** Exit codes, part of the CLI contract: scripts and agents branch on them. */
 export const EXIT_CODES: Readonly<Record<ErrorCode | "ok", number>> = {
@@ -43,8 +50,8 @@ export type PlannedAction = {
 export type Result = {
   /** Whether the call succeeded; a dry run counts as success. */
   ok: boolean
-  /** The failure's stable code; absent on success. */
-  code?: ErrorCode
+  /** The failure's stable code: the platform's own for an error response, else the CLI's. */
+  code?: ErrorCode | PlatformCode
   /** What failed; absent on success. */
   message?: string
   /** True when a mutation was planned but not applied. */
@@ -149,20 +156,46 @@ export function failure(error: unknown): Result {
     return data === undefined ? { ok: false, code, message } : { ok: false, code, message, data }
   }
   if (error instanceof PlatformError) {
-    // No token at all is a setup mistake, not a refused credential: no request was sent.
-    const code = error.status === 0 && error.code === "unauthorized" ? "usage" : null
-    return { ok: false, code: code ?? codeForStatus(error.status), message: error.message }
+    return platformFailure(error)
   }
   const message = error instanceof Error ? error.message : String(error)
   return { ok: false, code: "error", message }
 }
 
+// The exit code of each envelope that carries a platform code: its HTTP status's bucket, kept
+// beside the envelope so the JSON shape stays `{ok, code, message}`.
+const statusCodes = new WeakMap<Result, ErrorCode>()
+
+function platformFailure(error: PlatformError): Result {
+  // No token at all is a setup mistake, not a refused credential: no request was sent.
+  if (error.status === 0 && error.code === "unauthorized") {
+    return { ok: false, code: "usage", message: error.message }
+  }
+  const byStatus = codeForStatus(error.status)
+  // No response, or a response with no code this client knows: the status is all there is.
+  if (error.status === 0 || error.code === "unknown") {
+    return { ok: false, code: byStatus, message: error.message }
+  }
+  const result: Result = { ok: false, code: error.code, message: error.message }
+  statusCodes.set(result, byStatus)
+  return result
+}
+
+function isErrorCode(code: string): code is ErrorCode {
+  return code !== "ok" && Object.hasOwn(EXIT_CODES, code)
+}
+
 /**
- * The exit code for an envelope.
+ * The exit code for an envelope. A platform code exits with its HTTP status's code, so exit codes
+ * keep their published meaning.
  *
  * @param result - the envelope
  * @returns `0` on success, else the code's exit code
  */
 export function exitCode(result: Result): number {
-  return result.ok ? EXIT_CODES.ok : EXIT_CODES[result.code ?? "error"]
+  if (result.ok) {
+    return EXIT_CODES.ok
+  }
+  const code = result.code ?? "error"
+  return EXIT_CODES[isErrorCode(code) ? code : (statusCodes.get(result) ?? "api")]
 }

@@ -22,7 +22,7 @@ export type {
   RefusedCommand,
   ToolCommand
 } from "./commands/command.ts"
-export type { ErrorCode, PlannedAction, Result } from "./envelope.ts"
+export type { ErrorCode, PlannedAction, PlatformCode, Result } from "./envelope.ts"
 export {
   CliError,
   codeForStatus,

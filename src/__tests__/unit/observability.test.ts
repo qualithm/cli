@@ -210,7 +210,7 @@ describe("stream_events", () => {
     )
     expect(await callTool(streamEvents, newSession, {})).toMatchObject({
       ok: false,
-      code: "auth",
+      code: "forbidden",
       message: "forbidden"
     })
   })
