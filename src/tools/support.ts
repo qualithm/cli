@@ -1,14 +1,11 @@
 import { randomUUID } from "node:crypto"
 
-import { PlatformError, type PlatformErrorCode, platformErrorCodes } from "@qualithm/platform"
+import { SupportApi } from "@qualithm/platform"
 import { z } from "zod"
 
-import type { FetchAPI, Session } from "../platform.ts"
+import type { Session } from "../platform.ts"
 import { VERSION } from "../version.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
-
-// The published SDK has no support operations yet, so these call the API through the client's own
-// configuration: the same base URL, credential, `fetch` and dry-run refusal as every other tool.
 
 /** What a ticket is about, as the API names it. */
 export const TICKET_CATEGORIES = [
@@ -90,107 +87,21 @@ export type KnownProblem = {
 /** One page of a cursor-paged list. */
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null }
 
-/** The parts of the client's configuration a request needs. */
-type ClientConfiguration = {
-  basePath: string
-  fetchApi?: FetchAPI
-  accessToken?: (name: string, scopes: string[]) => string | Promise<string>
-}
-
-type SupportRequest = {
-  method: "GET" | "POST" | "DELETE"
-  path: string
-  query?: Readonly<Record<string, string | number | undefined>>
-  body?: unknown
-  /** Send a fresh `Idempotency-Key`, so a retry of this one call is applied once. */
-  idempotent?: boolean
-}
-
-const knownCodes: ReadonlySet<string> = new Set(platformErrorCodes)
-
-async function errorFromResponse(response: Response): Promise<PlatformError> {
-  let body: unknown
-  try {
-    body = await response.json()
-  } catch {
-    body = undefined
-  }
-  const envelope = (typeof body === "object" && body !== null ? body : {}) as {
-    code?: unknown
-    message?: unknown
-  }
-  const code =
-    typeof envelope.code === "string" && knownCodes.has(envelope.code)
-      ? (envelope.code as PlatformErrorCode)
-      : "unknown"
-  const message =
-    typeof envelope.message === "string" && envelope.message !== ""
-      ? envelope.message
-      : `request failed with status ${String(response.status)}`
-  return new PlatformError(message, code, response.status)
+/** The support API on the session's client: its base URL, credential, `fetch` and dry-run refusal. */
+function support(session: Session): SupportApi {
+  return session.client.api(SupportApi)
 }
 
 /**
- * Sends one request the way the generated API classes do, raising the same `PlatformError`s.
+ * The envelope's `data`, read raw so the output is the API's JSON as served: the typed models turn
+ * timestamps into `Date`s.
  *
- * @param session - the platform connection
- * @param request - method, path, query and JSON body
- * @returns the envelope's `data`, or `undefined` for an empty response
- * @throws {PlatformError} on an error response, or when no response arrived
+ * @param response - the raw response of a generated call
+ * @returns the envelope's `data`
  */
-async function send(session: Session, request: SupportRequest): Promise<unknown> {
-  const configuration = session.client.configuration as ClientConfiguration
-  const url = new URL(configuration.basePath + request.path)
-  for (const [key, value] of Object.entries(request.query ?? {})) {
-    if (value !== undefined) {
-      url.searchParams.set(key, String(value))
-    }
-  }
-  const headers: Record<string, string> = {}
-  const token = await configuration.accessToken?.("apiToken", [])
-  if (token !== undefined && token !== "") {
-    headers.Authorization = `Bearer ${token}`
-  }
-  if (request.body !== undefined) {
-    headers["Content-Type"] = "application/json"
-  }
-  if (request.idempotent === true) {
-    headers["Idempotency-Key"] = randomUUID()
-  }
-  const fetchApi = configuration.fetchApi ?? fetch
-  let response: Response
-  try {
-    response = await fetchApi(url.toString(), {
-      method: request.method,
-      headers,
-      ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) })
-    })
-  } catch (error) {
-    const cause = error instanceof Error ? error : new Error(String(error))
-    throw new PlatformError(`request failed: ${cause.message.toLowerCase()}`, "unknown", 0, {
-      cause
-    })
-  }
-  if (!response.ok) {
-    throw await errorFromResponse(response)
-  }
-  if (response.status === 204) {
-    return undefined
-  }
-  const { data } = (await response.json()) as { data?: unknown }
-  return data
-}
-
-async function teamPath(session: Session, rest: string): Promise<string> {
-  return `/v1/teams/${encodeURIComponent(await session.teamId())}/support${rest}`
-}
-
-function ticketPath(ticketId: string): string {
-  return `/tickets/${encodeURIComponent(ticketId)}`
-}
-
-function subscriptionPath(knownProblemId: string): string {
-  return `/known-problems/${encodeURIComponent(knownProblemId)}/subscription`
+async function data(response: { raw: Response }): Promise<unknown> {
+  const body = (await response.raw.json()) as { data?: unknown }
+  return body.data
 }
 
 /**
@@ -286,19 +197,20 @@ export const openSupportTicket = defineTool({
       },
       input.attachRecent ?? true
     )
-    const opened = await send(session, {
-      method: "POST",
-      path: await teamPath(session, "/tickets"),
-      idempotent: true,
-      body: {
-        subject: input.subject,
-        message: input.message,
-        ...(input.category === undefined ? {} : { category: input.category }),
-        ...(input.severity === undefined ? {} : { severity: input.severity }),
-        channel: ticketChannel(session),
-        diagnostics
-      }
-    })
+    const opened = await data(
+      await support(session).openSupportTicketRaw({
+        teamId: await session.teamId(),
+        idempotencyKey: randomUUID(),
+        openSupportTicketRequest: {
+          subject: input.subject,
+          message: input.message,
+          ...(input.category === undefined ? {} : { category: input.category }),
+          ...(input.severity === undefined ? {} : { severity: input.severity }),
+          channel: ticketChannel(session),
+          diagnostics
+        }
+      })
+    )
     // A failure belongs to one ticket: the next one starts clean.
     if (attachedAt !== undefined) {
       session.failures.clear(attachedAt)
@@ -321,11 +233,14 @@ export const listSupportTickets = defineTool({
     ...pageInput
   },
   run: async (session, input) =>
-    send(session, {
-      method: "GET",
-      path: await teamPath(session, "/tickets"),
-      query: { status: input.status, cursor: input.cursor, limit: input.limit }
-    })
+    data(
+      await support(session).listSupportTicketsRaw({
+        teamId: await session.teamId(),
+        ...(input.status === undefined ? {} : { status: input.status }),
+        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        ...(input.limit === undefined ? {} : { limit: input.limit })
+      })
+    )
 })
 
 /** Reads a ticket and its messages. */
@@ -336,7 +251,12 @@ export const getSupportTicket = defineTool({
   operations: ["getSupportTicket"],
   input: { ticketId },
   run: async (session, input) =>
-    send(session, { method: "GET", path: await teamPath(session, ticketPath(input.ticketId)) })
+    data(
+      await support(session).getSupportTicketRaw({
+        teamId: await session.teamId(),
+        ticketId: input.ticketId
+      })
+    )
 })
 
 /** Adds a message to a ticket. */
@@ -348,12 +268,14 @@ export const replySupportTicket = defineTool({
   operations: ["addSupportTicketMessage"],
   input: { ticketId, message: message.describe("the reply"), ...dryRunInput },
   run: async (session, input) =>
-    send(session, {
-      method: "POST",
-      path: await teamPath(session, `${ticketPath(input.ticketId)}/messages`),
-      idempotent: true,
-      body: { message: input.message }
-    })
+    data(
+      await support(session).addSupportTicketMessageRaw({
+        teamId: await session.teamId(),
+        ticketId: input.ticketId,
+        idempotencyKey: randomUUID(),
+        addSupportTicketMessageRequest: { message: input.message }
+      })
+    )
 })
 
 /** Closes a ticket. */
@@ -364,10 +286,12 @@ export const closeSupportTicket = defineTool({
   operations: ["closeSupportTicket"],
   input: { ticketId, ...dryRunInput },
   run: async (session, input) =>
-    send(session, {
-      method: "POST",
-      path: await teamPath(session, `${ticketPath(input.ticketId)}/close`)
-    })
+    data(
+      await support(session).closeSupportTicketRaw({
+        teamId: await session.teamId(),
+        ticketId: input.ticketId
+      })
+    )
 })
 
 /** Looks up known problems, by the error code they explain. */
@@ -390,16 +314,14 @@ export const listKnownProblems = defineTool({
     ...pageInput
   },
   run: async (session, input) =>
-    send(session, {
-      method: "GET",
-      path: "/v1/known-problems",
-      query: {
-        errorCode: input.errorCode,
-        status: input.status,
-        cursor: input.cursor,
-        limit: input.limit
-      }
-    })
+    data(
+      await support(session).listKnownProblemsRaw({
+        ...(input.errorCode === undefined ? {} : { errorCode: input.errorCode }),
+        ...(input.status === undefined ? {} : { status: input.status }),
+        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        ...(input.limit === undefined ? {} : { limit: input.limit })
+      })
+    )
 })
 
 /** Subscribes the team to a known problem, as its +1. */
@@ -411,10 +333,12 @@ export const subscribeKnownProblem = defineTool({
   operations: ["subscribeKnownProblem"],
   input: { knownProblemId, ...dryRunInput },
   run: async (session, input) =>
-    send(session, {
-      method: "POST",
-      path: await teamPath(session, subscriptionPath(input.knownProblemId))
-    })
+    data(
+      await support(session).subscribeKnownProblemRaw({
+        teamId: await session.teamId(),
+        knownProblemId: input.knownProblemId
+      })
+    )
 })
 
 /** Unsubscribes the team from a known problem. */
@@ -425,9 +349,9 @@ export const unsubscribeKnownProblem = defineTool({
   operations: ["unsubscribeKnownProblem"],
   input: { knownProblemId, ...dryRunInput },
   run: async (session, input) => {
-    await send(session, {
-      method: "DELETE",
-      path: await teamPath(session, subscriptionPath(input.knownProblemId))
+    await support(session).unsubscribeKnownProblemRaw({
+      teamId: await session.teamId(),
+      knownProblemId: input.knownProblemId
     })
     return undefined
   }
