@@ -179,6 +179,28 @@ describe("a team's spent write cap", () => {
   })
 })
 
+describe("a platform error code", () => {
+  it("reaches the agent unchanged", async () => {
+    const { fetch } = fakePlatform({
+      ...DEFAULT_ROUTES,
+      "DELETE /v1/teams/team_1/api-tokens/tok_1": {
+        status: 409,
+        body: { message: "cannot revoke the last owner's token", code: "last_owner" }
+      }
+    })
+    const client = await connect(
+      (dryRun) => new Session({ token: "qm_tok_x", fetch, dryRun, userAgent: "test" })
+    )
+    const res = await client.callTool({ name: "revoke_api_token", arguments: { tokenId: "tok_1" } })
+    expect(res.isError).toBe(true)
+    expect(res.structuredContent).toEqual({
+      ok: false,
+      code: "last_owner",
+      message: "cannot revoke the last owner's token"
+    })
+  })
+})
+
 describe("toCallToolResult", () => {
   it("falls back when a failure has no code or message", () => {
     expect(toCallToolResult({ ok: false }).content).toEqual([
