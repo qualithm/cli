@@ -1,8 +1,9 @@
-import { ESPRESSIF_VENDOR_ID, sameSerial } from "../board/discover.ts"
-import { MICROPYTHON_ESP32_VERSION } from "../board/esp32.ts"
+import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "../board/discover.ts"
+import { type ImageFlashResult, MICROPYTHON_ESP32_VERSION } from "../board/esp32.ts"
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
 import {
   defaultFlashConfig,
+  flashImage,
   flashMicroPython,
   type FlashResult,
   isEsp32,
@@ -43,6 +44,8 @@ export type DeployResult = SyncResult & {
 export type BoardOps = {
   list: () => Promise<Board[]>
   flash: (serialNumber?: string) => Promise<FlashResult>
+  /** Writes a whole-flash image file to an ESP32, such as a compiled Arduino sketch. */
+  flashImage: (serialNumber: string | undefined, path: string) => Promise<ImageFlashResult>
   /** Restarts a board and resolves once it is back running. */
   reset: (serialNumber?: string) => Promise<BoardRef>
   /** Runs Python on a board and returns what it printed. */
@@ -91,6 +94,7 @@ export type BoardDeps = {
   list: () => Promise<Board[]>
   open: (path: string) => Promise<SerialPort | ControlSerialPort>
   flash: (serialNumber?: string) => Promise<FlashResult>
+  flashImage: (serialNumber: string | undefined, path: string) => Promise<ImageFlashResult>
   repl: RawReplConfig
   /** How long a reset board may take to come back running. */
   appear_timeout_ms: number
@@ -250,6 +254,9 @@ export function boardOps(deps: BoardDeps): BoardOps {
     if (board.state === "esp32" && "setSignals" in port) {
       if (board.vendorId === ESPRESSIF_VENDOR_ID) {
         await port.setSignals({ dtr: false, rts: false })
+      } else if (isArduinoSketchPort(board)) {
+        // A sketch's own USB port drives no pins, and its serial output waits for DTR.
+        await port.setSignals({ dtr: true, rts: false })
       } else {
         // A bridge drives DTR before RTS. Dropping both at once passes through RTS high with DTR
         // low, which pulls EN low and restarts the chip; releasing RTS first never does
@@ -317,6 +324,11 @@ export function boardOps(deps: BoardDeps): BoardOps {
       taps.hold(async () => {
         refuse(pickBoard(await deps.list(), serialNumber))
         return deps.flash(serialNumber)
+      }),
+    flashImage: async (serialNumber, path) =>
+      taps.hold(async () => {
+        refuse(pickBoard(await deps.list(), serialNumber))
+        return deps.flashImage(serialNumber, path)
       }),
     reset: async (serialNumber) =>
       taps.hold(async () => {
@@ -399,6 +411,8 @@ export function defaultBoardOps(): BoardOps {
     list: async () => listBoards(),
     open,
     flash: async (serialNumber) => flashMicroPython(defaultFlashConfig(open), serialNumber),
+    flashImage: async (serialNumber, path) =>
+      flashImage(defaultFlashConfig(open), serialNumber, path),
     repl: defaultRawReplConfig,
     appear_timeout_ms: 30000,
     poll_ms: 250,

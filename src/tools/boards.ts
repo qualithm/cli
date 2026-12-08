@@ -182,15 +182,35 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "flash_board",
-      description: `Put MicroPython ${MICROPYTHON_PICO_2_W.version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. Flashing an ESP32 erases its files.`,
+      description: `Put MicroPython ${MICROPYTHON_PICO_2_W.version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. With \`image\`, write that whole-flash image to an ESP32 instead, such as a compiled Arduino sketch's merged binary. Flashing an ESP32 erases its files.`,
       mutating: true,
       operations: [],
       local: true,
-      input: { ...serialNumber, ...dryRunInput },
+      input: {
+        ...serialNumber,
+        image: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "a whole-flash ESP32 image on this computer to write at address 0, in place of MicroPython"
+          ),
+        ...dryRunInput
+      },
       run: async (_session, input) => {
+        const image = input.image === undefined ? undefined : resolve(input.image)
         if (input.dryRun === true) {
           const board = pickBoard(await list(client), input.serialNumber)
-          return { board, version: MICROPYTHON_PICO_2_W.version }
+          return image === undefined
+            ? { board, version: MICROPYTHON_PICO_2_W.version }
+            : { board, image }
+        }
+        if (image !== undefined) {
+          return client.send({
+            verb: "flash_image",
+            path: image,
+            ...(input.serialNumber === undefined ? {} : { serialNumber: input.serialNumber })
+          })
         }
         const flashed = (await client.send({
           verb: "flash",

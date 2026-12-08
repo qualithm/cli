@@ -239,6 +239,7 @@ describe("virtual device operations", () => {
     const { ops } = await setup()
     for (const call of [
       async () => ops.flash("virtual:demo"),
+      async () => ops.flashImage("virtual:demo", "/s.bin"),
       async () => ops.run("virtual:demo", "print(1)"),
       async () => ops.write("virtual:demo", "x"),
       async () => ops.release("virtual:demo"),
@@ -282,6 +283,7 @@ describe("routed operations", () => {
     await ops.probe("abc")
     await ops.reset("virtual:demo")
     await ops.flash(undefined)
+    await ops.flashImage("abc", "/s.bin")
     await ops.run("virtual:demo", "x")
     await ops.write("abc", "x")
     await ops.logs("virtual:demo", 0, 0, 1)
@@ -295,7 +297,9 @@ describe("routed operations", () => {
     expect(verbs(virtual.calls)).toEqual(
       new Set(["probe", "reset", "run", "logs", "deploy", "reconnect", "close"])
     )
-    expect(verbs(boards.calls)).toEqual(new Set(["probe", "flash", "write", "release", "close"]))
+    expect(verbs(boards.calls)).toEqual(
+      new Set(["probe", "flash", "flash_image", "write", "release", "close"])
+    )
     expect(boards.calls.some((c) => c.includes("virtual:"))).toBe(false)
   })
 })
