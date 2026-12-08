@@ -14,7 +14,7 @@ operation in a terminal, and `qualithm mcp` serves the same operations to an age
 
 - One tool set for people and agents: every command runs the same operation as its MCP tool.
 - `--json` prints one envelope line, `{ok, code?, message?, dryRun?, action?, data?}`, with stable
-  codes and exit codes.
+  codes and exit codes; an API error keeps the API's own code.
 - `--dry-run` on every change reports the request it would send, without sending it.
 - `qualithm mcp` serves every tool over stdio; `qualithm agents connect` adds it to Claude and
   Codex.
@@ -173,7 +173,10 @@ Every tool that changes something takes `dryRun`.
 
 ### Error Handling
 
-Branch on the exit code or the envelope's `code`, never on the message:
+Branch on the exit code or the envelope's `code`, never on the message. When the API refuses a
+request with its own code, such as `last_owner` or `plan_limit`, the envelope carries that code
+unchanged and the exit code follows the response's HTTP status. The codes below are the fallback for
+a response without one, and for failures the CLI raises itself:
 
 | Exit | `code`         | Meaning                                  |
 | ---- | -------------- | ---------------------------------------- |

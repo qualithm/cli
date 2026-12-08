@@ -158,6 +158,21 @@ describe("token revoke", () => {
     })
   })
 
+  it("passes the platform's own code through, exiting by status", async () => {
+    const refusal = {
+      status: 409,
+      body: { message: "cannot revoke the last owner's token", code: "last_owner" }
+    }
+    const routes = { ...DEFAULT_ROUTES, "DELETE /v1/teams/team_1/api-tokens/tok_1": refusal }
+    const c = capture({}, routes)
+    expect(await run(["token", "revoke", "tok_1", "--json"], c.io)).toBe(5)
+    expect(JSON.parse(c.out())).toEqual({
+      ok: false,
+      code: "last_owner",
+      message: "cannot revoke the last owner's token"
+    })
+  })
+
   it("maps a missing token to the not-found exit code", async () => {
     const c = capture()
     expect(await run(["token", "delete", "tok_2"], c.io)).toBe(4)
