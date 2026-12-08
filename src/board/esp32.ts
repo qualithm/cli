@@ -3,12 +3,12 @@ import { createHash } from "node:crypto"
 import { ESPLoader, Transport } from "esptool-js"
 
 import { CliError } from "../envelope.ts"
-import { sameSerial } from "./discover.ts"
+import { isArduinoSketchPort, sameSerial } from "./discover.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { FlashResult } from "./flash.ts"
 import { type Board, enterBootsel, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
-import type { ControlSerialPort } from "./serial.ts"
+import { type ControlSerialPort, PortClosedError } from "./serial.ts"
 import { type WebSerialInfo, WebSerialPort } from "./webserial.ts"
 
 /** The ESP32 chips deploy flashes, as esptool names them. */
@@ -291,54 +291,17 @@ export async function flashEsp32(
   config: Esp32FlashConfig,
   board: Esp32Board
 ): Promise<FlashResult> {
-  let target: Esp32Board = board
-  if (board.state === "micropython") {
-    // MicroPython's own USB port can't reset the chip, so ask MicroPython for the ROM.
-    await withPort(config, board.port, async (port) => enterBootsel(port, config.repl))
-    target = await waitFor(
-      config,
-      "the board didn't restart into its bootloader in time",
-      (boards) =>
-        boards.find(
-          (b): b is Extract<Board, { state: "esp32" }> => b.state === "esp32" && matches(board, b)
-        )
-    )
-  }
-  const info: WebSerialInfo = {}
-  if (target.state === "esp32") {
-    const usbVendorId = vid(target.vendorId)
-    const usbProductId = vid(target.productId)
-    Object.assign(
-      info,
-      usbVendorId === undefined ? {} : { usbVendorId },
-      usbProductId === undefined ? {} : { usbProductId }
-    )
-  }
-  const firmware = await withPort(config, target.port, async (port) => {
-    const rom = config.rom(port, info)
-    try {
-      const chip = await rom.connect()
-      const build = config.builds[chip]
-      if (build === undefined) {
-        await rom.restart()
-        throw new CliError(
-          `the board is an ${chip}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6`,
-          "usage"
-        )
-      }
-      let image: Uint8Array
-      try {
-        image = await loadEsp32Firmware(build, config.firmware)
-      } catch (error) {
-        await rom.restart()
-        throw error
-      }
-      await rom.write(image)
-      await rom.restart()
-      return build
-    } finally {
-      await rom.close()
+  const target = await reachRom(config, board)
+  const firmware = await withRom(config, target, async (write, chip) => {
+    const build = config.builds[chip]
+    if (build === undefined) {
+      throw new CliError(
+        `the board is an ${chip}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6`,
+        "usage"
+      )
     }
+    await write(await loadEsp32Firmware(build, config.firmware))
+    return build
   })
   const back = await waitFor(
     config,
@@ -363,6 +326,182 @@ export async function flashEsp32(
     version,
     machine: machine.trim()
   }
+}
+
+/** The chip ID an application image's header names, by the name the ROM gives the chip. */
+const IMAGE_CHIP_IDS: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.values(MICROPYTHON_ESP32).map((f) => [f.chip, f.imageChipId])
+)
+
+/** What writing an image left on an ESP32. */
+export type ImageFlashResult = {
+  /** The serial port the board came back on. */
+  port: string
+  serialNumber?: string
+  /** The chip, as its ROM names it. */
+  chip: string
+  /** How many bytes were written. */
+  bytes: number
+}
+
+/**
+ * Writes a whole-flash image, such as an Arduino sketch's merged binary, to an ESP32-S3, C3 or C6
+ * at address 0, and waits for the board to come back. Erases the whole flash first.
+ *
+ * @param config - what to reach for
+ * @param board - the board
+ * @param image - the image's bytes
+ * @returns the port and chip the board came back with
+ * @throws {CliError} when the chip isn't one deploy supports, the image isn't for it, or the
+ *   board doesn't come back
+ */
+export async function flashEsp32Image(
+  config: Esp32FlashConfig,
+  board: Esp32Board,
+  image: Uint8Array
+): Promise<ImageFlashResult> {
+  checkWholeFlash(image)
+  const target = await reachRom(config, board)
+  const chip = await withRom(config, target, async (write, name) => {
+    const chipId = IMAGE_CHIP_IDS[name]
+    if (chipId === undefined) {
+      throw new CliError(
+        `the board is an ${name}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6`,
+        "usage"
+      )
+    }
+    checkEspImage(image, chipId)
+    await write(image)
+    return name
+  })
+  // A sketch restarted into the ROM by a touch comes back on its own port once the image runs;
+  // any other board may come back under the ROM's identity, or off USB entirely.
+  const left = (b: Board): boolean =>
+    !(board.state === "esp32" && isArduinoSketchPort(board)) ||
+    !(
+      b.state === "esp32" &&
+      target.state === "esp32" &&
+      b.port === target.port &&
+      b.vendorId === target.vendorId &&
+      b.productId === target.productId
+    )
+  const back = await waitFor(
+    config,
+    "the board didn't come back after flashing in time",
+    (boards) =>
+      boards.find(
+        (b): b is Extract<Board, { state: "micropython" | "esp32" }> =>
+          b.state !== "bootsel" && matches(target, b) && left(b)
+      )
+  )
+  return {
+    port: back.port,
+    ...(back.serialNumber === undefined ? {} : { serialNumber: back.serialNumber }),
+    chip,
+    bytes: image.length
+  }
+}
+
+const TOUCH_BAUD = 1200
+const PARTITION_TABLE_OFFSET = 0x8000
+const PARTITION_MAGIC = [0xaa, 0x50]
+
+/**
+ * Checks that an image holds the whole flash, bootloader and partition table included, as one
+ * written at address 0 must: an app image alone would leave the board unable to boot.
+ *
+ * @param image - the image
+ * @throws {CliError} when it has no partition table where the bootloader expects one
+ */
+export function checkWholeFlash(image: Uint8Array): void {
+  if (
+    image[PARTITION_TABLE_OFFSET] !== PARTITION_MAGIC[0] ||
+    image[PARTITION_TABLE_OFFSET + 1] !== PARTITION_MAGIC[1]
+  ) {
+    throw new CliError(
+      "the image has no partition table at 0x8000: pass the merged binary, which holds the whole flash",
+      "usage"
+    )
+  }
+}
+
+/**
+ * Restarts a board into its ROM bootloader when its USB port can't: MicroPython is asked, and an
+ * Arduino sketch's port takes a 1200-baud touch. Other ports reach the ROM by esptool's reset.
+ */
+async function reachRom(config: Esp32FlashConfig, board: Esp32Board): Promise<Esp32Board> {
+  if (board.state === "micropython") {
+    // MicroPython's own USB port can't reset the chip, so ask MicroPython for the ROM.
+    await withPort(config, board.port, async (port) => enterBootsel(port, config.repl))
+  } else if (isArduinoSketchPort(board)) {
+    // The sketch restarts into the ROM when its port drops DTR at 1200 baud, and can leave USB
+    // before the drop returns.
+    await withPort(config, board.port, async (port) => {
+      await port.setSignals({ dtr: true })
+      await port.setBaudRate(TOUCH_BAUD)
+      try {
+        await port.setSignals({ dtr: false })
+      } catch (error) {
+        if (!(error instanceof PortClosedError)) {
+          throw error
+        }
+      }
+    })
+  } else {
+    return board
+  }
+  return waitFor(config, "the board didn't restart into its bootloader in time", (boards) =>
+    boards.find(
+      (b): b is Extract<Board, { state: "esp32" }> =>
+        b.state === "esp32" && !isArduinoSketchPort(b) && matches(board, b)
+    )
+  )
+}
+
+/**
+ * Connects to a board's ROM, runs `work` with the chip's name and a way to write the flash, and
+ * restarts the board afterwards, unless a write failed.
+ */
+async function withRom<T>(
+  config: Esp32FlashConfig,
+  target: Esp32Board,
+  work: (write: (image: Uint8Array) => Promise<void>, chip: string) => Promise<T>
+): Promise<T> {
+  const info: WebSerialInfo = {}
+  if (target.state === "esp32") {
+    const usbVendorId = vid(target.vendorId)
+    const usbProductId = vid(target.productId)
+    Object.assign(
+      info,
+      usbVendorId === undefined ? {} : { usbVendorId },
+      usbProductId === undefined ? {} : { usbProductId }
+    )
+  }
+  return withPort(config, target.port, async (port) => {
+    const rom = config.rom(port, info)
+    try {
+      const chip = await rom.connect()
+      const state = { writing: false }
+      const write = async (image: Uint8Array): Promise<void> => {
+        state.writing = true
+        await rom.write(image)
+      }
+      let result: T
+      try {
+        result = await work(write, chip)
+      } catch (error) {
+        // A failed write leaves the board half-written in its ROM, where a retry finds it.
+        if (!state.writing) {
+          await rom.restart()
+        }
+        throw error
+      }
+      await rom.restart()
+      return result
+    } finally {
+      await rom.close()
+    }
+  })
 }
 
 /**

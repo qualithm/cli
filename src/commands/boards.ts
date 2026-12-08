@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util"
 
+import type { ImageFlashResult } from "../board/esp32.ts"
 import type { FlashResult } from "../board/flash.ts"
 import type { Board } from "../board/pico.ts"
 import { DEVICE_SDK, type LoadedSdk } from "../board/sdk.ts"
@@ -49,6 +50,7 @@ export const BOARD_USAGE = `Usage:
   qualithm deploy [dir] --virtual           run it on this computer as a virtual device instead
   qualithm board list                       the boards plugged into this computer
   qualithm board flash [--serial S]         put MicroPython on a board, blank or running
+  qualithm board flash --image FILE         write a whole-flash image, such as a compiled sketch, to an ESP32
   qualithm board reset [--serial S]         restart a running board
   qualithm board logs [--serial S] [-f]     print what a board has printed; -f keeps following
   qualithm board console [--serial S]       type into a board's prompt; Ctrl-] leaves
@@ -60,6 +62,7 @@ Flags:
   --serial string  the board's serial number, needed when more than one is plugged in;
                    virtual:<folder> for a virtual device
   --virtual        deploy to a virtual device on this computer, not a board
+  --image string   the ESP32 image board flash writes in place of MicroPython
   --json           print one JSON envelope line
   --dry-run        name the board a flash, reset, release or console input would act on
 `
@@ -84,6 +87,7 @@ const OPTIONS = {
   token: { type: "string" },
   team: { type: "string" },
   virtual: { type: "boolean" },
+  image: { type: "string" },
   help: { type: "boolean", short: "h" }
 } as const
 
@@ -101,6 +105,7 @@ type Values = {
   token?: string
   team?: string
   virtual?: boolean
+  image?: string
   help?: boolean
 }
 
@@ -185,6 +190,10 @@ function human(verb: string, data: unknown, dryRun: boolean): string {
   if (verb === "deploy") {
     return deployed(data as DeployResult, dryRun)
   }
+  if (verb === "flash" && "chip" in (data as object)) {
+    const result = data as ImageFlashResult
+    return `flashed a ${String(result.bytes)}-byte image onto the ${result.chip} ${where(result)}\n`
+  }
   if (verb === "flash") {
     const result = data as FlashResult & { decisions?: Decision[] }
     return `flashed MicroPython ${result.version} onto ${where(result)}\n${decisionLines(result, "Decided for this flash")}`
@@ -209,6 +218,25 @@ function print(io: BoardIo, json: boolean, result: Result, text: () => string): 
   return exitCode(result)
 }
 
+function deployInput(
+  input: Record<string, unknown>,
+  values: Values,
+  positionals: readonly string[]
+): void {
+  input.dir = positionals[1] ?? "."
+  const scope = stringOption(values, "scope")
+  const wifi = stringOption(values, "wifi")
+  if (scope !== undefined) {
+    input.scopeId = scope
+  }
+  if (wifi !== undefined) {
+    input.wifiNetwork = wifi
+  }
+  if (values.virtual === true) {
+    input.virtual = true
+  }
+}
+
 function inputFor(
   verb: string,
   values: Values,
@@ -217,18 +245,7 @@ function inputFor(
   const serial = stringOption(values, "serial")
   const input: Record<string, unknown> = serial === undefined ? {} : { serialNumber: serial }
   if (verb === "deploy") {
-    input.dir = positionals[1] ?? "."
-    const scope = stringOption(values, "scope")
-    const wifi = stringOption(values, "wifi")
-    if (scope !== undefined) {
-      input.scopeId = scope
-    }
-    if (wifi !== undefined) {
-      input.wifiNetwork = wifi
-    }
-    if (values.virtual === true) {
-      input.virtual = true
-    }
+    deployInput(input, values, positionals)
   }
   if (verb === "release" || verb === "reconnect") {
     if (serial === undefined) {
@@ -247,6 +264,9 @@ function inputFor(
     verb === "reconnect"
   ) {
     input.dryRun = values["dry-run"] === true
+  }
+  if (verb === "flash" && values.image !== undefined) {
+    input.image = values.image
   }
   if (verb === "logs") {
     const after = intOption(values, "after")

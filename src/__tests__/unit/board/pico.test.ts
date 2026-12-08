@@ -179,8 +179,8 @@ describe("listBoards", () => {
     '  |   "USB Serial Number" = "pico-serial"',
     "  +-o IOSerialBSDClient  <class IOSerialBSDClient, id 0x2>",
     '        "IOCalloutDevice" = "/dev/cu.usbmodem1101"',
-    "+-o Nano@00120000  <class IOUSBHostDevice, id 0x3>",
-    '  |   "idProduct" = 112',
+    "+-o Uno@00120000  <class IOUSBHostDevice, id 0x3>",
+    '  |   "idProduct" = 67',
     '  |   "idVendor" = 9025',
     "  +-o IOSerialBSDClient  <class IOSerialBSDClient, id 0x4>",
     '        "IOCalloutDevice" = "/dev/cu.usbmodem2"'

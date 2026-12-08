@@ -10,6 +10,7 @@ import {
   copyToDrive,
   defaultFlashConfig,
   type FlashConfig,
+  flashImage,
   flashMicroPython
 } from "../../../board/flash.ts"
 import type { Board } from "../../../board/pico.ts"
@@ -311,6 +312,80 @@ describe("flashMicroPython on an ESP32", () => {
     }
     await expect(flashMicroPython(r.config, "54fc019337", FIRMWARE)).rejects.toThrow("in use")
     expect(fetched).toEqual([])
+  })
+})
+
+describe("flashImage", () => {
+  const esp: Board = {
+    state: "esp32",
+    port: "/dev/cu.c3",
+    serialNumber: "54FC019337",
+    vendorId: "1a86",
+    productId: "55d4"
+  }
+  const sketch = new Uint8Array(0x8010)
+  sketch[0] = 0xe9
+  sketch[12] = 5
+  sketch[0x8000] = 0xaa
+  sketch[0x8001] = 0x50
+
+  const withEsp32 = (r: Rig, roms: string[]): void => {
+    r.config.esp32 = {
+      list: r.config.list,
+      open: async () => Promise.resolve(new FakeBoard()),
+      rom: () => ({
+        connect: async () => Promise.resolve("ESP32-C3"),
+        write: async (bytes) => {
+          roms.push(`write ${String(bytes.length)}`)
+          return Promise.resolve()
+        },
+        restart: async () => Promise.resolve(),
+        close: async () => Promise.resolve()
+      }),
+      builds: {},
+      firmware: r.config.firmware,
+      repl: r.config.repl,
+      appear_timeout_ms: 50,
+      poll_ms: 1,
+      sleep: r.config.sleep
+    }
+  }
+
+  it("reads the image file and writes it to the ESP32", async () => {
+    const r = rig()
+    r.lists.push([esp])
+    const roms: string[] = []
+    withEsp32(r, roms)
+    const dir = await mkdtemp(join(tmpdir(), "qualithm-image-"))
+    const path = join(dir, "sketch.ino.merged.bin")
+    await writeFile(path, sketch)
+    await expect(flashImage(r.config, undefined, path)).resolves.toMatchObject({
+      chip: "ESP32-C3",
+      bytes: 0x8010
+    })
+    expect(roms).toEqual([`write ${String(0x8010)}`])
+  })
+
+  it("refuses a Pico, missing ESP32 flashing and an unreadable file", async () => {
+    const r = rig()
+    r.lists.push([running()])
+    await expect(flashImage(r.config, undefined, "/x.bin")).rejects.toMatchObject({
+      code: "usage",
+      message: "only an ESP32 takes an image: a Pico takes MicroPython"
+    })
+    const bare = rig()
+    bare.lists.push([esp])
+    await expect(flashImage(bare.config, undefined, "/x.bin")).rejects.toThrow(
+      "flashing an ESP32 isn't set up here"
+    )
+    const missing = rig()
+    missing.lists.push([esp])
+    const roms: string[] = []
+    withEsp32(missing, roms)
+    await expect(
+      flashImage(missing.config, undefined, join(tmpdir(), `missing-${randomUUID()}.bin`))
+    ).rejects.toMatchObject({ code: "usage", message: expect.stringMatching(/^read /) as unknown })
+    expect(roms).toEqual([])
   })
 })
 

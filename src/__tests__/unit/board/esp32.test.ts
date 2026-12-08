@@ -12,6 +12,7 @@ import {
   type Esp32FlashConfig,
   esptoolRom,
   flashEsp32,
+  flashEsp32Image,
   loadEsp32Firmware,
   MICROPYTHON_ESP32,
   MICROPYTHON_ESP32_VERSION,
@@ -20,7 +21,7 @@ import {
 import type { Board } from "../../../board/pico.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
 import { DEVICE_SDK } from "../../../board/sdk.ts"
-import type { ControlSerialPort } from "../../../board/serial.ts"
+import { type ControlSerialPort, PortClosedError } from "../../../board/serial.ts"
 import { CliError } from "../../../envelope.ts"
 import { FakeBoard } from "./fake-board.ts"
 
@@ -77,6 +78,14 @@ function image(chipId: number, size = 64): Uint8Array {
 }
 
 const C3_IMAGE = image(5)
+
+/** A whole-flash image for a chip: an image header at 0 and a partition table at 0x8000. */
+function whole(chipId: number): Uint8Array {
+  const bytes = image(chipId, 0x8010)
+  bytes[0x8000] = 0xaa
+  bytes[0x8001] = 0x50
+  return bytes
+}
 const C3: Esp32Firmware = {
   ...MICROPYTHON_ESP32["ESP32-C3"],
   sha256: createHash("sha256").update(C3_IMAGE).digest("hex")
@@ -349,6 +358,134 @@ describe("flashEsp32", () => {
     })
     r.config.open = async () => Promise.reject(new CliError("serial port is in use", "unavailable"))
     await expect(flashEsp32(r.config, bridge() as Esp32Board)).rejects.toThrow("in use")
+  })
+})
+
+const nano: Board = {
+  state: "esp32",
+  port: "/dev/cu.usbmodem48CA432F08A82",
+  serialNumber: "48CA432F08A8",
+  vendorId: "2341",
+  productId: "0070"
+}
+const nanoRom: Board = {
+  state: "esp32",
+  port: "/dev/cu.usbmodem1201",
+  serialNumber: "48:CA:43:2F:08:A8",
+  vendorId: "303a",
+  productId: "1001"
+}
+
+describe("flashEsp32Image", () => {
+  it("touches an Arduino sketch's port at 1200 baud, writes the image and finds the sketch again", async () => {
+    const r = rig("ESP32-S3")
+    const sketch = whole(9)
+    r.lists.push([nano], [nanoRom], [nanoRom], [nano])
+    const result = await flashEsp32Image(r.config, nano, sketch)
+    expect(result).toEqual({
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8",
+      chip: "ESP32-S3",
+      bytes: sketch.length
+    })
+    expect(r.boards[0]?.controls).toEqual([{ dtr: true }, 1200, { dtr: false }])
+    expect(r.roms).toEqual(["connect", `write ${String(sketch.length)}`, "restart", "close"])
+    expect(r.infos).toEqual([{ usbVendorId: 0x303a, usbProductId: 0x1001 }])
+  })
+
+  it("counts a sketch that leaves USB during the touch as restarted, but not other failures", async () => {
+    const r = rig("ESP32-S3")
+    const { open } = r.config
+    r.config.open = async (path) => {
+      const port = await open(path)
+      port.setSignals = async (signals) =>
+        signals.dtr === false ? Promise.reject(new PortClosedError(path)) : Promise.resolve()
+      return port
+    }
+    r.lists.push([nano], [nanoRom], [nanoRom], [nano])
+    await expect(flashEsp32Image(r.config, nano as Esp32Board, whole(9))).resolves.toMatchObject({
+      chip: "ESP32-S3"
+    })
+    const broken = rig("ESP32-S3")
+    broken.config.open = async (path) => {
+      const port = await open(path)
+      port.setBaudRate = async () => Promise.reject(new CliError("set 1200 baud", "error"))
+      return port
+    }
+    broken.lists.push([nano])
+    await expect(flashEsp32Image(broken.config, nano as Esp32Board, whole(9))).rejects.toThrow(
+      "set 1200 baud"
+    )
+  })
+
+  it("writes to a board already in reach of its ROM and returns it as it comes back", async () => {
+    const r = rig("ESP32-C3")
+    r.lists.push([bridge()])
+    await expect(flashEsp32Image(r.config, bridge() as Esp32Board, whole(5))).resolves.toEqual({
+      port: "/dev/cu.usbserial-1",
+      serialNumber: "54FC019337",
+      chip: "ESP32-C3",
+      bytes: whole(5).length
+    })
+    expect(r.boards[0]?.controls).toEqual([])
+  })
+
+  it("refuses an image for another chip, or a chip it doesn't support, and restarts the board", async () => {
+    const r = rig("ESP32-C3")
+    r.lists.push([bridge()])
+    await expect(flashEsp32Image(r.config, bridge() as Esp32Board, whole(9))).rejects.toThrow(
+      "the firmware is for another chip: its header names chip 9"
+    )
+    expect(r.roms).toEqual(["connect", "restart", "close"])
+    const h2 = rig("ESP32-H2")
+    h2.lists.push([bridge()])
+    await expect(
+      flashEsp32Image(h2.config, bridge() as Esp32Board, whole(5))
+    ).rejects.toMatchObject({
+      code: "usage",
+      message: "the board is an ESP32-H2: plug in an ESP32-S3, ESP32-C3 or ESP32-C6"
+    })
+  })
+
+  it("refuses an app image without the bootloader and partition table before touching the board", async () => {
+    const r = rig("ESP32-S3")
+    r.lists.push([nano])
+    await expect(flashEsp32Image(r.config, nano as Esp32Board, image(9))).rejects.toMatchObject({
+      code: "usage",
+      message:
+        "the image has no partition table at 0x8000: pass the merged binary, which holds the whole flash"
+    })
+    expect(r.boards).toEqual([])
+    expect(r.roms).toEqual([])
+  })
+
+  it("returns a board the ROM reached directly as soon as it's listed again", async () => {
+    const r = rig("ESP32-S3")
+    r.lists.push([nanoRom])
+    await expect(flashEsp32Image(r.config, nanoRom as Esp32Board, whole(9))).resolves.toMatchObject(
+      {
+        port: "/dev/cu.usbmodem1201"
+      }
+    )
+  })
+
+  it("leaves a board whose write failed in its ROM", async () => {
+    const r = rig("ESP32-C3", "1.29.0", {
+      write: async () => Promise.reject(new CliError("write failed", "error"))
+    })
+    r.lists.push([bridge()])
+    await expect(flashEsp32Image(r.config, bridge() as Esp32Board, whole(5))).rejects.toThrow(
+      "write failed"
+    )
+    expect(r.roms).toEqual(["connect", "close"])
+  })
+
+  it("fails when the sketch never leaves the bootloader", async () => {
+    const r = rig("ESP32-S3")
+    r.lists.push([nano], [nanoRom])
+    await expect(flashEsp32Image(r.config, nano as Esp32Board, whole(9))).rejects.toThrow(
+      "the board didn't come back after flashing in time"
+    )
   })
 })
 

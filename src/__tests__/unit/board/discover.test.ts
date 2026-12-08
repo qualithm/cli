@@ -4,6 +4,7 @@ import { findBootselDrives } from "../../../board/bootsel.ts"
 import {
   defaultDiscoverHost,
   type DiscoverHost,
+  isArduinoSketchPort,
   isEsp32Port,
   isMicroPythonEsp32Port,
   listSerialPorts,
@@ -265,6 +266,13 @@ describe("ESP32 ports", () => {
     expect(isEsp32Port(port("303a", "4001"))).toBe(false)
     expect(isEsp32Port(port("1a86", "7523"))).toBe(false)
     expect(isEsp32Port(port("2e8a", "0005"))).toBe(false)
+  })
+
+  it("counts an Arduino Nano ESP32 running a sketch as an ESP32 its ROM reaches by a touch", () => {
+    expect(isEsp32Port(port("2341", "0070"))).toBe(true)
+    expect(isArduinoSketchPort(port("2341", "0070"))).toBe(true)
+    expect(isArduinoSketchPort(port("2341", "0043"))).toBe(false)
+    expect(isArduinoSketchPort(port("303a", "1001"))).toBe(false)
   })
 
   it("knows MicroPython's own ESP32 port", () => {

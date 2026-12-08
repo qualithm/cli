@@ -18,6 +18,16 @@ const requestSchema = z.discriminatedUnion("verb", [
   z.object({ api: z.number().int(), verb: z.literal("shutdown") }),
   z.object({ api: z.number().int(), verb: z.literal("list") }),
   z.object({ api: z.number().int(), verb: z.literal("flash"), serialNumber }),
+  /** Writes an image file to an ESP32; `path` is absolute, since the core has its own folder. */
+  z.object({
+    api: z.number().int(),
+    verb: z.literal("flash_image"),
+    serialNumber,
+    path: z
+      .string()
+      .startsWith("/")
+      .or(z.string().regex(/^[A-Za-z]:[\\/]/))
+  }),
   z.object({ api: z.number().int(), verb: z.literal("reset"), serialNumber }),
   z.object({ api: z.number().int(), verb: z.literal("run"), serialNumber, code: z.string() }),
   z.object({
