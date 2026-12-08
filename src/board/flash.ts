@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { CliError } from "../envelope.ts"
@@ -7,7 +7,9 @@ import {
   defaultEsp32FlashConfig,
   type Esp32Board,
   type Esp32FlashConfig,
-  flashEsp32
+  flashEsp32,
+  flashEsp32Image,
+  type ImageFlashResult
 } from "./esp32.ts"
 import {
   defaultFirmwareConfig,
@@ -35,6 +37,8 @@ export type FlashConfig = {
   sleep: (ms: number) => Promise<void>
   /** How an ESP32 is flashed; without it only a Pico can be. */
   esp32?: Esp32FlashConfig
+  /** Reads an image file; the file system by default. */
+  read?: (path: string) => Promise<Uint8Array>
 }
 
 /** What a flash left on the board. */
@@ -248,6 +252,39 @@ export async function flashMicroPython(
     version,
     machine: machine.trim()
   }
+}
+
+/**
+ * Writes a whole-flash image, such as an Arduino sketch's merged binary, to an ESP32 at address 0,
+ * erasing its flash first, and waits for the board to come back.
+ *
+ * @param config - what to reach for
+ * @param serialNumber - which board, when more than one is plugged in
+ * @param path - the image file
+ * @returns the port and chip the board came back with
+ * @throws {CliError} when no single board is found, it isn't an ESP32, or the image can't be
+ *   read or isn't for the board's chip
+ */
+export async function flashImage(
+  config: FlashConfig,
+  serialNumber: string | undefined,
+  path: string
+): Promise<ImageFlashResult> {
+  const board = pickBoard(await config.list(), serialNumber)
+  if (!isEsp32(board)) {
+    throw new CliError("only an ESP32 takes an image: a Pico takes MicroPython", "usage")
+  }
+  if (config.esp32 === undefined) {
+    throw new CliError("flashing an ESP32 isn't set up here", "error")
+  }
+  let image: Uint8Array
+  try {
+    image = new Uint8Array(await (config.read ?? readFile)(path))
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new CliError(`read ${path}: ${reason}`, "usage")
+  }
+  return flashEsp32Image(config.esp32, board, image)
 }
 
 /**

@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+
 import { describe, expect, it } from "vitest"
 
 import { DEVICE_SDK, type LoadedSdk } from "../../board/sdk.ts"
@@ -142,6 +144,18 @@ describe("board tools", () => {
       "logs:-:2:5:1000",
       "logs:-:0:0:1000"
     ])
+  })
+
+  it("write an image, given as a path relative to this folder, through the core", async () => {
+    const ops = fakeOps()
+    const client = clientOf(ops)
+    expect(
+      await callTool(tool(client, "flash_board"), noSession, { image: "sketch.bin" })
+    ).toMatchObject({ ok: true, data: { chip: "ESP32-S3", bytes: 4 } })
+    expect(
+      await callTool(tool(client, "flash_board"), noSession, { image: "sketch.bin", dryRun: true })
+    ).toMatchObject({ ok: true, data: { image: resolve("sketch.bin") } })
+    expect(ops.calls).toEqual([`flash_image:-:${resolve("sketch.bin")}`])
   })
 
   it("name the board a dry run would act on, touching nothing", async () => {
@@ -482,6 +496,14 @@ describe("qualithm board", () => {
     expect(await run(["board", "logs", "--after", "7"], logs)).toBe(0)
     expect(logs.out()).toBe(">>> ")
     expect(ops.calls.at(-1)).toBe("logs:-:7:0:1000")
+  })
+
+  it("flashes an image with --image", async () => {
+    const ops = fakeOps()
+    const c = capture({ client: clientOf(ops) })
+    expect(await run(["board", "flash", "--image", "/tmp/s.bin"], c)).toBe(0)
+    expect(c.out()).toBe("flashed a 4-byte image onto the ESP32-S3 abc on /dev/cu.pico\n")
+    expect(ops.calls).toEqual(["flash_image:-:/tmp/s.bin"])
   })
 
   it("names the board a dry run would act on", async () => {

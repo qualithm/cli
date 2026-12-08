@@ -215,18 +215,37 @@ export const USB_JTAG_SERIAL_PRODUCT_ID = "1001"
 export const MICROPYTHON_ESP32_PRODUCT_ID = "4001"
 /** USB serial bridges ESP32 boards carry in front of the chip's UART: WCH's CH9102. */
 const UART_BRIDGES: readonly (readonly [string, string])[] = [["1a86", "55d4"]]
+/** Arduino's USB vendor ID. */
+export const ARDUINO_VENDOR_ID = "2341"
+/** The Arduino Nano ESP32 (an ESP32-S3) running a sketch, on the sketch's own USB port. */
+export const NANO_ESP32_PRODUCT_ID = "0070"
+
+/**
+ * Whether a USB serial port is an Arduino sketch's own port, which a 1200-baud touch restarts
+ * into the chip's ROM bootloader.
+ *
+ * @param port - the port
+ * @returns true for an Arduino Nano ESP32 running a sketch
+ */
+export function isArduinoSketchPort(port: Pick<SerialInfo, "vendorId" | "productId">): boolean {
+  return port.vendorId === ARDUINO_VENDOR_ID && port.productId === NANO_ESP32_PRODUCT_ID
+}
 
 /**
  * Whether a USB serial port is an ESP32 whose firmware its USB identity doesn't name.
  *
  * @param port - the port
- * @returns true for the built-in USB serial unit and the bridges ESP32 boards carry
+ * @returns true for the built-in USB serial unit, the bridges ESP32 boards carry, and an
+ *   Arduino Nano ESP32 running a sketch
  */
 export function isEsp32Port(port: SerialInfo): boolean {
   if (port.vendorId === ESPRESSIF_VENDOR_ID) {
     return port.productId === USB_JTAG_SERIAL_PRODUCT_ID
   }
-  return UART_BRIDGES.some(([v, p]) => port.vendorId === v && port.productId === p)
+  return (
+    isArduinoSketchPort(port) ||
+    UART_BRIDGES.some(([v, p]) => port.vendorId === v && port.productId === p)
+  )
 }
 
 /**

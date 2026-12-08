@@ -73,6 +73,7 @@ describe("boardOps", () => {
       list: async () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
       open: async () => Promise.resolve(board),
       flash: async () => Promise.reject(new Error("not used")),
+      flashImage: async () => Promise.reject(new Error("not used")),
       repl: fast,
       ...timing,
       ...extra
@@ -121,6 +122,13 @@ describe("boardOps", () => {
     const board = new FakeBoard({ "print(42)": { stdout: "42\r\n" } })
     await ops(board, [[esp32]]).run(undefined, "print(42)")
     expect(board.controls).toEqual([{ rts: false }, { dtr: false }])
+  })
+
+  it("raises an Arduino sketch's DTR, which its serial output waits for", async () => {
+    const board = new FakeBoard({ "print(42)": { stdout: "42\r\n" } })
+    const nano: Board = { ...esp32, vendorId: "2341", productId: "0070" }
+    await ops(board, [[nano]]).run(undefined, "print(42)")
+    expect(board.controls).toEqual([{ dtr: true, rts: false }])
   })
 
   it("releases an ESP32's USB JTAG lines together when it opens its port", async () => {
@@ -260,13 +268,16 @@ describe("boardOps", () => {
     const board = new FakeBoard({ "print(42)": { stdout: "42\r\n" } })
     const o = ops(board, undefined, {
       flash: async () =>
-        Promise.resolve({ port: "/dev/cu.pico", version: "1.29.0", machine: "Pico" })
+        Promise.resolve({ port: "/dev/cu.pico", version: "1.29.0", machine: "Pico" }),
+      flashImage: async (_serial, path) =>
+        Promise.resolve({ port: "/dev/cu.pico", chip: "ESP32-S3", bytes: path.length })
     })
     await o.logs(undefined, 0, 0, 10)
     expect(await o.release("abc")).toEqual({ serialNumber: "abc" })
     expect(board.closed).toBe(true)
     const refusal = new CliError("board abc is released: reconnect it first", "conflict")
     await expect(o.flash(undefined)).rejects.toEqual(refusal)
+    await expect(o.flashImage(undefined, "/s.bin")).rejects.toEqual(refusal)
     await expect(o.reset("abc")).rejects.toEqual(refusal)
     await expect(o.run(undefined, "print(42)")).rejects.toEqual(refusal)
     await expect(o.probe(undefined)).rejects.toEqual(refusal)
@@ -276,6 +287,7 @@ describe("boardOps", () => {
     expect(await o.reconnect("ABC")).toEqual({ serialNumber: "ABC" })
     expect((await o.run(undefined, "print(42)")).output).toBe("42\r\n")
     expect(await o.flash(undefined)).toMatchObject({ version: "1.29.0" })
+    expect(await o.flashImage(undefined, "/s.bin")).toMatchObject({ chip: "ESP32-S3", bytes: 6 })
   })
 
   it("releases a board again while it's off USB, but never one it can't find", async () => {

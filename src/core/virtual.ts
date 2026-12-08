@@ -222,6 +222,7 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
   return {
     list: async () => Promise.resolve([]),
     flash: async () => unsupported("firmware to flash"),
+    flashImage: async () => unsupported("firmware to flash"),
     run: async () => unsupported("prompt to run code at"),
     write: async () => unsupported("console"),
     release: async () => unsupported("port to release"),
@@ -379,6 +380,7 @@ export function routedOps(boards: BoardOps, virtual: BoardOps): BoardOps {
   return {
     list: async () => boards.list(),
     flash: async (serialNumber) => pick(serialNumber).flash(serialNumber),
+    flashImage: async (serialNumber, path) => pick(serialNumber).flashImage(serialNumber, path),
     reset: async (serialNumber) => pick(serialNumber).reset(serialNumber),
     run: async (serialNumber, code) => pick(serialNumber).run(serialNumber, code),
     logs: async (serialNumber, after, waitMs, limit) =>
