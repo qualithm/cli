@@ -158,6 +158,13 @@ describe("listSerialPorts", () => {
     expect(win.commands[0]?.[0]).toBe("powershell.exe")
   })
 
+  it("ends the PowerShell assignment before printing it", async () => {
+    const win = host("win32", {}, {}, {}, "[]")
+    await listSerialPorts(win)
+    const script = win.commands[0]?.at(-1) ?? ""
+    expect(script).toMatch(/\}\);\s*ConvertTo-Json -Compress -InputObject \$ports$/)
+  })
+
   it("walks sysfs up to the USB device on Linux", async () => {
     const usb = "/sys/devices/pci0000:00/usb1/1-1/1-1.2"
     const linux = host(
