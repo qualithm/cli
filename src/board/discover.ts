@@ -95,7 +95,7 @@ type PnpPort = { InstanceId?: string; FriendlyName?: string; Parent?: string }
 const WINDOWS_QUERY = [
   "$ports = @(Get-PnpDevice -Class Ports -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object {",
   "[pscustomobject]@{ InstanceId = $_.InstanceId; FriendlyName = $_.FriendlyName;",
-  "Parent = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent).Data } })",
+  "Parent = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent).Data } });",
   "ConvertTo-Json -Compress -InputObject $ports"
 ].join(" ")
 
