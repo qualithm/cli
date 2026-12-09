@@ -7,7 +7,6 @@ import {
   type Command,
   intOption,
   type ParsedArgs,
-  readFileArg,
   requirePositional,
   stringOption
 } from "./command.ts"
@@ -37,8 +36,7 @@ export const authorityCommands: readonly Command[] = [
     tool: createAuthority,
     options: {
       name: { type: "string" },
-      kind: { type: "string" },
-      "cert-file": { type: "string" }
+      kind: { type: "string" }
     },
     toInput: ({ values }: ParsedArgs): Record<string, unknown> => {
       const name = stringOption(values, "name")
@@ -46,14 +44,12 @@ export const authorityCommands: readonly Command[] = [
         throw new CliError("--name is required")
       }
       const kind = stringOption(values, "kind") ?? "platform"
-      if (kind !== "byo") {
-        return { name, kind }
+      if (kind === "byo") {
+        throw new CliError(
+          "bring-your-own (byo) authorities are withdrawn: omit --kind to create a platform authority"
+        )
       }
-      const certFile = stringOption(values, "cert-file")
-      if (certFile === undefined) {
-        throw new CliError("--cert-file is required for byo authorities")
-      }
-      return { name, kind, certificatePem: readFileArg(certFile, "cert") }
+      return { name, kind }
     },
     human: (data: unknown): string => {
       const authority = data as Authority
