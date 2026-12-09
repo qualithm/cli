@@ -253,6 +253,39 @@ describe("deploy", () => {
     })
   })
 
+  it("prints a deploy's warnings, and returns them through MCP with their code", async () => {
+    const ops = fakeOps()
+    const warning = {
+      code: "tls_memory_low" as const,
+      message: "the program holds 80 KB of Python heap after its imports",
+      in_use_bytes: 81920,
+      floor_bytes: 61440
+    }
+    ops.deploy = async () =>
+      Promise.resolve({
+        board: { port: "/dev/cu.c3", serialNumber: "abc" },
+        written: ["/main.py"],
+        removed: [],
+        unchanged: 0,
+        warnings: [warning]
+      })
+    const dir = await projectDir()
+    const c = capture({ client: clientOf(ops) })
+    expect(await run(["deploy", dir, "--serial", "abc"], c)).toBe(0)
+    expect(c.out()).toContain(
+      "warning: the program holds 80 KB of Python heap after its imports (tls_memory_low)\n"
+    )
+    const sdk = async (): Promise<LoadedSdk> => Promise.resolve({ version: "7.7.7", files: [] })
+    const deploy = boardTools(clientOf(ops), { sdk }).find((t) => t.name === "deploy_project")
+    if (deploy === undefined) {
+      throw new Error("no deploy tool")
+    }
+    expect(await callTool(deploy, noSession, { dir })).toMatchObject({
+      ok: true,
+      data: { warnings: [{ code: "tls_memory_low" }] }
+    })
+  })
+
   it("prints what it wrote, or would write", async () => {
     const ops = fakeOps()
     const dir = await projectDir()

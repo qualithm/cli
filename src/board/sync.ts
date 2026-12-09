@@ -3,9 +3,10 @@ import { readdir, readFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 
 import { CliError } from "../envelope.ts"
+import { heapProbe, type HeapReading, parseHeapProbe, topLevelImports } from "./heap.ts"
 import { defaultRawReplConfig, RawRepl, type RawReplConfig } from "./raw-repl.ts"
 import { DEVICE_SDK, FROZEN_SDK_PROBE, isSdkPath, SDK_DIRS, SDK_PACKAGE_DIR } from "./sdk.ts"
-import type { SerialPort } from "./serial.ts"
+import { PortClosedError, type SerialPort } from "./serial.ts"
 
 /** One file of a project, at its path on the board. */
 export type ProjectFile = {
@@ -16,6 +17,8 @@ export type ProjectFile = {
 
 /** What a sync did, or would do on a dry run. */
 export type SyncResult = {
+  /** The Python heap after `main.py`'s imports, when it was measured and could be read. */
+  heap?: HeapReading
   /** Files written because they were new or differed. */
   written: string[]
   /** Files a previous deploy wrote that the project no longer has. */
@@ -395,6 +398,8 @@ export type SyncOptions = {
   config?: RawReplConfig
   /** A setup file to write before the reset, for a board not yet claimed. */
   setup?: Setup
+  /** Read the Python heap after `main.py`'s imports before the restart, as an ESP32's check needs. */
+  measureHeap?: boolean
 }
 
 /**
@@ -414,7 +419,7 @@ export async function syncProject(
   port: SerialPort,
   files: ProjectFile[],
   sdkVersion: string,
-  { dryRun = false, config = defaultRawReplConfig, setup }: SyncOptions = {}
+  { dryRun = false, config = defaultRawReplConfig, setup, measureHeap = false }: SyncOptions = {}
 ): Promise<SyncResult> {
   const repl = new RawRepl(port, config)
   await repl.enter()
@@ -427,12 +432,44 @@ export async function syncProject(
     if (setup !== undefined) {
       await writeSetup(repl, setup)
     }
+    if (measureHeap) {
+      const heap = await readHeap(repl, files)
+      if (heap !== undefined) {
+        result = { ...result, heap }
+      }
+    }
   } finally {
     await repl.exit()
   }
   // Ctrl-D at the normal prompt soft-resets the board, which runs boot.py and main.py.
   await port.write(new Uint8Array([0x04]))
   return result
+}
+
+const MAIN = "/main.py"
+
+/**
+ * Runs `main.py`'s imports on a freshly reset heap and reads what they hold. A program whose
+ * imports fail, or a board that prints something else, gives no reading: the program reports its
+ * own failure when it runs.
+ */
+async function readHeap(repl: RawRepl, files: ProjectFile[]): Promise<HeapReading | undefined> {
+  const main = files.find((f) => f.path === MAIN)
+  const imports =
+    main === undefined ? "" : topLevelImports(Buffer.from(main.bytes).toString("utf8"))
+  try {
+    await repl.reset()
+    const { stdout, stderr } = await repl.exec(heapProbe(imports))
+    return stderr.trim() === "" ? parseHeapProbe(stdout) : undefined
+  } catch (error) {
+    // An import that never returns leaves the board busy: stop it and take the prompt back, so the
+    // deploy still restarts the program. A board that has gone fails the restart instead.
+    if (!(error instanceof CliError) || error instanceof PortClosedError) {
+      throw error
+    }
+    await repl.enter()
+    return undefined
+  }
 }
 
 /**
