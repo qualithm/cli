@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
 
+import { HEAP_MARKER, heapFloor, heapProbe } from "../../../board/heap.ts"
 import type { Board } from "../../../board/pico.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
 import { DEVICE_SDK } from "../../../board/sdk.ts"
 import { PROBE } from "../../../board/sync.ts"
-import { boardOps, pickRunning } from "../../../core/boards.ts"
+import { boardOps, type DeployResult, pickRunning } from "../../../core/boards.ts"
 import { CliError } from "../../../envelope.ts"
 import { FakeBoard } from "../board/fake-board.ts"
 
@@ -419,6 +420,42 @@ describe("boardOps", () => {
     )
     expect(result).toMatchObject({ board: { port: "/dev/cu.c3" }, written: ["/main.py"] })
     expect(result.flashed).toBeUndefined()
+  })
+
+  it("warns when an ESP32 program's imports leave too little memory for TLS", async () => {
+    const main = "import big\n"
+    const c3 = "micropython-firmware 0.3.0 with ESP32-C3"
+    const floor = heapFloor(c3) ?? 0
+    const deploy = async (inUse: number): Promise<DeployResult> => {
+      const board = new FakeBoard({
+        [RELEASE]: { stdout: "1.29.0\r\n" },
+        [heapProbe("import big")]: { stdout: `${HEAP_MARKER}\r\n${String(inUse)}\r\n${c3}\r\n` }
+      })
+      return ops(board, [[esp]]).deploy(
+        "54fc019337",
+        [{ path: "/main.py", bytes: new TextEncoder().encode(main) }],
+        DEVICE_SDK.version,
+        false
+      )
+    }
+    const over = await deploy(floor + 1024)
+    expect(over.heap).toEqual({ in_use_bytes: floor + 1024, machine: c3 })
+    expect(over.warnings).toEqual([
+      expect.objectContaining({ code: "tls_memory_low", floor_bytes: floor })
+    ])
+    expect((await deploy(floor - 1024)).warnings).toBeUndefined()
+  })
+
+  it("never measures a Pico's heap", async () => {
+    const board = new FakeBoard()
+    const result = await ops(board).deploy(
+      undefined,
+      [{ path: "/main.py", bytes: new TextEncoder().encode("import time\n") }],
+      DEVICE_SDK.version,
+      false
+    )
+    expect(result.heap).toBeUndefined()
+    expect(board.ran.some((code) => code.includes("mem_alloc"))).toBe(false)
   })
 
   it("flashes an ESP32 that runs another release or doesn't answer, then deploys", async () => {

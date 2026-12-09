@@ -158,6 +158,9 @@ function deployed(
   for (const path of result.removed) {
     lines.push(`${would}remove ${path}`)
   }
+  for (const warning of result.warnings ?? []) {
+    lines.push(`warning: ${warning.message} (${warning.code})`)
+  }
   const changes = result.written.length + result.removed.length
   const summary = dryRun
     ? `dry-run: ${String(changes)} change(s), ${String(result.unchanged)} file(s) already match`

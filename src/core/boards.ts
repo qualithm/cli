@@ -9,6 +9,7 @@ import {
   isEsp32,
   pickBoard
 } from "../board/flash.ts"
+import { type DeployWarning, heapWarning } from "../board/heap.ts"
 import { openSerial } from "../board/native.ts"
 import { type Board, listBoards, resetBoard, runCode } from "../board/pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "../board/raw-repl.ts"
@@ -38,6 +39,8 @@ export type DeployResult = SyncResult & {
   board: BoardRef
   /** The MicroPython release flashed first, when the board was blank. */
   flashed?: string
+  /** What the deploy found that may stop the program working, such as too little memory for TLS. */
+  warnings?: DeployWarning[]
 }
 
 /** What the core does with boards; the real machine by default, fakes in tests. */
@@ -380,10 +383,21 @@ export function boardOps(deps: BoardDeps): BoardOps {
           // A deploy that named no board took the only blank one; it now has an ID to name.
           serialNumber ??= flash.serialNumber
         }
-        const { board, result } = await withBoard(serialNumber, async (port) =>
-          syncProject(port, files, sdk, { dryRun, config: deps.repl, setup })
+        const { board, result } = await withBoard(serialNumber, async (port, running) =>
+          syncProject(port, files, sdk, {
+            dryRun,
+            config: deps.repl,
+            setup,
+            measureHeap: isEsp32(running)
+          })
         )
-        return { board: ref(board), ...result, ...(flashed === undefined ? {} : { flashed }) }
+        const warning = result.heap === undefined ? undefined : heapWarning(result.heap)
+        return {
+          board: ref(board),
+          ...result,
+          ...(flashed === undefined ? {} : { flashed }),
+          ...(warning === undefined ? {} : { warnings: [warning] })
+        }
       }),
     logs: async (serialNumber, after, waitMs, limit) =>
       taps.logs(serialNumber, after, waitMs, limit),

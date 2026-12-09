@@ -124,6 +124,18 @@ export class RawRepl {
     }
   }
 
+  /**
+   * Soft-resets the board from the raw REPL and waits for the raw prompt again: the heap is cleared
+   * and `main.py` doesn't run.
+   *
+   * @throws {CliError} with code `unavailable` when the board doesn't come back
+   */
+  async reset(): Promise<void> {
+    await this.#write(CTRL_D)
+    await this.#readUntil(SOFT_REBOOT, this.#config.enter_timeout_ms, "soft-reset the board")
+    await this.#readUntil(BANNER, this.#config.enter_timeout_ms, "enter the raw REPL")
+  }
+
   /** Leaves the raw REPL for the normal one. */
   async exit(): Promise<void> {
     await this.#write(CTRL_B)
