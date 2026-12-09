@@ -141,7 +141,7 @@ Examples:
   qualithm device list --json
   qualithm credential create --device dvc_defraa_123 --json
   qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run
-  qualithm authority create --name fleet --kind byo --cert-file ca.pem --dry-run
+  qualithm authority create --name fleet --dry-run
   qualithm apply fleet.yaml --dry-run
   qualithm support known zone_closed
   qualithm support open --subject "writes refused" --message "..." --dry-run
