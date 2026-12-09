@@ -1,7 +1,6 @@
 import { AuthoritiesApi } from "@qualithm/platform"
 import { z } from "zod"
 
-import { CliError } from "../envelope.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 
 /** Lists the team's device certificate authorities. */
@@ -18,38 +17,25 @@ export const listAuthorities = defineTool({
   }
 })
 
-/** Creates a certificate authority: one the platform generates, or one the builder brings. */
+/** Creates a certificate authority that the platform generates and holds. */
 export const createAuthority = defineTool({
   name: "create_authority",
-  description:
-    "Create a device certificate authority. Leave kind as platform and Qualithm generates and holds it; choose byo (bring your own) only to sign devices with an authority you already run.",
+  description: "Create a device certificate authority that Qualithm generates and holds.",
   mutating: true,
   operations: ["createAuthority"],
   input: {
     name: z.string().min(1).describe("human-readable authority name"),
     kind: z
-      .enum(["platform", "byo"])
+      .enum(["platform"])
       .default("platform")
-      .describe("platform (the default: Qualithm generates it) or byo (bring your own)"),
-    certificatePem: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("PEM certificate, required when kind is byo"),
+      .describe("platform, the only kind: Qualithm generates the authority and holds its key"),
     ...dryRunInput
   },
   run: async (session, input) => {
-    if (input.kind === "byo" && input.certificatePem === undefined) {
-      throw new CliError("certificatePem is required when kind is byo")
-    }
     const teamId = await session.teamId()
     const { data } = await session.client.api(AuthoritiesApi).createAuthority({
       teamId,
-      createAuthorityRequest: {
-        name: input.name,
-        kind: input.kind,
-        ...(input.certificatePem === undefined ? {} : { certificatePem: input.certificatePem })
-      }
+      createAuthorityRequest: { name: input.name, kind: input.kind }
     })
     return data
   }

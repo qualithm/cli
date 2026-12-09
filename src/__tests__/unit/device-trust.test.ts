@@ -1,7 +1,3 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-
 import { describe, expect, it } from "vitest"
 
 import { run } from "../../cli.ts"
@@ -35,11 +31,9 @@ describe("authority create", () => {
     })
   })
 
-  it("reads a byo certificate from --cert-file and plans it on a dry run", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "qualithm-cli-")), "ca.pem")
-    writeFileSync(file, "-----BEGIN CERTIFICATE-----\n")
+  it("plans a platform authority on a dry run", async () => {
     const c = capture()
-    const args = ["authority", "create", "--name", "own", "--kind", "byo", "--cert-file", file]
+    const args = ["authority", "create", "--name", "fleet", "--kind", "platform"]
     expect(await run([...args, "--dry-run", "--json"], c.io)).toBe(0)
     expect(JSON.parse(c.out())).toEqual({
       ok: true,
@@ -47,7 +41,7 @@ describe("authority create", () => {
       action: {
         method: "POST",
         path: "/v1/teams/team_1/authorities",
-        body: { name: "own", kind: "byo", certificatePem: "-----BEGIN CERTIFICATE-----\n" }
+        body: { name: "fleet", kind: "platform" }
       }
     })
   })
@@ -56,25 +50,19 @@ describe("authority create", () => {
     [["authority", "create"], "qualithm: --name is required\n", 2],
     [
       ["authority", "create", "--name", "x", "--kind", "byo"],
-      "qualithm: --cert-file is required for byo authorities\n",
+      "qualithm: bring-your-own (byo) authorities are withdrawn: omit --kind to create a platform authority\n",
       2
     ],
-    [["authority", "create", "--name", "x", "--kind", "other"], /^qualithm: kind: /, 2]
+    [["authority", "create", "--name", "x", "--kind", "other"], /^qualithm: kind: /, 2],
+    [["authority", "create", "--name", "x", "--cert-file", "ca.pem"], /^qualithm: .*cert-file/, 2]
   ] as const)("refuses %j", async (args, message, code) => {
     const c = capture()
     expect(await run([...args], c.io)).toBe(code)
     expect(c.err()).toMatch(message)
   })
 
-  it("reports an unreadable certificate file as an error", async () => {
-    const c = capture()
-    const args = ["authority", "create", "--name", "x", "--kind", "byo"]
-    expect(await run([...args, "--cert-file", "/no/such/ca.pem"], c.io)).toBe(1)
-    expect(c.err()).toMatch(/^qualithm: read cert: /)
-  })
-
-  it("requires the certificate for byo over MCP too", async () => {
-    const { fetch } = fakePlatform()
+  it("refuses byo over MCP too", async () => {
+    const { fetch, requests } = fakePlatform()
     const result = await callTool(
       createAuthority,
       () => new Session({ token: "qm_tok_x", fetch }),
@@ -83,11 +71,8 @@ describe("authority create", () => {
         kind: "byo"
       }
     )
-    expect(result).toEqual({
-      ok: false,
-      code: "usage",
-      message: "certificatePem is required when kind is byo"
-    })
+    expect(result).toMatchObject({ ok: false, code: "usage", message: /^kind: / })
+    expect(requests).toHaveLength(0)
   })
 })
 
