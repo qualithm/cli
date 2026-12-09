@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
+import { HEAP_MARKER, heapProbe } from "../../../board/heap.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
 import { DEVICE_SDK, FROZEN_SDK_PROBE } from "../../../board/sdk.ts"
 import {
@@ -454,6 +455,66 @@ describe("syncProject", () => {
     const setup = { provisioningUrl: "https://a.example", claimCode: "qm_clm_a.b" }
     await syncProject(board, files, DEVICE_SDK.version, { config: fast, setup })
     expect(board.ran.some((code) => code.includes("qm_clm_a.b"))).toBe(true)
+  })
+
+  it("reads the heap after main.py's imports on a fresh heap before the restart", async () => {
+    const main =
+      "import time\nfrom qualithm_device import esp32\n\nwhile True:\n    time.sleep(1)\n"
+    const probe = heapProbe("import time\nfrom qualithm_device import esp32")
+    const board = new FakeBoard({
+      [probe]: { stdout: `${HEAP_MARKER}\r\n71680\r\nmicropython-firmware 0.3.0 with ESP32-C3\r\n` }
+    })
+    const result = await syncProject(board, [file("/main.py", main)], DEVICE_SDK.version, {
+      config: fast,
+      measureHeap: true
+    })
+    expect(result.heap).toEqual({
+      in_use_bytes: 71680,
+      machine: "micropython-firmware 0.3.0 with ESP32-C3"
+    })
+    // One soft reset entering the raw REPL, one before the probe; main.py runs after both.
+    expect(board.softResets).toBe(2)
+    expect(board.ran.at(-1)).toBe(probe)
+    expect(board.written.at(-1)).toBe("\x04")
+  })
+
+  it("still restarts the program when its imports never return", async () => {
+    const board = new FakeBoard({ [heapProbe("import forever")]: "silent" })
+    const result = await syncProject(
+      board,
+      [file("/main.py", "import forever\n")],
+      DEVICE_SDK.version,
+      {
+        config: { ...fast, exec_timeout_ms: 50 },
+        measureHeap: true
+      }
+    )
+    expect(result.heap).toBeUndefined()
+    expect(result.written).toContain("/main.py")
+    expect(board.written.at(-1)).toBe("\x04")
+  })
+
+  it("gives no reading when the imports fail, or without main.py", async () => {
+    const failing = heapProbe("import missing")
+    const board = new FakeBoard({ [failing]: { stderr: "ImportError: no module named 'missing'" } })
+    const result = await syncProject(
+      board,
+      [file("/main.py", "import missing\n")],
+      DEVICE_SDK.version,
+      {
+        config: fast,
+        measureHeap: true
+      }
+    )
+    expect(result.heap).toBeUndefined()
+    const bare = new FakeBoard({
+      [heapProbe("")]: { stdout: `${HEAP_MARKER}\r\n4096\r\nboard\r\n` }
+    })
+    const noMain = await syncProject(bare, [file("/lib/x.py", "x = 1")], DEVICE_SDK.version, {
+      config: fast,
+      measureHeap: true
+    })
+    expect(noMain.heap).toEqual({ in_use_bytes: 4096, machine: "board" })
   })
 })
 
