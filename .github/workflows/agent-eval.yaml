@@ -75,6 +75,8 @@ jobs:
           client-id: ${{ secrets.PROJECTS_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.PROJECTS_GH_APP_PRIVATE_KEY }}
           owner: qualithm
+          repositories: pm
+          permission-issues: write
       - name: Load the report body
         id: report
         if: failure()
