@@ -243,6 +243,15 @@ export function isSupportPath(pathname: string): boolean {
   return pathname.includes("/support/") || pathname.includes("/known-problems")
 }
 
+// A loop, not /\/+$/, which backtracks quadratically on a long run of slashes.
+function trimTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url[end - 1] === "/") {
+    end--
+  }
+  return url.slice(0, end)
+}
+
 /** Methods a dry run never sends. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 
@@ -344,9 +353,8 @@ export class Session {
       fetch: sessionFetch(base, { ...(signedIn ? config : rest), failures: this.failures })
     })
     this.team = config.team === "" ? undefined : config.team
-    this.baseUrl = (config.baseUrl ?? process.env.QUALITHM_API_URL ?? DEFAULT_BASE_URL).replace(
-      /\/+$/,
-      ""
+    this.baseUrl = trimTrailingSlashes(
+      config.baseUrl ?? process.env.QUALITHM_API_URL ?? DEFAULT_BASE_URL
     )
   }
 

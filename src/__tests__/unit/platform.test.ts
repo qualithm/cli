@@ -61,6 +61,13 @@ describe("sessionFetch", () => {
   })
 })
 
+describe("Session.baseUrl", () => {
+  it("strips every trailing slash from the configured URL", () => {
+    const session = new Session({ token: "qm_tok_x", baseUrl: "http://localhost:3000///" })
+    expect(session.baseUrl).toBe("http://localhost:3000")
+  })
+})
+
 describe("Session.teamId", () => {
   it("uses the configured team without asking the API", async () => {
     const { fetch, requests } = fakePlatform()
