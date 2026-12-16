@@ -26,8 +26,8 @@ describe("DEVICE_SDK", () => {
     }
   })
 
-  it("installs device-sdk-py 0.11.1, which renews at the zone's API URL", () => {
-    expect(DEVICE_SDK.version).toBe("0.11.1")
+  it("installs device-sdk-py 0.11.2, which keeps a moved gateway across renewals", () => {
+    expect(DEVICE_SDK.version).toBe("0.11.2")
     const paths = DEVICE_SDK.files.map((f) => f.path)
     expect(paths).toContain("/lib/qualithm_device/esp32.mpy")
     expect(paths).toContain("/lib/qualithm_device/_onboard.mpy")

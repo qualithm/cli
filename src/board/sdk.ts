@@ -31,7 +31,7 @@ const indexFile = (path: string, sha256: string): SdkFile => ({
   sha256
 })
 
-const SDK_VERSION = "0.11.1"
+const SDK_VERSION = "0.11.2"
 
 /** Each module of the release and its SHA-256. */
 const SDK_MODULES: readonly (readonly [string, string])[] = [
@@ -39,7 +39,7 @@ const SDK_MODULES: readonly (readonly [string, string])[] = [
   ["_backoff", "3c0b27a67c715971fac0106b128874561a3e3ebe03045eec283da994cbbb6c5b"],
   ["_capability", "bfeb819beda64f0c419dd1e5faf52c7260342b521babfff176e0305bc5cbeec3"],
   ["_credential", "0b79a07410cac8549dca50079c0986b09e1ddf46d9c7de58bafc916f29012f75"],
-  ["_device", "5d720f9526c71377a6a5f23aa24e4488cf6ab9cbe5b6fbd1c0f89cd466b2172b"],
+  ["_device", "4bf8ab5b5c417d113046258cd5ae0f267d19d1ebbdcd634dbdcce956a05a8f03"],
   ["_errors", "8526e575fe5e8b2491dd887bf8f519f7a475b8fed96293c5a3eb6c0c4dfdbda8"],
   ["_micropython", "5131b94acb0007750b13f4eb8b7c943c0b29ea3e8d9759971b23b5bbd15716a7"],
   ["_onboard", "fc5fbbadea9b783e514911229b13ce86b75d3e20c06be59275fe97142ec090e5"],
