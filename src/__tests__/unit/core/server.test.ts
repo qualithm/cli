@@ -159,7 +159,8 @@ describe.skipIf(process.platform === "win32")("serveCore", () => {
   it("passes on an error that isn't a busy socket", async () => {
     const dir = mkdtempSync(join(tmpdir(), "qc-"))
     dirs.push(dir)
-    const path = join(dir, "x".repeat(200), "core.sock")
+    // Over 255 bytes in one name: Bun binds a long path as long as each name in it fits.
+    const path = join(dir, "x".repeat(300))
     await expect(serve(path)).rejects.toThrow()
   })
 })
