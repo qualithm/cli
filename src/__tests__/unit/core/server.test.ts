@@ -32,6 +32,8 @@ import { BOARD, fakeOps } from "./fake-ops.ts"
 
 const dirs: string[] = []
 const servers: CoreServer[] = []
+/** Every start, settled or not: Bun 1.3 answers clients before it reports that it is listening. */
+const starts: Promise<CoreServer>[] = []
 const config = { platform: process.platform, sweep_interval_ms: 10 }
 
 function socketIn(): string {
@@ -41,7 +43,9 @@ function socketIn(): string {
 }
 
 async function serve(path: string, onShutdown = (): void => undefined): Promise<CoreServer> {
-  const server = await serveCore(new Core(fakeOps(), "9.9.9", onShutdown), path, config)
+  const starting = serveCore(new Core(fakeOps(), "9.9.9", onShutdown), path, config)
+  starts.push(starting)
+  const server = await starting
   servers.push(server)
   return server
 }
@@ -61,6 +65,8 @@ async function rawServer(path: string, reply: string): Promise<() => void> {
 }
 
 afterEach(async () => {
+  // A start still under way would find its folder gone.
+  await Promise.allSettled(starts.splice(0))
   await Promise.all(servers.splice(0).map(async (s) => s.close()))
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
