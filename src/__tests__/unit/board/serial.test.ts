@@ -480,11 +480,14 @@ describe("openWindows", () => {
 })
 
 describe("openSerial", () => {
-  it("needs Bun, which the qualithm binary has built in", async () => {
-    await expect(openSerial("/dev/cu.test")).rejects.toEqual(
-      new CliError("talking to a board needs the qualithm binary, not node", "error")
-    )
-  })
+  it.skipIf("bun" in process.versions)(
+    "needs Bun, which the qualithm binary has built in",
+    async () => {
+      await expect(openSerial("/dev/cu.test")).rejects.toEqual(
+        new CliError("talking to a board needs the qualithm binary, not node", "error")
+      )
+    }
+  )
 
   it("polls every few milliseconds by default", async () => {
     const started = Date.now()

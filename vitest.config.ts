@@ -5,6 +5,8 @@ export default defineConfig({
     globals: false,
     include: ["src/__tests__/**/*.test.ts"],
     exclude: ["**/node_modules/**", "**/dist/**"],
+    // Under Bun, vitest's import of an external zod loses its `z` export.
+    server: { deps: { inline: ["zod"] } },
     testTimeout: 30000,
     hookTimeout: 30000,
     coverage: {
