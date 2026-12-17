@@ -98,12 +98,18 @@ export const getTelemetry = defineTool({
     metric: z.string().min(1).describe("metric name to read"),
     from: z.iso.datetime({ offset: true }).describe("range start, RFC 3339, inclusive"),
     to: z.iso.datetime({ offset: true }).describe("range end, RFC 3339, exclusive"),
-    bucket: z
+    bucketSeconds: z
       .number()
       .int()
       .min(0)
       .optional()
       .describe("bucket width in seconds; 0 uses the server default"),
+    bucket: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("deprecated: use bucketSeconds, which this is the old name of"),
     agg: z.enum(ListTelemetryAggEnum).optional().describe("bucket aggregate; default avg"),
     fillLocf: z
       .boolean()
@@ -111,7 +117,8 @@ export const getTelemetry = defineTool({
       .describe("carry the last observation forward across empty buckets")
   },
   run: async (session, input) => {
-    const { deviceId, metric, from, to, bucket, agg, fillLocf } = input
+    const { deviceId, metric, from, to, agg, fillLocf } = input
+    const bucketSeconds = input.bucketSeconds ?? input.bucket
     const teamId = await session.teamId()
     const { data } = await session.client.api(TelemetryApi).listTelemetry({
       teamId,
@@ -119,7 +126,7 @@ export const getTelemetry = defineTool({
       metric,
       from: new Date(from),
       to: new Date(to),
-      ...(bucket === undefined || bucket === 0 ? {} : { bucket }),
+      ...(bucketSeconds === undefined || bucketSeconds === 0 ? {} : { bucketSeconds }),
       ...(agg === undefined ? {} : { agg }),
       ...(fillLocf === true ? { fill: "locf" } : {})
     })

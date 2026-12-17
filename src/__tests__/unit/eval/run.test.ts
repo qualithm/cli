@@ -80,7 +80,7 @@ describe("runEval", () => {
       deviceId: "dev_1",
       metric: "agent_eval",
       from: new Date(NOW - 60_000).toISOString(),
-      bucket: 60
+      bucketSeconds: 60
     })
     expect(t.calls.at(-1)).toEqual({ name: "delete_device", args: { deviceId: "dev_1" } })
   })
