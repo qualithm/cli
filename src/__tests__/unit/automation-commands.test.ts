@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest"
 import { run } from "../../cli.ts"
 import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
-import { listAutomationRuns, testAutomation } from "../../tools/automations.ts"
+import {
+  getAutomationRun,
+  listAutomationRuns,
+  redeliverWebhook,
+  testAutomation
+} from "../../tools/automations.ts"
 import { capture, DEFAULT_ROUTES, fakePlatform } from "./fake-platform.ts"
 
 const QUIET = {
@@ -260,5 +265,132 @@ describe("qualithm automation templates", () => {
 
     expect(await run(["automation", "templates", "--device", "dev_1"], c.io)).toBe(0)
     expect(c.out()).toBe("ID       NAME     TRIGGER\ntpl_hot  Too hot  telemetry\n")
+  })
+})
+
+const WEBHOOK_STEP = {
+  index: 1,
+  kind: "action",
+  type: "outbound-webhook",
+  outcome: "failed",
+  error: "endpoint answered 503"
+}
+
+const FAILED = {
+  ...FIRED,
+  id: "run_3",
+  status: "failed",
+  steps: [{ index: 0, kind: "condition", outcome: "passed" }, WEBHOOK_STEP],
+  lastError: "endpoint answered 503",
+  executedAt: "2026-10-01T00:00:01.000Z"
+}
+
+const RUN_ROUTES = {
+  ...DEFAULT_ROUTES,
+  "GET /v1/teams/team_1/automations/auto_1/runs/run_3": { status: 200, body: { data: FAILED } },
+  "POST /v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries": {
+    status: 202,
+    body: { data: { index: 1, kind: "action", type: "outbound-webhook", outcome: "pending" } }
+  }
+}
+
+describe("qualithm automation run", () => {
+  it("prints the run's outcome, each step's and its decisions", async () => {
+    const c = capture({}, RUN_ROUTES)
+
+    expect(await run(["automation", "run", "auto_1", "run_3"], c.io)).toBe(0)
+
+    const out = c.out()
+    expect(out).toMatch(/^id\s+run_3\n/)
+    expect(out).toMatch(/outcome\s+failed\n/)
+    expect(out).toMatch(/lastError\s+endpoint answered 503\n/)
+    expect(out).toMatch(/STEP\s+KIND\s+TYPE\s+OUTCOME\s+ERROR\n/)
+    expect(out).toMatch(/0\s+condition\s+-\s+passed\s+-\n/)
+    expect(out).toMatch(/1\s+action\s+outbound-webhook\s+failed\s+endpoint answered 503\n/)
+    expect(out).toContain("\nDecided for run run_3\n")
+  })
+
+  it("prints no step table for a run with no steps", async () => {
+    const c = capture(
+      {},
+      {
+        ...DEFAULT_ROUTES,
+        "GET /v1/teams/team_1/automations/auto_1/runs/run_1": { status: 200, body: { data: QUIET } }
+      }
+    )
+
+    expect(await run(["automation", "run", "auto_1", "run_1"], c.io)).toBe(0)
+    expect(c.out()).not.toContain("STEP")
+  })
+
+  it("returns the same data as get_automation_run with --json", async () => {
+    const c = capture({}, RUN_ROUTES)
+    expect(await run(["automation", "run", "auto_1", "run_3", "--json"], c.io)).toBe(0)
+
+    const fake = fakePlatform(RUN_ROUTES)
+    const tool = await callTool(
+      getAutomationRun,
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: fake.fetch, dryRun }),
+      { automationId: "auto_1", runId: "run_3" }
+    )
+    expect(JSON.parse(c.out())).toEqual(JSON.parse(JSON.stringify(tool)))
+  })
+
+  it("asks for the run id", async () => {
+    const c = capture({}, RUN_ROUTES)
+
+    expect(await run(["automation", "run", "auto_1"], c.io)).toBe(2)
+    expect(c.err()).toContain("run id is required")
+  })
+})
+
+describe("qualithm automation redeliver", () => {
+  it("sends the failed webhook step again", async () => {
+    const c = capture({}, RUN_ROUTES)
+
+    expect(await run(["automation", "redeliver", "auto_1", "run_3", "--step", "1"], c.io)).toBe(0)
+
+    expect(c.out()).toBe("webhook step 1 of run run_3 sent again: pending\n")
+    expect(c.requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries",
+      body: { stepIndex: 1 }
+    })
+  })
+
+  it("plans the redelivery on --dry-run without sending it", async () => {
+    const c = capture({}, RUN_ROUTES)
+
+    expect(
+      await run(["automation", "redeliver", "auto_1", "run_3", "--step", "1", "--dry-run"], c.io)
+    ).toBe(0)
+
+    expect(c.out()).toContain(
+      "dry-run: would POST /v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries"
+    )
+    expect(c.requests.some((r) => r.method === "POST")).toBe(false)
+  })
+
+  it("returns the same data as redeliver_webhook with --json", async () => {
+    const c = capture({}, RUN_ROUTES)
+    expect(
+      await run(["automation", "redeliver", "auto_1", "run_3", "--step", "1", "--json"], c.io)
+    ).toBe(0)
+
+    const fake = fakePlatform(RUN_ROUTES)
+    const tool = await callTool(
+      redeliverWebhook,
+      (dryRun) => new Session({ token: "qm_tok_x", fetch: fake.fetch, dryRun }),
+      { automationId: "auto_1", runId: "run_3", stepIndex: 1 }
+    )
+    expect(JSON.parse(c.out())).toEqual(JSON.parse(JSON.stringify(tool)))
+  })
+
+  it("asks for the step", async () => {
+    const c = capture({}, RUN_ROUTES)
+
+    expect(await run(["automation", "redeliver", "auto_1", "run_3"], c.io)).toBe(2)
+    expect(c.err()).toContain("--step is required")
+    expect(c.requests.some((r) => r.method === "POST")).toBe(false)
   })
 })
