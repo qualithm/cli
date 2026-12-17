@@ -6,7 +6,7 @@
       "name": "@qualithm/npm-example",
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.1",
-        "@qualithm/platform": "7.3.0",
+        "@qualithm/platform": "7.4.0",
         "esptool-js": "0.7.0",
         "jsonc-parser": "3.3.1",
         "yaml": "2.9.1",
@@ -156,7 +156,7 @@
 
     "@qualithm/device": ["@qualithm/device@0.16.0", "", { "dependencies": { "@peculiar/x509": "2.0.0", "mqtt": "5.15.1", "reflect-metadata": "0.2.2" }, "bin": { "qualithm-device": "dist/bin/qualithm-device.js" } }, "sha512-efO91cmXdDm0cqzdu64UQD4/+GVdwkGujaNgtM7rRbvRumIwmRAYsfdumbJHCivcQSfnr3nazCHE+jswgMvhyw=="],
 
-    "@qualithm/platform": ["@qualithm/platform@7.3.0", "", {}, "sha512-3m+EK8lrY/tus9j1SVDMWgL3QgNMyaHue/1Wo8KCA9ym9sqvNSSAvZXu4Xdierv8+K5HXvW4NiKegHWIhPtGQg=="],
+    "@qualithm/platform": ["@qualithm/platform@7.4.0", "", {}, "sha512-ShAp+5kDca42eWT4F9j3u4Hezd2vFQrTAYzoHuKgxrH2qTkZCs0aRNwRGWd03ItYxbjjXBh7df07E0G3dusIhQ=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.19", "", { "os": "android", "cpu": "arm" }, "sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A=="],
 

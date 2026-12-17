@@ -82,6 +82,7 @@ export function toCallToolResult(result: Result): CallToolResult {
 export const SERVER_INSTRUCTIONS = [
   "Every tool returns one result envelope: {ok, code?, message?, dryRun?, data?}. Branch on ok and code, never on message.",
   "A tool that changes something takes dryRun: pass dryRun: true to see the planned change without making it, then call again without it.",
+  "A list whose data has unavailableZones is incomplete: the platform got no answer from those zones, so their items are missing. Say so, and call again to see them.",
   "Read-only tools are annotated readOnlyHint; tools that delete, revoke or overwrite are annotated destructiveHint."
 ].join(" ")
 
