@@ -8,6 +8,8 @@ export type Recorded = {
   path: string
   search: string
   userAgent: string | null
+  /** The `Idempotency-Key` header, when sent. */
+  idempotencyKey?: string
   body?: unknown
 }
 
@@ -190,11 +192,13 @@ export function fakePlatform(routes: Readonly<Record<string, Route>> = DEFAULT_R
     const url = new URL(input instanceof Request ? input.url : input.toString())
     const method = (init?.method ?? "GET").toUpperCase()
     const headers = new Headers(init?.headers)
+    const idempotencyKey = headers.get("Idempotency-Key")
     requests.push({
       method,
       path: url.pathname,
       search: url.search,
       userAgent: headers.get("User-Agent"),
+      ...(idempotencyKey === null ? {} : { idempotencyKey }),
       ...(typeof init?.body === "string" && init.body !== ""
         ? { body: JSON.parse(init.body) as unknown }
         : {})
