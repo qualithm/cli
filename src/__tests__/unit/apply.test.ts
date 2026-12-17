@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { run, USAGE } from "../../cli.ts"
+import type { FetchAPI } from "../../platform.ts"
 import { table } from "../../table.ts"
 import { capture, DEFAULT_ROUTES, DEVICE, type Reply, type Route } from "./fake-platform.ts"
 
@@ -25,13 +26,12 @@ const pageOf = (items: unknown[], nextCursor: string | null = null): Reply => ({
   body: { data: { items, nextCursor } }
 })
 
-const NEW_DEVICE = { ...DEVICE, id: "dev_new", name: "" }
+const NEW_DEVICE = { ...DEVICE, id: "dev_new", name: "gw-1" }
 
 const routes = (extra: Record<string, Route> = {}): Record<string, Route> => ({
   ...DEFAULT_ROUTES,
   "GET /v1/teams/team_1/devices": pageOf([]),
   "POST /v1/teams/team_1/devices": { status: 201, body: { data: NEW_DEVICE } },
-  "PATCH /v1/teams/team_1/devices/dev_new": { status: 204 },
   ...extra
 })
 
@@ -42,20 +42,135 @@ const mutations = (
     .filter((r) => r.method !== "GET")
     .map((r) => ({ method: r.method, path: r.path, body: r.body }))
 
+const TWO = `${ONE}      - name: gw-2\n`
+
+/** How one create goes wrong: before the platform acts, or after it has made the device. */
+type Fault = "unavailable" | "outcome-unknown" | "lost-response"
+
+const json = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" }
+  })
+
+/**
+ * A platform that keeps the devices it creates, with names unique in their scope, so one run's
+ * leftovers are there for the next.
+ *
+ * @param faults - what goes wrong with each create in turn; `undefined` for nothing
+ * @returns its `fetch`, the names it holds and the requests that changed something
+ */
+function statefulPlatform(faults: (Fault | undefined)[]): {
+  fetch: FetchAPI
+  names: string[]
+  writes: { method: string; key: string | null }[]
+} {
+  const names: string[] = []
+  const writes: { method: string; key: string | null }[] = []
+  const fetch: FetchAPI = async (input, init) => {
+    await Promise.resolve()
+    const { pathname } = new URL(input instanceof Request ? input.url : input.toString())
+    const method = init?.method ?? "GET"
+    if (method === "GET") {
+      return pathname === "/v1/teams"
+        ? json(200, { data: { items: [{ id: "team_1" }], nextCursor: null } })
+        : json(200, {
+            data: {
+              items: names.map((name, i) => ({ ...DEVICE, id: `dev_${String(i)}`, name })),
+              nextCursor: null
+            }
+          })
+    }
+    writes.push({ method, key: new Headers(init?.headers).get("Idempotency-Key") })
+    const fault = faults.shift()
+    if (fault === "unavailable") {
+      return json(503, { message: "try again", code: "backend_unavailable" })
+    }
+    const { name } = JSON.parse(init?.body as string) as { name?: string }
+    const id = `dev_${String(names.length)}`
+    const given = name ?? `Device ${id}`
+    if (names.includes(given)) {
+      return json(409, { message: "name taken", code: "name_taken" })
+    }
+    names.push(given)
+    if (fault === "lost-response") {
+      throw new Error("socket hang up")
+    }
+    return fault === "outcome-unknown"
+      ? json(500, { message: "check before sending it again", code: "outcome_unknown" })
+      : json(201, { data: { ...DEVICE, id, name: given } })
+  }
+  return { fetch, names, writes }
+}
+
 describe("apply", () => {
-  it("creates a missing device and names it after the manifest", async () => {
+  it("creates a missing device under its name in one call", async () => {
     const c = capture({}, routes())
     expect(await run(["apply", manifest(ONE)], c.io)).toBe(0)
     expect(mutations(c)).toEqual([
-      { method: "POST", path: "/v1/teams/team_1/devices", body: { scopeId: "spc_1" } },
-      { method: "PATCH", path: "/v1/teams/team_1/devices/dev_new", body: { name: "gw-1" } }
+      {
+        method: "POST",
+        path: "/v1/teams/team_1/devices",
+        body: { scopeId: "spc_1", name: "gw-1" }
+      }
     ])
+    expect(c.requests.at(-1)?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(c.out()).toBe(
       table([
         ["SCOPE", "DEVICE", "ACTION", "ID"],
         ["spc_1", "gw-1", "create", "dev_new"]
       ])
     )
+  })
+
+  it.each<[string, (Fault | undefined)[]]>([
+    ["the platform refuses the first create", ["unavailable"]],
+    ["the platform refuses the second create", [undefined, "unavailable"]],
+    ["the first create's response is lost", ["lost-response"]],
+    ["the second create's response is lost", [undefined, "lost-response"]],
+    ["the first create's outcome is unknown", ["outcome-unknown"]]
+  ])(
+    "leaves no unnamed or duplicate device when %s and it is run again",
+    async (_label, faults) => {
+      const platform = statefulPlatform(faults)
+      const path = manifest(TWO)
+      const apply = async (): Promise<number> =>
+        run(["apply", path], capture({ fetch: platform.fetch }).io)
+
+      expect(await apply()).not.toBe(0)
+      expect(["gw-1", "gw-2"]).toEqual(expect.arrayContaining(platform.names))
+
+      expect(await apply()).toBe(0)
+      expect(platform.names).toEqual(["gw-1", "gw-2"])
+
+      const sent = platform.writes.length
+      expect(await apply()).toBe(0)
+      expect(platform.names).toEqual(["gw-1", "gw-2"])
+      expect(platform.writes).toHaveLength(sent)
+
+      // A fixed key would replay a failed create's answer to the next run for 24 hours.
+      expect(platform.writes.every(({ method, key }) => method === "POST" && key !== null)).toBe(
+        true
+      )
+      expect(new Set(platform.writes.map(({ key }) => key)).size).toBe(sent)
+    }
+  )
+
+  it("reports a device created since the list was read as existing", async () => {
+    const c = capture(
+      {},
+      routes({
+        "POST /v1/teams/team_1/devices": {
+          status: 409,
+          body: { message: "name taken", code: "name_taken" }
+        }
+      })
+    )
+    expect(await run(["apply", manifest(ONE), "--json"], c.io)).toBe(0)
+    expect(JSON.parse(c.out())).toEqual({
+      ok: true,
+      data: [{ scope: "spc_1", device: "gw-1", action: "exists" }]
+    })
   })
 
   it("leaves an existing device alone and prints the results as the envelope's data", async () => {
