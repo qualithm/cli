@@ -1,4 +1,6 @@
-import { DevicesApi } from "@qualithm/platform"
+import { randomUUID } from "node:crypto"
+
+import { DevicesApi, PlatformError } from "@qualithm/platform"
 import { z } from "zod"
 
 import { failure } from "../envelope.ts"
@@ -42,15 +44,16 @@ async function deviceNames(
 
 /**
  * Reconciles a device-as-code manifest. Idempotent: a device whose name already exists in its
- * scope is reported as `exists` and left alone; a missing one is created and named. On a dry run
- * each missing device is reported as `would-create` and nothing is sent.
+ * scope is reported as `exists` and left alone; a missing one is created under its name in one
+ * call, so a run that fails partway leaves nothing unnamed and can be run again. On a dry run each
+ * missing device is reported as `would-create` and nothing is sent.
  */
 export const applyManifest = defineTool({
   name: "apply_manifest",
   description:
     "Reconcile a device-as-code manifest: create each declared device missing from its scope, matched by name.",
   mutating: true,
-  operations: ["createDevice", "listDevices", "updateDevice"],
+  operations: ["createDevice", "listDevices"],
   input: {
     scopes: z
       .array(
@@ -76,21 +79,26 @@ export const applyManifest = defineTool({
           results.push({ scope: scope.id, device: name, action: "exists" })
           continue
         }
-        let id: string
         try {
-          ;({
-            data: { id }
-          } = await devices.createDevice({ teamId, createDeviceRequest: { scopeId: scope.id } }))
+          // The key is new for each create, never derived from the name: the platform replays a
+          // key's first answer for 24 hours, so a fixed key would answer for a device deleted
+          // since. Across runs the scope's unique names are what prevent a duplicate.
+          const { data } = await devices.createDevice({
+            teamId,
+            idempotencyKey: randomUUID(),
+            createDeviceRequest: { scopeId: scope.id, name }
+          })
+          results.push({ scope: scope.id, device: name, action: "create", id: data.id })
         } catch (error) {
-          if (failure(error).dryRun !== true) {
+          if (failure(error).dryRun === true) {
+            results.push({ scope: scope.id, device: name, action: "would-create" })
+          } else if (error instanceof PlatformError && error.code === "name_taken") {
+            // Created since the list was read, by another run or an earlier one still finishing.
+            results.push({ scope: scope.id, device: name, action: "exists" })
+          } else {
             throw error
           }
-          results.push({ scope: scope.id, device: name, action: "would-create" })
-          continue
         }
-        // Name the new device after the manifest so the next reconcile is a no-op.
-        await devices.updateDevice({ teamId, deviceId: id, updateDeviceRequest: { name } })
-        results.push({ scope: scope.id, device: name, action: "create", id })
       }
     }
     return results
