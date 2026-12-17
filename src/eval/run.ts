@@ -175,7 +175,7 @@ export async function runEval(
             metric: METRIC,
             from: new Date(publishedAt - 60_000).toISOString(),
             to: new Date(now() + 60_000).toISOString(),
-            bucket: 60
+            bucketSeconds: 60
           })) as { items?: Point[] }
           if ((telemetry.items ?? []).some((p) => p.value === value)) {
             return `read back ${METRIC}=${String(value)}`
