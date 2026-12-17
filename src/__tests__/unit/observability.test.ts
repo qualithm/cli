@@ -88,7 +88,7 @@ describe("get_telemetry", () => {
     const result = await callTool(getTelemetry, newSession, {
       ...range,
       to: "2026-10-01T01:00:00+01:00",
-      bucket: 60,
+      bucketSeconds: 60,
       agg: "max",
       fillLocf: true
     })
@@ -99,7 +99,7 @@ describe("get_telemetry", () => {
       metric: "temp",
       from: "2026-10-01T00:00:00.000Z",
       to: "2026-10-01T00:00:00.000Z",
-      bucket: "60",
+      bucketSeconds: "60",
       agg: "max",
       fill: "locf"
     })
@@ -114,6 +114,13 @@ describe("get_telemetry", () => {
     })
     expect(result).toMatchObject({ ok: false, code: "usage" })
     expect(result.message).toContain("agg")
+  })
+
+  it("sends the deprecated bucket input as bucketSeconds", async () => {
+    const { newSession, urls } = platform()
+    await callTool(getTelemetry, newSession, { ...range, to: "2026-10-01T01:00:00Z", bucket: 300 })
+    expect(urls.at(-1)?.searchParams.get("bucketSeconds")).toBe("300")
+    expect(urls.at(-1)?.searchParams.has("bucket")).toBe(false)
   })
 
   it("leaves the server defaults to the server", async () => {
