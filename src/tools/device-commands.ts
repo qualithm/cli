@@ -20,10 +20,31 @@ export const listDeviceCommands = defineTool({
   }
 })
 
+/** Fetches one command sent to a device, with its outcome. */
+export const getDeviceCommand = defineTool({
+  name: "get_device_command",
+  description:
+    "Fetch one command sent to a device by id, with its outcome: pending until it is sent or fails, or expired when the device stayed offline too long.",
+  mutating: false,
+  operations: ["getDeviceCommand"],
+  input: {
+    deviceId: z.string().min(1).describe("id of the device the command was sent to"),
+    commandId: z.string().min(1).describe("id of the command, as send_device_command returned it")
+  },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client
+      .api(CommandsApi)
+      .getDeviceCommand({ teamId, deviceId: input.deviceId, commandId: input.commandId })
+    return data
+  }
+})
+
 /** Queues a command for a device; a retried send with the same dedupKey commands it once. */
 export const sendDeviceCommand = defineTool({
   name: "send_device_command",
-  description: "Queue a command for a device, idempotently via dedupKey.",
+  description:
+    "Queue a command for a device, idempotently via dedupKey. Read its outcome with get_device_command.",
   mutating: true,
   operations: ["createDeviceCommand"],
   input: {
@@ -71,6 +92,7 @@ export const getDeviceCapabilities = defineTool({
 /** Device command tools: send commands and read capabilities. */
 export const deviceCommandTools: readonly Tool[] = [
   listDeviceCommands,
+  getDeviceCommand,
   sendDeviceCommand,
   getDeviceCapabilities
 ]

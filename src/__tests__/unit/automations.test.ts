@@ -8,9 +8,11 @@ import {
   createAutomationTriggerSecret,
   deleteAutomation,
   getAutomation,
+  getAutomationRun,
   listAutomationRuns,
   listAutomations,
   listAutomationTemplates,
+  redeliverWebhook,
   runAutomation,
   testAutomation,
   triggerAutomation,
@@ -58,6 +60,23 @@ const DECISIONS = [
 
 const FIRED = { ...RUN, id: "run_2", status: "succeeded", decisions: DECISIONS }
 
+const WEBHOOK_STEP = {
+  index: 1,
+  kind: "action",
+  type: "outbound-webhook",
+  outcome: "failed",
+  error: "endpoint answered 503"
+}
+
+const FAILED = {
+  ...RUN,
+  id: "run_3",
+  status: "failed",
+  steps: [{ index: 0, kind: "condition", outcome: "passed" }, WEBHOOK_STEP],
+  lastError: "endpoint answered 503",
+  executedAt: "2026-10-01T00:00:01.000Z"
+}
+
 const TEMPLATE = {
   id: "tpl_1",
   version: 1,
@@ -99,6 +118,11 @@ const ROUTES = {
   "DELETE /v1/teams/team_1/automations/auto_1": { status: 204 },
   "POST /v1/teams/team_1/automations/auto_1/runs": { status: 202, body: { data: { id: "run_1" } } },
   "GET /v1/teams/team_1/automations/auto_1/runs": { status: 200, body: page([RUN, FIRED]) },
+  "GET /v1/teams/team_1/automations/auto_1/runs/run_3": { status: 200, body: { data: FAILED } },
+  "POST /v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries": {
+    status: 202,
+    body: { data: { ...WEBHOOK_STEP, outcome: "pending", error: undefined } }
+  },
   "GET /v1/teams/team_1/automation-templates": { status: 200, body: { data: [TEAM_TEMPLATE] } },
   "GET /v1/teams/team_1/devices/dev_1/automation-templates": {
     status: 200,
@@ -148,6 +172,8 @@ describe("automation tools", () => {
       "delete_automation",
       "run_automation",
       "list_automation_runs",
+      "get_automation_run",
+      "redeliver_webhook",
       "test_automation",
       "list_automation_templates",
       "trigger_automation",
@@ -319,6 +345,82 @@ describe("automation tools", () => {
     } = result as { data: { items: Record<string, unknown>[] } }
     expect((items[0] as { decisions?: unknown }).decisions).toBeUndefined()
     expect(items[1]).toMatchObject({ id: "run_2", decisions: DECISIONS })
+  })
+
+  it("fetches one run with each step's outcome", async () => {
+    const { result, requests } = await call(getAutomationRun, {
+      automationId: "auto_1",
+      runId: "run_3"
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        id: "run_3",
+        status: "failed",
+        steps: [{ index: 0 }, { index: 1, type: "outbound-webhook", outcome: "failed" }]
+      }
+    })
+    expect(requests.at(-1)).toMatchObject({
+      method: "GET",
+      path: "/v1/teams/team_1/automations/auto_1/runs/run_3"
+    })
+    expect(getAutomationRun.mutating).toBe(false)
+  })
+
+  it("rejects a run fetch without a run id", async () => {
+    const { result, requests } = await call(getAutomationRun, { automationId: "auto_1" })
+    expect(result).toMatchObject({ ok: false, code: "usage" })
+    expect(requests).toEqual([])
+  })
+
+  it("points a manual run at the tool that reads its outcome", () => {
+    expect(runAutomation.description).toContain("get_automation_run")
+  })
+
+  it("sends a failed webhook step again", async () => {
+    const { result, requests } = await call(redeliverWebhook, {
+      automationId: "auto_1",
+      runId: "run_3",
+      stepIndex: 1
+    })
+    expect(result).toMatchObject({ ok: true, data: { index: 1, outcome: "pending" } })
+    expect(requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries",
+      body: { stepIndex: 1 }
+    })
+    expect(redeliverWebhook.mutating).toBe(true)
+  })
+
+  it("plans a webhook redelivery on a dry run without sending it", async () => {
+    const { result, requests } = await call(redeliverWebhook, {
+      automationId: "auto_1",
+      runId: "run_3",
+      stepIndex: 1,
+      dryRun: true
+    })
+    expect(result).toEqual({
+      ok: true,
+      dryRun: true,
+      action: {
+        method: "POST",
+        path: "/v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries",
+        body: { stepIndex: 1 }
+      }
+    })
+    expect(requests.some((r) => r.method === "POST")).toBe(false)
+  })
+
+  it("rejects a redelivery without a whole, non-negative step index", async () => {
+    for (const stepIndex of [undefined, -1, 1.5]) {
+      const { result, requests } = await call(redeliverWebhook, {
+        automationId: "auto_1",
+        runId: "run_3",
+        stepIndex
+      })
+      expect(result).toMatchObject({ ok: false, code: "usage" })
+      expect(requests).toEqual([])
+    }
   })
 
   it("rejects a runs list without an automation", async () => {

@@ -1,9 +1,17 @@
-import type { AutomationRun, AutomationTest, TeamAutomationTemplate } from "@qualithm/platform"
+import type {
+  AutomationRun,
+  AutomationRunStep,
+  AutomationTest,
+  TeamAutomationTemplate
+} from "@qualithm/platform"
 
-import { table, when } from "../table.ts"
+import { CliError } from "../envelope.ts"
+import { dash, table, when } from "../table.ts"
 import {
+  getAutomationRun,
   listAutomationRuns,
   listAutomationTemplates,
+  redeliverWebhook,
   testAutomation
 } from "../tools/automations.ts"
 import type { Decision } from "../tools/receipt.ts"
@@ -18,7 +26,27 @@ import { decisionLines } from "./devices.ts"
 
 type RunWithDecisions = AutomationRun & { decisions?: Decision[] }
 
-/** `qualithm automation …`: run history, a test against a reading, and the template catalogue. */
+/**
+ * @param steps - a run's steps
+ * @returns the steps as a table, or nothing when the run has none
+ */
+function stepLines(steps: readonly AutomationRunStep[]): string {
+  if (steps.length === 0) {
+    return ""
+  }
+  return `\n${table([
+    ["STEP", "KIND", "TYPE", "OUTCOME", "ERROR"],
+    ...steps.map((step) => [
+      String(step.index),
+      step.kind,
+      dash(step.type),
+      step.outcome,
+      dash(step.error)
+    ])
+  ])}`
+}
+
+/** `qualithm automation …`: run history and outcomes, webhook redelivery, a test against a reading, and the template catalogue. */
 export const automationCommands: readonly Command[] = [
   {
     path: ["automation", "runs"],
@@ -37,6 +65,50 @@ export const automationCommands: readonly Command[] = [
           ...runs.map((run) => [run.id, run.status, run.triggerType, when(run.triggeredAt)])
         ]) + runs.map((run) => decisionLines(run, `Decided for run ${run.id}`)).join("")
       )
+    }
+  },
+  {
+    path: ["automation", "run"],
+    tool: getAutomationRun,
+    options: {},
+    toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
+      automationId: requirePositional(positionals, 0, "automation id"),
+      runId: requirePositional(positionals, 1, "run id")
+    }),
+    human: (data: unknown): string => {
+      const run = data as RunWithDecisions
+      return (
+        table([
+          ["id", run.id],
+          ["outcome", run.status],
+          ["trigger", run.triggerType],
+          ["triggeredAt", when(run.triggeredAt)],
+          ["executedAt", when(run.executedAt)],
+          ["lastError", dash(run.lastError)]
+        ]) +
+        stepLines(run.steps) +
+        decisionLines(run, `Decided for run ${run.id}`)
+      )
+    }
+  },
+  {
+    path: ["automation", "redeliver"],
+    tool: redeliverWebhook,
+    options: { step: { type: "string" } },
+    toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
+      const stepIndex = intOption(values, "step")
+      if (stepIndex === undefined) {
+        throw new CliError("--step is required")
+      }
+      return {
+        automationId: requirePositional(positionals, 0, "automation id"),
+        runId: requirePositional(positionals, 1, "run id"),
+        stepIndex
+      }
+    },
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const step = data as AutomationRunStep
+      return `webhook step ${String(step.index)} of run ${String(input.runId)} sent again: ${step.outcome}\n`
     }
   },
   {
