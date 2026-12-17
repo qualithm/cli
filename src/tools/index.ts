@@ -74,8 +74,11 @@ export const TOOLS: readonly Tool[] = [
  */
 export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
   createDashboardShare: "qualithm/pm#6523",
+  createWebhookDelivery: "qualithm/pm#7383",
   deleteDashboardShare: "qualithm/pm#6523",
+  getAutomationRun: "qualithm/pm#7383",
   getDashboardShare: "qualithm/pm#6523",
+  getDeviceCommand: "qualithm/pm#7383",
   getSharedDashboard: "qualithm/pm#6523",
   getSharedDashboardAutomations: "qualithm/pm#6523",
   getSharedDashboardTelemetry: "qualithm/pm#6523",
