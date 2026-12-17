@@ -32,7 +32,7 @@ import {
   Session,
   type SessionConfig
 } from "./platform.ts"
-import { nextPage } from "./table.ts"
+import { missingZones, nextPage } from "./table.ts"
 import { TOOLS } from "./tools/index.ts"
 import { VERSION } from "./version.ts"
 
@@ -301,7 +301,9 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   const result = await callTool(command.tool, newSession, input)
   return report(io, json, result, () => {
     const text = command.human(result.data, input)
-    return "cursor" in command.options ? text + nextPage(result.data) : text
+    return "cursor" in command.options
+      ? text + missingZones(result.data) + nextPage(result.data)
+      : text
   })
 }
 

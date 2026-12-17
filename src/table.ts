@@ -34,6 +34,33 @@ export function nextPage(data: unknown): string {
 }
 
 /**
+ * The line naming the zones a list is missing items from.
+ *
+ * @param data - a list command's payload
+ * @returns the line, or nothing for a complete list
+ */
+export function missingZones(data: unknown): string {
+  const zones = unavailableZones(data)
+  return zones.length === 0
+    ? ""
+    : `incomplete: no answer from ${zones.join(", ")}, so anything from there is missing; rerun to see it\n`
+}
+
+/**
+ * The zones a page names as missing from it: those the platform couldn't read.
+ *
+ * @param page - a list's payload
+ * @returns the zones; empty for a complete page
+ */
+export function unavailableZones(page: unknown): string[] {
+  const zones =
+    typeof page === "object" && page !== null
+      ? (page as { unavailableZones?: unknown }).unavailableZones
+      : undefined
+  return Array.isArray(zones) ? zones.map(String) : []
+}
+
+/**
  * A cell for an optional value: the value, or `-` when it's missing.
  *
  * @param value - the value
