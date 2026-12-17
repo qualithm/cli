@@ -1,4 +1,10 @@
-import { AuditApi, EventsApi, TelemetryApi, UsageApi } from "@qualithm/platform"
+import {
+  AuditApi,
+  EventsApi,
+  ListTelemetryAggEnum,
+  TelemetryApi,
+  UsageApi
+} from "@qualithm/platform"
 import { z } from "zod"
 
 import { defineTool, pageInput, type Tool } from "./tool.ts"
@@ -98,11 +104,7 @@ export const getTelemetry = defineTool({
       .min(0)
       .optional()
       .describe("bucket width in seconds; 0 uses the server default"),
-    agg: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("bucket aggregate: avg, min, max, sum, count; default avg"),
+    agg: z.enum(ListTelemetryAggEnum).optional().describe("bucket aggregate; default avg"),
     fillLocf: z
       .boolean()
       .optional()
@@ -117,7 +119,7 @@ export const getTelemetry = defineTool({
       metric,
       from: new Date(from),
       to: new Date(to),
-      ...(bucket === undefined || bucket === 0 ? {} : { bucket: String(bucket) }),
+      ...(bucket === undefined || bucket === 0 ? {} : { bucket }),
       ...(agg === undefined ? {} : { agg }),
       ...(fillLocf === true ? { fill: "locf" } : {})
     })

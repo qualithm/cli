@@ -105,6 +105,17 @@ describe("get_telemetry", () => {
     })
   })
 
+  it("refuses an aggregate the platform doesn't have", async () => {
+    const { newSession } = platform()
+    const result = await callTool(getTelemetry, newSession, {
+      ...range,
+      to: "2026-10-01T01:00:00Z",
+      agg: "median"
+    })
+    expect(result).toMatchObject({ ok: false, code: "usage" })
+    expect(result.message).toContain("agg")
+  })
+
   it("leaves the server defaults to the server", async () => {
     const { newSession, urls } = platform()
     await callTool(getTelemetry, newSession, { ...range, to: "2026-10-01T01:00:00Z", bucket: 0 })
