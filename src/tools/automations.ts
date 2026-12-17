@@ -180,7 +180,8 @@ export const deleteAutomation = defineTool({
 /** Queues a manual run of an automation. */
 export const runAutomation = defineTool({
   name: "run_automation",
-  description: "Queue a manual run of an automation.",
+  description:
+    "Queue a manual run of an automation. Read its outcome with get_automation_run, using the id it returns.",
   mutating: true,
   operations: ["createAutomationRun"],
   input: { automationId: automationId("to run"), ...dryRunInput },
@@ -221,6 +222,58 @@ export const listAutomationRuns = defineTool({
         return Array.isArray(decisions) ? { ...run, decisions } : run
       })
     }
+  }
+})
+
+/** Fetches one run of an automation, with each step's outcome. */
+export const getAutomationRun = defineTool({
+  name: "get_automation_run",
+  description:
+    "Fetch one run of an automation by id, with its outcome and each step's: pending until the chain has run. A failed webhook step can be sent again with redeliver_webhook.",
+  mutating: false,
+  operations: ["getAutomationRun"],
+  input: {
+    automationId: automationId("the run belongs to"),
+    runId: z
+      .string()
+      .min(1)
+      .describe("id of the run, as run_automation or list_automation_runs gave it")
+  },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client
+      .api(AutomationsApi)
+      .getAutomationRun({ teamId, automationId: input.automationId, runId: input.runId })
+    return data
+  }
+})
+
+/** Sends a run's failed webhook step again. */
+export const redeliverWebhook = defineTool({
+  name: "redeliver_webhook",
+  description:
+    "Send a run's failed webhook step again, with the same body and idempotency key, to the step's current URL. The step is pending until the delivery settles; read it with get_automation_run. A failed delivery can be sent again for 7 days.",
+  mutating: true,
+  operations: ["createWebhookDelivery"],
+  input: {
+    automationId: automationId("the run belongs to"),
+    runId: z.string().min(1).describe("id of the run whose webhook step failed"),
+    stepIndex: z
+      .number()
+      .int()
+      .min(0)
+      .describe("index of the failed webhook step, as get_automation_run lists it"),
+    ...dryRunInput
+  },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client.api(AutomationsApi).createWebhookDelivery({
+      teamId,
+      automationId: input.automationId,
+      runId: input.runId,
+      createWebhookDeliveryRequest: { stepIndex: input.stepIndex }
+    })
+    return data
   }
 })
 
@@ -406,6 +459,8 @@ export const automationTools: readonly Tool[] = [
   deleteAutomation,
   runAutomation,
   listAutomationRuns,
+  getAutomationRun,
+  redeliverWebhook,
   testAutomation,
   listAutomationTemplates,
   triggerAutomation,

@@ -1,6 +1,7 @@
 import type {
   Device,
   DeviceCheck,
+  DeviceCommand,
   DevicePage,
   DeviceState,
   DeviceStatePage
@@ -8,6 +9,7 @@ import type {
 
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { getDeviceCommand } from "../tools/device-commands.ts"
 import {
   createDevice,
   deleteDevice,
@@ -110,7 +112,7 @@ export function metricsCell(metrics: Readonly<Record<string, number>>): string {
   return pairs.length === 0 ? "-" : pairs.join(" ")
 }
 
-/** `qualithm device …`: list, inspect, create, update and delete devices, read their state and wait for one to come online. */
+/** `qualithm device …`: list, inspect, create, update and delete devices, read their state, wait for one to come online and read a command's outcome. */
 export const deviceCommands: readonly Command[] = [
   {
     path: ["device", "list"],
@@ -188,6 +190,29 @@ export const deviceCommands: readonly Command[] = [
         levelLines(device) +
         decisionLines(device)
       )
+    }
+  },
+  {
+    path: ["device", "command"],
+    tool: getDeviceCommand,
+    options: {},
+    toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
+      deviceId: requirePositional(positionals, 0, "device id"),
+      commandId: requirePositional(positionals, 1, "command id")
+    }),
+    human: (data: unknown): string => {
+      const command = data as DeviceCommand
+      return table([
+        ["id", command.id],
+        ["device", command.deviceId],
+        ["topic", command.topic],
+        ["source", command.source],
+        ["outcome", command.status],
+        ["lastError", dash(command.lastError)],
+        ["enqueuedAt", when(command.enqueuedAt)],
+        ["expiresAt", when(command.expiresAt)],
+        ["settledAt", when(command.settledAt)]
+      ])
     }
   },
   {
