@@ -2,6 +2,7 @@ import {
   AuditApi,
   EventsApi,
   ListTelemetryAggEnum,
+  ListTelemetryFillEnum,
   TelemetryApi,
   UsageApi
 } from "@qualithm/platform"
@@ -110,7 +111,15 @@ export const getTelemetry = defineTool({
       .min(0)
       .optional()
       .describe("deprecated: use bucketSeconds, which this is the old name of"),
-    agg: z.enum(ListTelemetryAggEnum).optional().describe("bucket aggregate; default avg"),
+    // Lowercased before the enum check, so `AVG` reads as `avg` and anything else is refused here.
+    agg: z
+      .string()
+      .toLowerCase()
+      .pipe(z.enum(ListTelemetryAggEnum))
+      .optional()
+      .describe(
+        `bucket aggregate, one of ${Object.values(ListTelemetryAggEnum).join(", ")}; default avg`
+      ),
     fillLocf: z
       .boolean()
       .optional()
@@ -128,7 +137,7 @@ export const getTelemetry = defineTool({
       to: new Date(to),
       ...(bucketSeconds === undefined || bucketSeconds === 0 ? {} : { bucketSeconds }),
       ...(agg === undefined ? {} : { agg }),
-      ...(fillLocf === true ? { fill: "locf" } : {})
+      ...(fillLocf === true ? { fill: ListTelemetryFillEnum.locf } : {})
     })
     return data
   }
