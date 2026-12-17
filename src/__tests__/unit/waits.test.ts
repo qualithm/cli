@@ -186,6 +186,20 @@ describe("wait_for_enrollment", () => {
     expect(result).toMatchObject({ ok: true, data: { enrollment: { id: "enr_1" } } })
   })
 
+  it("keeps waiting while a zone that may hold the claim code gives no answer", async () => {
+    const partial = {
+      status: 200,
+      body: { data: { items: [], nextCursor: null, unavailableZones: ["de-fra-a"] } }
+    }
+    const { result } = await call(
+      waitForEnrollment,
+      { enrollmentId: "enr_1" },
+      { [ENROLLMENTS]: [partial, enrollments([CLAIMED])] }
+    )
+    expect(result).toMatchObject({ ok: true, data: { enrollment: { id: "enr_1" } } })
+    expect(slept).toHaveLength(1)
+  })
+
   it("fails with not_found for an unknown enrollment", async () => {
     const { result } = await call(
       waitForEnrollment,

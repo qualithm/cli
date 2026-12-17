@@ -57,6 +57,41 @@ describe("qualithm automation runs", () => {
     expect(out).not.toContain("Decided for run run_1")
   })
 
+  it("names the zones a partial list is missing, in text and in JSON", async () => {
+    const partial = {
+      ...ROUTES,
+      "GET /v1/teams/team_1/automations/auto_1/runs": {
+        status: 200,
+        body: {
+          data: { items: [QUIET], nextCursor: null, unavailableZones: ["de-fra-a", "us-nyc-a"] }
+        }
+      }
+    }
+    const text = capture({}, partial)
+    expect(await run(["automation", "runs", "auto_1"], text.io)).toBe(0)
+    expect(text.out()).toContain("run_1")
+    expect(
+      text
+        .out()
+        .endsWith(
+          "\nincomplete: no answer from de-fra-a, us-nyc-a, so anything from there is missing; rerun to see it\n"
+        )
+    ).toBe(true)
+
+    const json = capture({}, partial)
+    expect(await run(["automation", "runs", "auto_1", "--json"], json.io)).toBe(0)
+    expect(JSON.parse(json.out())).toMatchObject({
+      ok: true,
+      data: { items: [{ id: "run_1" }], unavailableZones: ["de-fra-a", "us-nyc-a"] }
+    })
+  })
+
+  it("says nothing about zones for a complete list", async () => {
+    const c = capture({}, ROUTES)
+    expect(await run(["automation", "runs", "auto_1"], c.io)).toBe(0)
+    expect(c.out()).not.toContain("incomplete")
+  })
+
   it("accepts the plural resource name", async () => {
     const c = capture({}, ROUTES)
 

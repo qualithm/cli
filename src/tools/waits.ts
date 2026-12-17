@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
+import { unavailableZones } from "../table.ts"
 import { defineTool } from "./tool.ts"
 
 const LIST_LIMIT = 100
@@ -74,7 +75,13 @@ async function deviceState(session: Session, deviceId: string): Promise<DeviceSt
   return undefined
 }
 
-async function enrollment(session: Session, enrollmentId: string): Promise<Enrollment> {
+/**
+ * One claim code, read from the list.
+ *
+ * @returns the claim code, or `undefined` when a zone that may hold it gave no answer
+ * @throws CliError `not_found` when every zone answered and none has it
+ */
+async function enrollment(session: Session, enrollmentId: string): Promise<Enrollment | undefined> {
   const teamId = await session.teamId()
   const enrollments = session.client.api(EnrollmentsApi)
   let cursor: string | undefined
@@ -85,7 +92,7 @@ async function enrollment(session: Session, enrollmentId: string): Promise<Enrol
       ...(cursor === undefined ? {} : { cursor })
     })
     const found = data.items.find((e) => e.id === enrollmentId)
-    if (found !== undefined) {
+    if (found !== undefined || unavailableZones(data).length > 0) {
       return found
     }
     cursor = data.nextCursor ?? undefined
@@ -145,6 +152,9 @@ export const waitForEnrollment = defineTool({
       `no device used claim code ${input.enrollmentId}: check the device is powered and has the code, then wait again`,
       async () => {
         const found = await enrollment(session, input.enrollmentId)
+        if (found === undefined) {
+          return undefined
+        }
         if (found.status === "revoked") {
           throw new CliError("claim code revoked: create a new claim code", "conflict")
         }
