@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { z } from "zod"
 
 import { callTool } from "../../mcp.ts"
 import { type FetchAPI, Session } from "../../platform.ts"
@@ -105,8 +106,19 @@ describe("get_telemetry", () => {
     })
   })
 
-  it("refuses an aggregate the platform doesn't have", async () => {
-    const { newSession } = platform()
+  it("reads an aggregate in any case as the platform's lowercase value", async () => {
+    const { newSession, urls } = platform()
+    const result = await callTool(getTelemetry, newSession, {
+      ...range,
+      to: "2026-10-01T01:00:00Z",
+      agg: "AVG"
+    })
+    expect(result.ok).toBe(true)
+    expect(urls.at(-1)?.searchParams.get("agg")).toBe("avg")
+  })
+
+  it("refuses an aggregate the platform doesn't have before sending a request", async () => {
+    const { newSession, urls } = platform()
     const result = await callTool(getTelemetry, newSession, {
       ...range,
       to: "2026-10-01T01:00:00Z",
@@ -114,6 +126,12 @@ describe("get_telemetry", () => {
     })
     expect(result).toMatchObject({ ok: false, code: "usage" })
     expect(result.message).toContain("agg")
+    expect(urls).toEqual([])
+  })
+
+  it("lists the aggregates in its input schema", () => {
+    const schema = z.toJSONSchema(z.object(getTelemetry.input), { io: "input" })
+    expect(JSON.stringify(schema)).toContain("one of avg, min, max")
   })
 
   it("sends the deprecated bucket input as bucketSeconds", async () => {
