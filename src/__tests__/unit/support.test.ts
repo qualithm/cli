@@ -81,6 +81,7 @@ describe("support tools", () => {
     expect(requests.at(-1)).toEqual({
       method: "POST",
       path: "/v1/teams/team_1/support/tickets",
+      idempotencyKey: expect.any(String) as string,
       search: "",
       userAgent: "qualithm-mcp/1.0.0",
       body: {
