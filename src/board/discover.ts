@@ -213,8 +213,23 @@ export const ESPRESSIF_VENDOR_ID = "303a"
 export const USB_JTAG_SERIAL_PRODUCT_ID = "1001"
 /** MicroPython's own USB serial port on an ESP32-S3. */
 export const MICROPYTHON_ESP32_PRODUCT_ID = "4001"
-/** USB serial bridges ESP32 boards carry in front of the chip's UART: WCH's CH9102. */
-const UART_BRIDGES: readonly (readonly [string, string])[] = [["1a86", "55d4"]]
+/**
+ * USB serial bridges ESP32 boards carry in front of the chip's UART, wiring DTR and RTS to the
+ * chip's EN and boot pins. The same bridges sit on boards that aren't ESP32s, so a port behind
+ * one is only a candidate: flashing confirms the chip through its ROM bootloader first.
+ */
+export const UART_BRIDGES: readonly (readonly [vendorId: string, productId: string])[] = [
+  // WCH CH9102 and CH340
+  ["1a86", "55d4"],
+  ["1a86", "7523"],
+  // Silicon Labs CP2102, CP2102N and CP2104
+  ["10c4", "ea60"],
+  // FTDI FT232R, FT2232 (ESP-Prog), FT232H and FT231X
+  ["0403", "6001"],
+  ["0403", "6010"],
+  ["0403", "6014"],
+  ["0403", "6015"]
+]
 /** Arduino's USB vendor ID. */
 export const ARDUINO_VENDOR_ID = "2341"
 /** The Arduino Nano ESP32 (an ESP32-S3) running a sketch, on the sketch's own USB port. */
