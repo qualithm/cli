@@ -459,6 +459,26 @@ async function reachRom(config: Esp32FlashConfig, board: Esp32Board): Promise<Es
 }
 
 /**
+ * Resets a board into its ROM bootloader and identifies the chip. A port behind a USB bridge may
+ * be any device that bridge serves, so one that never answers as an ESP32's ROM is refused
+ * before anything is written.
+ */
+async function connectRom(rom: RomLoader, port: string): Promise<string> {
+  try {
+    return await rom.connect()
+  } catch (error) {
+    if (error instanceof CliError) {
+      throw error
+    }
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new CliError(
+      `the device on ${port} didn't answer as an ESP32's bootloader, so nothing was written: ${reason.toLowerCase()}`,
+      "error"
+    )
+  }
+}
+
+/**
  * Connects to a board's ROM, runs `work` with the chip's name and a way to write the flash, and
  * restarts the board afterwards, unless a write failed.
  */
@@ -480,7 +500,7 @@ async function withRom<T>(
   return withPort(config, target.port, async (port) => {
     const rom = config.rom(port, info)
     try {
-      const chip = await rom.connect()
+      const chip = await connectRom(rom, target.port)
       const state = { writing: false }
       const write = async (image: Uint8Array): Promise<void> => {
         state.writing = true

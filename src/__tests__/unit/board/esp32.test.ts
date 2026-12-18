@@ -308,6 +308,54 @@ describe("flashEsp32", () => {
     expect(r.roms).toEqual(["connect", "restart", "close"])
   })
 
+  it("never writes to a device behind a bridge that doesn't answer as an ESP32's ROM", async () => {
+    const r = rig("ESP32-C3", "1.29.0", {
+      connect: async () => {
+        r.roms.push("connect")
+        return Promise.reject(new Error("Failed to connect with the device"))
+      }
+    })
+    const cp210x: Board = {
+      state: "esp32",
+      port: "/dev/cu.usbserial-1",
+      vendorId: "10c4",
+      productId: "ea60"
+    }
+    r.lists.push([cp210x])
+    await expect(flashEsp32(r.config, cp210x as Esp32Board)).rejects.toMatchObject({
+      code: "error",
+      message:
+        "the device on /dev/cu.usbserial-1 didn't answer as an ESP32's bootloader, so nothing was written: failed to connect with the device"
+    })
+    await expect(flashEsp32Image(r.config, cp210x as Esp32Board, whole(5))).rejects.toThrow(
+      "nothing was written"
+    )
+    expect(r.roms).toEqual(["connect", "close", "connect", "close"])
+    expect(r.infos).toEqual([
+      { usbVendorId: 0x10c4, usbProductId: 0xea60 },
+      { usbVendorId: 0x10c4, usbProductId: 0xea60 }
+    ])
+    expect(r.boards.every((b) => b.closed)).toBe(true)
+  })
+
+  it("passes on the ROM's own refusal, and one that isn't an Error, without writing", async () => {
+    const refusal = new CliError("the port is busy", "conflict")
+    const r = rig("ESP32-C3", "1.29.0", {
+      connect: async () => Promise.reject(refusal)
+    })
+    r.lists.push([bridge()])
+    await expect(flashEsp32(r.config, bridge() as Esp32Board)).rejects.toBe(refusal)
+    const s = rig("ESP32-C3", "1.29.0", {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      connect: async () => Promise.reject("timeout")
+    })
+    s.lists.push([bridge()])
+    await expect(flashEsp32(s.config, bridge() as Esp32Board)).rejects.toThrow(
+      "nothing was written: timeout"
+    )
+    expect([...r.roms, ...s.roms]).toEqual(["close", "close"])
+  })
+
   it("restarts the board untouched when the download fails", async () => {
     const r = rig()
     r.config.firmware = {

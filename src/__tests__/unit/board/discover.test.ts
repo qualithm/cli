@@ -267,11 +267,22 @@ describe("ESP32 ports", () => {
     productId
   })
 
-  it("takes the built-in USB serial unit and the CH9102 bridge as ESP32s", () => {
+  it("takes the built-in USB serial unit and the CH9102, CH340, CP210x and FTDI bridges as ESP32s", () => {
     expect(isEsp32Port(port("303a", "1001"))).toBe(true)
-    expect(isEsp32Port(port("1a86", "55d4"))).toBe(true)
+    for (const [vendorId, productId] of [
+      ["1a86", "55d4"],
+      ["1a86", "7523"],
+      ["10c4", "ea60"],
+      ["0403", "6001"],
+      ["0403", "6010"],
+      ["0403", "6014"],
+      ["0403", "6015"]
+    ] as const) {
+      expect(isEsp32Port(port(vendorId, productId))).toBe(true)
+    }
     expect(isEsp32Port(port("303a", "4001"))).toBe(false)
-    expect(isEsp32Port(port("1a86", "7523"))).toBe(false)
+    expect(isEsp32Port(port("10c4", "8a2a"))).toBe(false)
+    expect(isEsp32Port(port("0403", "6011"))).toBe(false)
     expect(isEsp32Port(port("2e8a", "0005"))).toBe(false)
   })
 
