@@ -1,4 +1,4 @@
-import { defaultDiscoverHost } from "./discover.ts"
+import { defaultDiscoverHost, MACOS_TOOLS } from "./discover.ts"
 
 /** What the Wi-Fi lookup runs on; the real OS by default. */
 export type WifiHost = {
@@ -31,7 +31,7 @@ const lines = (text: string): string[] =>
     .filter((l) => l !== "")
 
 async function macInterface(host: WifiHost): Promise<string | undefined> {
-  const ports = await quiet(host, "networksetup", ["-listallhardwareports"])
+  const ports = await quiet(host, MACOS_TOOLS.networksetup, ["-listallhardwareports"])
   const match = /Hardware Port: Wi-Fi\s*\nDevice: (\S+)/.exec(ports)
   return match?.[1]
 }
@@ -64,13 +64,16 @@ async function macNetworks(host: WifiHost): Promise<string[]> {
     return []
   }
   const found: string[] = []
-  const summary = await quiet(host, "ipconfig", ["getsummary", device])
+  const summary = await quiet(host, MACOS_TOOLS.ipconfig, ["getsummary", device])
   const current = /^\s*SSID : (.+)$/m.exec(summary)?.[1]?.trim()
   // Without location permission macOS redacts the name.
   if (current !== undefined && current !== "<redacted>") {
     found.push(current)
   }
-  const saved = await quiet(host, "networksetup", ["-listpreferredwirelessnetworks", device])
+  const saved = await quiet(host, MACOS_TOOLS.networksetup, [
+    "-listpreferredwirelessnetworks",
+    device
+  ])
   found.push(...lines(saved).filter((l) => !l.startsWith("Preferred networks on")))
   return found
 }
