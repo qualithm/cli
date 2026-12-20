@@ -11,7 +11,8 @@ import {
   defaultFlashConfig,
   type FlashConfig,
   flashImage,
-  flashMicroPython
+  flashMicroPython,
+  restartSketch
 } from "../../../board/flash.ts"
 import type { Board } from "../../../board/pico.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
@@ -386,6 +387,40 @@ describe("flashImage", () => {
       flashImage(missing.config, undefined, join(tmpdir(), `missing-${randomUUID()}.bin`))
     ).rejects.toMatchObject({ code: "usage", message: expect.stringMatching(/^read /) as unknown })
     expect(roms).toEqual([])
+  })
+
+  it("restarts a sketch through the ROM, and refuses a Pico or missing ESP32 support", async () => {
+    const nano: Board = {
+      state: "esp32",
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8",
+      vendorId: "2341",
+      productId: "0070"
+    }
+    const nanoRom: Board = {
+      state: "esp32",
+      port: "/dev/cu.usbmodem1201",
+      serialNumber: "48:CA:43:2F:08:A8",
+      vendorId: "303a",
+      productId: "1001"
+    }
+    const r = rig()
+    r.lists.push([nano], [nanoRom], [nano])
+    withEsp32(r, [])
+    await expect(restartSketch(r.config, undefined)).resolves.toEqual({
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8"
+    })
+    const pico = rig()
+    pico.lists.push([running()])
+    await expect(restartSketch(pico.config, undefined)).rejects.toThrow(
+      "only an ESP32 runs an Arduino sketch here"
+    )
+    const bare = rig()
+    bare.lists.push([nano])
+    await expect(restartSketch(bare.config, undefined)).rejects.toThrow(
+      "restarting an ESP32 sketch isn't set up here"
+    )
   })
 })
 
