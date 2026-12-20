@@ -5,6 +5,14 @@ import { dirname } from "node:path"
 
 import { CliError } from "../envelope.ts"
 import {
+  type AuthHello,
+  coreKeyPath,
+  newNonce,
+  proofHolds,
+  readKey,
+  UnprovenCoreError
+} from "./auth.ts"
+import {
   API_VERSION,
   type CoreRequest,
   type CoreResponse,
@@ -26,16 +34,39 @@ export class StaleCoreError extends CliError {
 }
 
 /**
- * Sends one request to the core and returns its reply's data.
+ * The key file a client checks the core's proof against: the user's own on Windows, where another
+ * user can create the core's pipe first; none elsewhere, where the socket's folder is the user's.
+ *
+ * @param platform - the OS
+ * @returns the key file's path, or undefined
+ */
+export function clientKeyPath(platform: NodeJS.Platform = process.platform): string | undefined {
+  return platform === "win32" ? coreKeyPath() : undefined
+}
+
+/**
+ * Sends one request to the core and returns its reply's data. With a key file, the core must
+ * first prove it holds the key, so nothing reaches a program squatting on the core's pipe.
  *
  * @param path - the socket path or Windows pipe name
  * @param request - the request, without `api`
+ * @param keyPath - the key file the core proves it holds; none skips the proof
+ * @param waitMs - how long to wait for the proof
  * @returns the reply's data
  * @throws {StaleCoreError} when the core is from another qualithm version
+ * @throws {UnprovenCoreError} when the program on the pipe can't prove it's the user's core
  * @throws {CliError} when no core answers or the verb fails
  */
-export async function sendCore(path: string, request: Unversioned<CoreRequest>): Promise<unknown> {
-  const reply = await exchange(path, `${JSON.stringify({ api: API_VERSION, ...request })}\n`)
+export async function sendCore(
+  path: string,
+  request: Unversioned<CoreRequest>,
+  keyPath: string | undefined = clientKeyPath(),
+  waitMs: number = PROOF_WAIT_MS
+): Promise<unknown> {
+  const line = `${JSON.stringify({ api: API_VERSION, ...request })}\n`
+  const reply = await (keyPath === undefined
+    ? exchange(path, [line])
+    : provenExchange(path, line, keyPath, request.verb === "shutdown", waitMs))
   if (!reply.ok) {
     const { code, message } = reply.error
     // A core that predates a verb doesn't know it: it's from an older qualithm.
@@ -50,36 +81,147 @@ export async function sendCore(path: string, request: Unversioned<CoreRequest>):
   return reply.data
 }
 
-async function exchange(path: string, line: string): Promise<CoreResponse> {
+/** How long a client waits for the core's proof before it gives up on the program on the pipe. */
+export const PROOF_WAIT_MS = 10000
+
+/**
+ * Sends `line` once the core proves it holds the key. A `shutdown` carries nothing private, so it
+ * still reaches a core from before the proof, which would otherwise never stop.
+ */
+async function provenExchange(
+  path: string,
+  line: string,
+  keyPath: string,
+  shutdown: boolean,
+  waitMs: number
+): Promise<CoreResponse> {
+  // With no key yet, a core from before the proof may be running: the challenge still tells it
+  // apart from a squatter, though nothing can pass it.
+  const key = readKey(keyPath)
+  const nonce = newNonce()
+  const hello: AuthHello = { auth: "hello", nonce }
+  const unproven = new UnprovenCoreError(path)
+  let replies: CoreResponse & { proven?: true }
+  try {
+    replies = await exchange(
+      path,
+      [`${JSON.stringify(hello)}\n`],
+      (first) =>
+        key !== undefined && isProof(first) && proofHolds(key, nonce, first.proof)
+          ? line
+          : undefined,
+      { wait_ms: waitMs, error: unproven }
+    )
+  } catch (error) {
+    if (shutdown && error === unproven) {
+      return exchange(path, [line])
+    }
+    throw error
+  }
+  if ((replies as unknown) !== null && replies.proven === true) {
+    return replies
+  }
+  if (shutdown) {
+    return exchange(path, [line])
+  }
+  // A core from before the proof refuses the challenge as a bad request: say it's stale. Anything
+  // else, a success above all, didn't come from the user's core.
+  if (isStaleRefusal(replies)) {
+    return replies
+  }
+  throw unproven
+}
+
+/** Whether `value` is how a core from before the proof refuses the challenge. */
+function isStaleRefusal(value: unknown): value is CoreResponse {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const { ok, error } = value as Record<string, unknown>
+  if (ok !== false || typeof error !== "object" || error === null) {
+    return false
+  }
+  const { code, message } = error as Record<string, unknown>
+  return (
+    code === "usage" && typeof message === "string" && message.startsWith("bad request at verb:")
+  )
+}
+
+function isProof(value: unknown): value is { auth: "proof"; proof: string } {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const { auth, proof } = value as Record<string, unknown>
+  return auth === "proof" && typeof proof === "string"
+}
+
+/**
+ * Writes `lines`, then reads reply lines. With `next`, the first reply decides: a line to send
+ * marks the exchange proven and waits for the reply to it; undefined ends it with the first reply.
+ * With `first`, no reply in time rejects with its error.
+ */
+async function exchange(
+  path: string,
+  lines: string[],
+  next?: (first: unknown) => string | undefined,
+  first?: { wait_ms: number; error: Error }
+): Promise<CoreResponse & { proven?: true }> {
   return new Promise((resolve, reject) => {
     const socket = connect(path)
     let buffer = ""
     let settled = false
+    let proven = false
     const settle = (outcome: () => void): void => {
       if (!settled) {
         settled = true
+        clearTimeout(timer)
         socket.destroy()
         outcome()
       }
     }
+    // A program that never answers the challenge isn't the user's core.
+    const timer =
+      first === undefined
+        ? undefined
+        : setTimeout(() => {
+            settle(() => {
+              reject(first.error)
+            })
+          }, first.wait_ms)
     socket.setEncoding("utf8")
     socket.on("connect", () => {
-      socket.write(line)
+      for (const line of lines) {
+        socket.write(line)
+      }
     })
     socket.on("data", (chunk: string) => {
       buffer += chunk
-      const end = buffer.indexOf("\n")
-      if (end === -1) {
+      for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
+        const text = buffer.slice(0, end)
+        buffer = buffer.slice(end + 1)
+        let value: unknown
+        try {
+          value = JSON.parse(text)
+        } catch {
+          settle(() => {
+            reject(
+              new CliError(`the qualithm core sent a reply that isn't json: ${STALE}`, "error")
+            )
+          })
+          return
+        }
+        const follow = next !== undefined && !proven ? next(value) : undefined
+        if (follow !== undefined) {
+          proven = true
+          clearTimeout(timer)
+          socket.write(follow)
+          continue
+        }
+        settle(() => {
+          resolve(proven ? { ...(value as CoreResponse), proven: true } : (value as CoreResponse))
+        })
         return
       }
-      const text = buffer.slice(0, end)
-      settle(() => {
-        try {
-          resolve(JSON.parse(text) as CoreResponse)
-        } catch {
-          reject(new CliError(`the qualithm core sent a reply that isn't json: ${STALE}`, "error"))
-        }
-      })
     })
     socket.on("error", (error) => {
       settle(() => {

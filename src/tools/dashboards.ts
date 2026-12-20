@@ -1,7 +1,8 @@
-import { DashboardsApi } from "@qualithm/platform"
+import { DashboardsApi, GetSharedDashboardTelemetryWindowEnum } from "@qualithm/platform"
 import { z } from "zod"
 
 import { dashboardWidgets } from "./definition.ts"
+import { DEFAULT_STREAM_TIMEOUT_MS, readEvents } from "./observability.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 
 const dashboardId = (what: string): z.ZodString =>
@@ -123,11 +124,216 @@ export const deleteDashboard = defineTool({
   }
 })
 
+/** Creates a dashboard's share link; the token is returned this once. */
+export const shareDashboard = defineTool({
+  name: "share_dashboard",
+  description:
+    "Create a share link for a dashboard. Returns the link's token once; it can't be read again.",
+  mutating: true,
+  operations: ["createDashboardShare"],
+  input: { dashboardId: dashboardId("to share"), ...dryRunInput },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client
+      .api(DashboardsApi)
+      .createDashboardShare({ teamId, dashboardId: input.dashboardId })
+    return data
+  }
+})
+
+/** Reads whether a dashboard has a share link, without its token. */
+export const getDashboardShare = defineTool({
+  name: "get_dashboard_share",
+  description: "Read a dashboard's share link, if it has one. The token is never returned.",
+  mutating: false,
+  operations: ["getDashboardShare"],
+  input: { dashboardId: dashboardId("whose share link to read") },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client
+      .api(DashboardsApi)
+      .getDashboardShare({ teamId, dashboardId: input.dashboardId })
+    return data
+  }
+})
+
+/** Revokes a dashboard's share link. */
+export const unshareDashboard = defineTool({
+  name: "unshare_dashboard",
+  description: "Revoke a dashboard's share link, so its token stops working.",
+  mutating: true,
+  operations: ["deleteDashboardShare"],
+  input: { dashboardId: dashboardId("to stop sharing"), ...dryRunInput },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    await session.client
+      .api(DashboardsApi)
+      .deleteDashboardShare({ teamId, dashboardId: input.dashboardId })
+    return undefined
+  }
+})
+
+const shareToken = {
+  token: z.string().min(1).describe("the share link's token, as share_dashboard returned it")
+}
+
+/**
+ * Sends a share link's token as the request's authorization, in a header and never in the URL.
+ *
+ * @param token - the share link's token
+ * @param accept - the Accept header, when the response isn't JSON
+ * @returns the SDK's per-request override
+ */
+function asShare(
+  token: string,
+  accept?: string
+): (context: { init: RequestInit }) => Promise<RequestInit> {
+  return async ({ init }) => {
+    await Promise.resolve()
+    return {
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        Authorization: `Share ${token}`,
+        ...(accept === undefined ? {} : { Accept: accept })
+      }
+    }
+  }
+}
+
+/** Reads the dashboard a share link shows. */
+export const getSharedDashboard = defineTool({
+  name: "get_shared_dashboard",
+  description: "Read the dashboard a share link shows: its name and widgets.",
+  mutating: false,
+  operations: ["getSharedDashboard"],
+  input: { ...shareToken },
+  run: async (session, input) => {
+    const { data } = await session.client
+      .api(DashboardsApi)
+      .getSharedDashboard(asShare(input.token))
+    return data
+  }
+})
+
+/** Reads the latest values of the devices a shared dashboard names. */
+export const getSharedDashboardValues = defineTool({
+  name: "get_shared_dashboard_values",
+  description: "Read the latest values of the devices a shared dashboard shows.",
+  mutating: false,
+  operations: ["getSharedDashboardValues"],
+  input: { ...shareToken },
+  run: async (session, input) => {
+    const { data } = await session.client
+      .api(DashboardsApi)
+      .getSharedDashboardValues(asShare(input.token))
+    return data
+  }
+})
+
+/** Reads one device metric's history on a shared dashboard. */
+export const getSharedDashboardTelemetry = defineTool({
+  name: "get_shared_dashboard_telemetry",
+  description: "Read the history of one metric from a device a shared dashboard shows.",
+  mutating: false,
+  operations: ["getSharedDashboardTelemetry"],
+  input: {
+    ...shareToken,
+    deviceId: z.string().min(1).describe("a device the dashboard shows"),
+    metric: z.string().min(1).describe("a metric the dashboard reads from that device"),
+    window: z
+      .enum(Object.values(GetSharedDashboardTelemetryWindowEnum) as [string, ...string[]])
+      .describe("how far back to read: 1h, 24h, 7d or 30d")
+  },
+  run: async (session, input) => {
+    const { data } = await session.client.api(DashboardsApi).getSharedDashboardTelemetry(
+      {
+        deviceId: input.deviceId,
+        metric: input.metric,
+        window: input.window as GetSharedDashboardTelemetryWindowEnum
+      },
+      asShare(input.token)
+    )
+    return data
+  }
+})
+
+/** Reads the automations a shared dashboard names, with their latest runs. */
+export const getSharedDashboardAutomations = defineTool({
+  name: "get_shared_dashboard_automations",
+  description: "Read the automations a shared dashboard shows, with each one's latest run.",
+  mutating: false,
+  operations: ["getSharedDashboardAutomations"],
+  input: { ...shareToken },
+  run: async (session, input) => {
+    const { data } = await session.client
+      .api(DashboardsApi)
+      .getSharedDashboardAutomations(asShare(input.token))
+    return data
+  }
+})
+
+/** Reads a bounded batch from a shared dashboard's live event stream. */
+export const streamSharedDashboardEvents = defineTool({
+  name: "stream_shared_dashboard_events",
+  description:
+    "Read a bounded batch from a shared dashboard's live event stream; returns after limit events or the timeout.",
+  mutating: false,
+  operations: ["streamSharedDashboardEvents"],
+  input: {
+    ...shareToken,
+    limit: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("maximum number of events to read; 0 reads a single event"),
+    timeoutMs: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("give up after this many milliseconds; 0 uses a 5s default")
+  },
+  run: async (session, input) => {
+    const limit = input.limit === undefined || input.limit === 0 ? 1 : input.limit
+    const timeoutMs =
+      input.timeoutMs === undefined || input.timeoutMs === 0
+        ? DEFAULT_STREAM_TIMEOUT_MS
+        : input.timeoutMs
+    // A plain timer, as stream_events uses, so the read always ends.
+    const done = new AbortController()
+    const timer = setTimeout(() => {
+      done.abort()
+    }, timeoutMs)
+    const share = asShare(input.token, "text/event-stream")
+    try {
+      const { raw } = await session.client
+        .api(DashboardsApi)
+        .streamSharedDashboardEventsRaw(async (context) => ({
+          ...(await share(context)),
+          signal: done.signal
+        }))
+      return raw.body === null ? [] : await readEvents(raw.body, limit)
+    } finally {
+      clearTimeout(timer)
+      done.abort()
+    }
+  }
+})
+
 /** Dashboard tools. */
 export const dashboardTools: readonly Tool[] = [
   listDashboards,
   createDashboard,
   getDashboard,
   updateDashboard,
-  deleteDashboard
+  deleteDashboard,
+  shareDashboard,
+  getDashboardShare,
+  unshareDashboard,
+  getSharedDashboard,
+  getSharedDashboardValues,
+  getSharedDashboardTelemetry,
+  getSharedDashboardAutomations,
+  streamSharedDashboardEvents
 ]

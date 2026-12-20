@@ -309,7 +309,8 @@ function sendAuthorized(
       headers.set("User-Agent", config.userAgent)
     }
     const { credential } = config
-    if (credential === undefined) {
+    // A share link's token authorizes its own reads; the session's token must not replace it.
+    if (credential === undefined || headers.get("Authorization")?.startsWith("Share ") === true) {
       return base(input, { ...init, headers })
     }
     const token = await credential.accessToken()

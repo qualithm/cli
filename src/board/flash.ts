@@ -9,7 +9,9 @@ import {
   type Esp32FlashConfig,
   flashEsp32,
   flashEsp32Image,
-  type ImageFlashResult
+  type ImageFlashResult,
+  restartEsp32Sketch,
+  type SketchRestart
 } from "./esp32.ts"
 import {
   defaultFirmwareConfig,
@@ -285,6 +287,29 @@ export async function flashImage(
     throw new CliError(`read ${path}: ${reason}`, "usage")
   }
   return flashEsp32Image(config.esp32, board, image)
+}
+
+/**
+ * Restarts an ESP32 running an Arduino sketch through its ROM, since the sketch has no REPL, and
+ * waits for the sketch's port to come back.
+ *
+ * @param config - what to reach for
+ * @param serialNumber - which board, when more than one is plugged in
+ * @returns where the sketch came back
+ * @throws {CliError} when no single board is found, or it isn't running a sketch
+ */
+export async function restartSketch(
+  config: FlashConfig,
+  serialNumber: string | undefined
+): Promise<SketchRestart> {
+  const board = pickBoard(await config.list(), serialNumber)
+  if (!isEsp32(board)) {
+    throw new CliError("only an ESP32 runs an Arduino sketch here", "usage")
+  }
+  if (config.esp32 === undefined) {
+    throw new CliError("restarting an ESP32 sketch isn't set up here", "error")
+  }
+  return restartEsp32Sketch(config.esp32, board)
 }
 
 /**

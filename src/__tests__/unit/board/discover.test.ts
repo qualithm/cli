@@ -149,7 +149,7 @@ describe("listSerialPorts", () => {
   it("asks ioreg on macOS", async () => {
     const mac = host("darwin", {}, {}, {}, IOREG)
     expect(await listSerialPorts(mac)).toHaveLength(2)
-    expect(mac.commands).toEqual([["ioreg", "-r", "-c", "IOUSBHostDevice", "-l", "-w0"]])
+    expect(mac.commands).toEqual([["/usr/sbin/ioreg", "-r", "-c", "IOUSBHostDevice", "-l", "-w0"]])
   })
 
   it("asks PowerShell on Windows", async () => {
@@ -230,7 +230,7 @@ describe("findBootselDrives", () => {
       { "/Volumes/RP2350/INFO_UF2.TXT": info, "/Volumes/OTHER/INFO_UF2.TXT": "Board-ID: RPI-RP2" },
       { "/Volumes": ["Macintosh HD", "RP2350", "OTHER"] }
     )
-    await expect(findBootselDrives(mac, "ada")).resolves.toEqual([
+    await expect(findBootselDrives(mac)).resolves.toEqual([
       { path: "/Volumes/RP2350", model: "Raspberry Pi RP2350" }
     ])
   })
@@ -241,22 +241,38 @@ describe("findBootselDrives", () => {
       { "/media/ada/RP2350/INFO_UF2.TXT": "Board-ID: RP2350\n" },
       { "/media/ada": ["RP2350"], "/media": ["ada"] }
     )
-    await expect(findBootselDrives(linux, "ada")).resolves.toEqual([{ path: "/media/ada/RP2350" }])
+    await expect(findBootselDrives(linux)).resolves.toEqual([{ path: "/media/ada/RP2350" }])
   })
 
   it("checks drive letters on Windows", async () => {
     const win = host("win32", { "E:\\INFO_UF2.TXT": info })
-    await expect(findBootselDrives(win, "ada")).resolves.toEqual([
+    await expect(findBootselDrives(win)).resolves.toEqual([
       { path: "E:\\", model: "Raspberry Pi RP2350" }
     ])
   })
 
   it("finds nothing on an OS it doesn't know", async () => {
-    await expect(findBootselDrives(host("freebsd"), "ada")).resolves.toEqual([])
+    await expect(findBootselDrives(host("freebsd"))).resolves.toEqual([])
   })
 
-  it("defaults to the current user", async () => {
-    await expect(findBootselDrives(host("linux"))).resolves.toEqual([])
+  it("looks in every user's media folders, so it needs no USER", async () => {
+    const linux = host(
+      "linux",
+      {
+        "/run/media/bo/RP2350/INFO_UF2.TXT": "Board-ID: RP2350\n",
+        "/media/RP2350/INFO_UF2.TXT": "Board-ID: RP2350\n"
+      },
+      {
+        "/media": ["RP2350", "ada"],
+        "/media/ada": [],
+        "/run/media": ["bo"],
+        "/run/media/bo": ["RP2350"]
+      }
+    )
+    await expect(findBootselDrives(linux)).resolves.toEqual([
+      { path: "/media/RP2350" },
+      { path: "/run/media/bo/RP2350" }
+    ])
   })
 })
 

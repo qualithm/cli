@@ -26,6 +26,17 @@ export type DiscoverHost = {
   realpath: (path: string) => Promise<string>
 }
 
+/**
+ * macOS system tools by path: a launcher or service can start the CLI with a `PATH` that lacks the
+ * system folders.
+ */
+export const MACOS_TOOLS = {
+  ioreg: "/usr/sbin/ioreg",
+  ipconfig: "/usr/sbin/ipconfig",
+  mount: "/sbin/mount",
+  networksetup: "/usr/sbin/networksetup"
+} as const
+
 export const defaultDiscoverHost: DiscoverHost = {
   platform: process.platform,
   run: async (command, args) => {
@@ -185,7 +196,9 @@ export async function listSerialPorts(
 ): Promise<SerialInfo[]> {
   try {
     if (host.platform === "darwin") {
-      return parseIoreg(await host.run("ioreg", ["-r", "-c", "IOUSBHostDevice", "-l", "-w0"]))
+      return parseIoreg(
+        await host.run(MACOS_TOOLS.ioreg, ["-r", "-c", "IOUSBHostDevice", "-l", "-w0"])
+      )
     }
     if (host.platform === "linux") {
       return await listLinux(host)
