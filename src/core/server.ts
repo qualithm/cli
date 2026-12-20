@@ -3,6 +3,7 @@ import { createServer, type Server, type Socket } from "node:net"
 import { dirname } from "node:path"
 
 import { CliError } from "../envelope.ts"
+import { type AuthProof, coreKeyPath, ensureKey, proveCore, readKey } from "./auth.ts"
 import { coreAnswers } from "./client.ts"
 import type { Core } from "./core.ts"
 
@@ -11,6 +12,11 @@ export type ServeConfig = {
   platform: NodeJS.Platform
   /** How often to check the socket file still exists; the core stops once it is gone. */
   sweep_interval_ms: number
+  /**
+   * The key the core proves it holds when a client asks, so the client knows the pipe is the
+   * user's own core; the user's own on Windows by default, none elsewhere.
+   */
+  key_path?: string
 }
 
 /** The production settings. */
@@ -40,7 +46,28 @@ async function listen(server: Server, path: string): Promise<void> {
   })
 }
 
-function connection(core: Core, socket: Socket): void {
+/** The proof line answering a client's challenge, or undefined when `line` isn't one. */
+function answerChallenge(line: string, keyPath: string | undefined): string | undefined {
+  if (keyPath === undefined || !line.startsWith('{"auth"')) {
+    return undefined
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(line)
+  } catch {
+    return undefined
+  }
+  // A line that starts with `{` and parses is an object.
+  const { auth, nonce } = value as Record<string, unknown>
+  const key = readKey(keyPath)
+  if (auth !== "hello" || typeof nonce !== "string" || key === undefined) {
+    return undefined
+  }
+  const proof: AuthProof = { auth: "proof", proof: proveCore(key, nonce) }
+  return `${JSON.stringify(proof)}\n`
+}
+
+function connection(core: Core, socket: Socket, keyPath: string | undefined): void {
   let buffer = ""
   socket.setEncoding("utf8")
   socket.on("data", (chunk: string) => {
@@ -48,6 +75,11 @@ function connection(core: Core, socket: Socket): void {
     for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
       const line = buffer.slice(0, end)
       buffer = buffer.slice(end + 1)
+      const proof = answerChallenge(line, keyPath)
+      if (proof !== undefined) {
+        socket.write(proof)
+        continue
+      }
       void core.handle(line).then((reply) => {
         if (!socket.destroyed) {
           socket.write(`${JSON.stringify(reply)}\n`)
@@ -76,13 +108,17 @@ export async function serveCore(
   config: ServeConfig = defaultServeConfig
 ): Promise<CoreServer> {
   const posix = config.platform !== "win32"
+  const keyPath = config.key_path ?? (posix ? undefined : coreKeyPath())
+  if (keyPath !== undefined) {
+    ensureKey(keyPath)
+  }
   if (posix) {
     const dir = dirname(path)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     chmodSync(dir, 0o700)
   }
   const server = createServer((socket) => {
-    connection(core, socket)
+    connection(core, socket, keyPath)
   })
   // The 0700 folder keeps other users out. No umask: it is process-wide, and binding awaits.
   const bind = async (): Promise<void> => listen(server, path)
