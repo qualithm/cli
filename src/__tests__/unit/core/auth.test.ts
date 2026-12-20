@@ -88,6 +88,24 @@ async function squatter(
   return got
 }
 
+/** A program on the core's path that answers its first line with `reply`. */
+async function squatterOnce(path: string, reply: string): Promise<() => Promise<void>> {
+  mkdirSync(join(path, ".."), { recursive: true })
+  const server = createServer((socket: Socket) => {
+    socket.once("data", () => {
+      socket.write(`${reply}\n`)
+    })
+    socket.on("error", () => undefined)
+  })
+  await new Promise<void>((resolve) => server.listen(path, resolve))
+  return async () =>
+    new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve()
+      })
+    })
+}
+
 afterEach(async () => {
   for (const close of closers.splice(0)) {
     await close()
@@ -209,13 +227,49 @@ describe.skipIf(process.platform === "win32")("a program squatting on the core's
     await expect(sendCore(socket, { verb: "list" }, key)).rejects.toBeInstanceOf(UnprovenCoreError)
   })
 
-  it("is refused before anything is sent when there's no key yet", async () => {
+  it("is given up on when it never answers the challenge", async () => {
+    const { socket, key } = paths()
+    ensureKey(key)
+    const got = await squatter(socket, () => undefined)
+    await expect(sendCore(socket, { verb: "list" }, key, 50)).rejects.toBeInstanceOf(
+      UnprovenCoreError
+    )
+    expect(got).toHaveLength(1)
+  })
+
+  it("can't crash the client with a reply that isn't a response", async () => {
+    const { socket, key } = paths()
+    ensureKey(key)
+    for (const reply of [
+      "null",
+      '{"ok":false,"error":null}',
+      '{"ok":false,"error":{"code":"api_mismatch","message":"x"}}'
+    ]) {
+      const close = await squatterOnce(socket, reply)
+      await expect(sendCore(socket, { verb: "list" }, key)).rejects.toBeInstanceOf(
+        UnprovenCoreError
+      )
+      await close()
+    }
+  })
+
+  it("gets only the challenge when there's no key yet", async () => {
     const { socket, key } = paths()
     const got = await squatter(socket, () => JSON.stringify({ api: API_VERSION, ok: true }))
     await expect(sendCore(socket, { verb: "list" }, key)).rejects.toThrow(
       /can't prove it's your qualithm core/
     )
-    expect(got).toEqual([])
+    expect(got).toHaveLength(1)
+    expect(JSON.parse(got[0] ?? "")).toMatchObject({ auth: "hello" })
+  })
+
+  it("is let go on shutdown when it never answers the challenge", async () => {
+    const { socket, key } = paths()
+    const got = await squatter(socket, (line) =>
+      line.includes('"shutdown"') ? JSON.stringify({ api: API_VERSION, ok: true }) : undefined
+    )
+    await sendCore(socket, { verb: "shutdown" }, key, 50)
+    expect(got.filter((line) => line.includes('"shutdown"'))).toHaveLength(1)
   })
 })
 
@@ -226,10 +280,11 @@ describe.skipIf(process.platform === "win32")("a core from before the proof", ()
     error: { code: "usage", message: "bad request at verb: Invalid discriminator value" }
   })
 
-  it("is reported as stale", async () => {
+  it("is reported as stale, with or without a key", async () => {
     const { socket, key } = paths()
-    ensureKey(key)
     await squatter(socket, () => refusal)
+    await expect(sendCore(socket, { verb: "list" }, key)).rejects.toBeInstanceOf(StaleCoreError)
+    ensureKey(key)
     await expect(sendCore(socket, { verb: "list" }, key)).rejects.toBeInstanceOf(StaleCoreError)
   })
 
