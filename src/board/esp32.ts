@@ -478,15 +478,8 @@ async function connectRom(rom: RomLoader, port: string): Promise<string> {
   }
 }
 
-/**
- * Connects to a board's ROM, runs `work` with the chip's name and a way to write the flash, and
- * restarts the board afterwards, unless a write failed.
- */
-async function withRom<T>(
-  config: Esp32FlashConfig,
-  target: Esp32Board,
-  work: (write: (image: Uint8Array) => Promise<void>, chip: string) => Promise<T>
-): Promise<T> {
+/** The USB identity the ROM loader is told, where the port gives one. */
+function romInfo(target: Esp32Board): WebSerialInfo {
   const info: WebSerialInfo = {}
   if (target.state === "esp32") {
     const usbVendorId = vid(target.vendorId)
@@ -497,6 +490,63 @@ async function withRom<T>(
       usbProductId === undefined ? {} : { usbProductId }
     )
   }
+  return info
+}
+
+/** Where a restarted sketch came back. */
+export type SketchRestart = { port: string; serialNumber?: string }
+
+/**
+ * Restarts an Arduino sketch, whose port has no REPL to ask: a 1200-baud touch takes the board to
+ * its ROM, the ROM restarts it, and the sketch comes back on its own port.
+ *
+ * @param config - what to reach for
+ * @param board - the board, on its sketch's port
+ * @returns where the sketch came back
+ * @throws {CliError} when the board isn't running a sketch, or the sketch doesn't come back
+ */
+export async function restartEsp32Sketch(
+  config: Esp32FlashConfig,
+  board: Esp32Board
+): Promise<SketchRestart> {
+  if (!(board.state === "esp32" && isArduinoSketchPort(board))) {
+    throw new CliError("the board isn't running an Arduino sketch", "usage")
+  }
+  const rom = await reachRom(config, board)
+  await withPort(config, rom.port, async (port) => {
+    const loader = config.rom(port, romInfo(rom))
+    try {
+      await connectRom(loader, rom.port)
+      await loader.restart()
+    } finally {
+      await loader.close()
+    }
+  })
+  const back = await waitFor(
+    config,
+    "the sketch didn't come back after its reset in time",
+    (boards) =>
+      boards.find(
+        (b): b is Extract<Board, { state: "esp32" }> =>
+          b.state === "esp32" && isArduinoSketchPort(b) && matches(board, b)
+      )
+  )
+  return {
+    port: back.port,
+    ...(back.serialNumber === undefined ? {} : { serialNumber: back.serialNumber })
+  }
+}
+
+/**
+ * Connects to a board's ROM, runs `work` with the chip's name and a way to write the flash, and
+ * restarts the board afterwards, unless a write failed.
+ */
+async function withRom<T>(
+  config: Esp32FlashConfig,
+  target: Esp32Board,
+  work: (write: (image: Uint8Array) => Promise<void>, chip: string) => Promise<T>
+): Promise<T> {
+  const info = romInfo(target)
   return withPort(config, target.port, async (port) => {
     const rom = config.rom(port, info)
     try {

@@ -1,5 +1,9 @@
 import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "../board/discover.ts"
-import { type ImageFlashResult, MICROPYTHON_ESP32_VERSION } from "../board/esp32.ts"
+import {
+  type ImageFlashResult,
+  MICROPYTHON_ESP32_VERSION,
+  type SketchRestart
+} from "../board/esp32.ts"
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
 import {
   defaultFlashConfig,
@@ -7,7 +11,8 @@ import {
   flashMicroPython,
   type FlashResult,
   isEsp32,
-  pickBoard
+  pickBoard,
+  restartSketch
 } from "../board/flash.ts"
 import { type DeployWarning, heapWarning } from "../board/heap.ts"
 import { openSerial } from "../board/native.ts"
@@ -98,6 +103,8 @@ export type BoardDeps = {
   open: (path: string) => Promise<SerialPort | ControlSerialPort>
   flash: (serialNumber?: string) => Promise<FlashResult>
   flashImage: (serialNumber: string | undefined, path: string) => Promise<ImageFlashResult>
+  /** Restarts an ESP32 running an Arduino sketch, which has no REPL to ask. */
+  restartSketch?: (serialNumber: string | undefined) => Promise<SketchRestart>
   repl: RawReplConfig
   /** How long a reset board may take to come back running. */
   appear_timeout_ms: number
@@ -336,12 +343,23 @@ export function boardOps(deps: BoardDeps): BoardOps {
     reset: async (serialNumber) =>
       taps.hold(async () => {
         const resetAt = Date.now()
-        const { board } = await withBoard(serialNumber, async (port, target) => {
+        const board = pickRunning(await deps.list(), serialNumber)
+        refuse(board)
+        if (board.state === "esp32" && isArduinoSketchPort(board)) {
+          if (deps.restartSketch === undefined) {
+            throw new CliError("restarting an Arduino sketch isn't set up here", "error")
+          }
+          return deps.restartSketch(board.serialNumber)
+        }
+        const port = await open(board)
+        try {
           await resetBoard(port, deps.repl)
-          if (target.state === "esp32") {
+          if (board.state === "esp32") {
             await awaitBoot(port, deps)
           }
-        })
+        } finally {
+          await port.close()
+        }
         return ref(await backRunning(deps, board, resetAt, restartedSince))
       }),
     run: async (serialNumber, code) =>
@@ -427,6 +445,7 @@ export function defaultBoardOps(): BoardOps {
     flash: async (serialNumber) => flashMicroPython(defaultFlashConfig(open), serialNumber),
     flashImage: async (serialNumber, path) =>
       flashImage(defaultFlashConfig(open), serialNumber, path),
+    restartSketch: async (serialNumber) => restartSketch(defaultFlashConfig(open), serialNumber),
     repl: defaultRawReplConfig,
     appear_timeout_ms: 30000,
     poll_ms: 250,

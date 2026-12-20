@@ -158,6 +158,36 @@ describe("boardOps", () => {
     expect(board.closed).toBe(true)
   })
 
+  it("restarts an Arduino sketch through its ROM, never its REPL", async () => {
+    const sketch: Board = {
+      state: "esp32",
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8",
+      vendorId: "2341",
+      productId: "0070"
+    }
+    const asked: (string | undefined)[] = []
+    const board = new FakeBoard()
+    const o = ops(board, [[sketch]], {
+      restartSketch: async (serialNumber) => {
+        asked.push(serialNumber)
+        return Promise.resolve({
+          port: "/dev/cu.usbmodem48CA432F08A82",
+          serialNumber: "48CA432F08A8"
+        })
+      }
+    })
+    expect(await o.reset()).toEqual({
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8"
+    })
+    expect(asked).toEqual(["48CA432F08A8"])
+    expect(board.ran).toEqual([])
+    await expect(ops(board, [[sketch]]).reset()).rejects.toThrow(
+      "restarting an Arduino sketch isn't set up here"
+    )
+  })
+
   it("stops waiting for an ESP32's boot when it stays silent or its port goes", async () => {
     const silent = new FakeBoard({ [reset]: "silent" })
     expect(await ops(silent, [[esp32]], { boot_timeout_ms: 20 }).reset()).toEqual({
