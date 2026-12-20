@@ -11,10 +11,10 @@ import { z } from "zod"
 import { defineTool, pageInput, type Tool } from "./tool.ts"
 
 /** How long `stream_events` reads when no timeout is given. */
-const DEFAULT_STREAM_TIMEOUT_MS = 5000
+export const DEFAULT_STREAM_TIMEOUT_MS = 5000
 
 /** One server-sent event from the team's live stream. */
-type StreamedEvent = { type: string; data: unknown }
+export type StreamedEvent = { type: string; data: unknown }
 
 function parseData(raw: string): unknown {
   try {
@@ -56,7 +56,7 @@ function eventParser(): (line: string) => StreamedEvent | undefined {
  * @param limit - the most events to read
  * @returns the events, in arrival order
  */
-async function readEvents(
+export async function readEvents(
   body: ReadableStream<Uint8Array>,
   limit: number
 ): Promise<StreamedEvent[]> {

@@ -72,13 +72,4 @@ export const TOOLS: readonly Tool[] = [
  * coverage check fails on any other untooled `management` operation, and on an entry here that a
  * tool now calls.
  */
-export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
-  createDashboardShare: "qualithm/pm#6523",
-  deleteDashboardShare: "qualithm/pm#6523",
-  getDashboardShare: "qualithm/pm#6523",
-  getSharedDashboard: "qualithm/pm#6523",
-  getSharedDashboardAutomations: "qualithm/pm#6523",
-  getSharedDashboardTelemetry: "qualithm/pm#6523",
-  getSharedDashboardValues: "qualithm/pm#6523",
-  streamSharedDashboardEvents: "qualithm/pm#6523"
-}
+export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {}
