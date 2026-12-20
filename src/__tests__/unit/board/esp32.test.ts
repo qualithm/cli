@@ -16,6 +16,7 @@ import {
   loadEsp32Firmware,
   MICROPYTHON_ESP32,
   MICROPYTHON_ESP32_VERSION,
+  restartEsp32Sketch,
   type RomLoader
 } from "../../../board/esp32.ts"
 import type { Board } from "../../../board/pico.ts"
@@ -423,6 +424,26 @@ const nanoRom: Board = {
   vendorId: "303a",
   productId: "1001"
 }
+
+describe("restartEsp32Sketch", () => {
+  it("touches a sketch's port, restarts the ROM and finds the sketch again", async () => {
+    const r = rig("ESP32-S3")
+    r.lists.push([nanoRom], [nanoRom], [nano])
+    expect(await restartEsp32Sketch(r.config, nano as Esp32Board)).toEqual({
+      port: "/dev/cu.usbmodem48CA432F08A82",
+      serialNumber: "48CA432F08A8"
+    })
+    expect(r.boards[0]?.controls).toEqual([{ dtr: true }, 1200, { dtr: false }])
+    expect(r.roms).toEqual(["connect", "restart", "close"])
+  })
+
+  it("refuses a board that isn't on a sketch's port", async () => {
+    const r = rig("ESP32-S3")
+    await expect(restartEsp32Sketch(r.config, nanoRom as Esp32Board)).rejects.toThrow(
+      "the board isn't running an Arduino sketch"
+    )
+  })
+})
 
 describe("flashEsp32Image", () => {
   it("touches an Arduino sketch's port at 1200 baud, writes the image and finds the sketch again", async () => {
