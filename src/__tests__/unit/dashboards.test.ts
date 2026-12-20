@@ -65,7 +65,15 @@ describe("dashboard tools", () => {
       "create_dashboard",
       "get_dashboard",
       "update_dashboard",
-      "delete_dashboard"
+      "delete_dashboard",
+      "share_dashboard",
+      "get_dashboard_share",
+      "unshare_dashboard",
+      "get_shared_dashboard",
+      "get_shared_dashboard_values",
+      "get_shared_dashboard_telemetry",
+      "get_shared_dashboard_automations",
+      "stream_shared_dashboard_events"
     ])
   })
 
