@@ -45,7 +45,7 @@ function host(
   return {
     platform,
     run: async (command) => {
-      const out = outputs[command]
+      const out = outputs[command.split("/").at(-1) ?? command]
       return out === undefined ? Promise.reject(new Error("not found")) : Promise.resolve(out)
     },
     readdir: async (path) =>
@@ -113,7 +113,7 @@ describe("BOOTSEL serial numbers", () => {
       ]
     })
     const linux = host("linux", { lsblk }, ["/media/me/RP2350"])
-    await expect(findBootselDrives(linux, "me")).resolves.toEqual([
+    await expect(findBootselDrives(linux)).resolves.toEqual([
       { path: "/media/me/RP2350", model: "Raspberry Pi RP2350", serialNumber: "A6AFD22C8A7C3EF8" }
     ])
   })
@@ -126,7 +126,7 @@ describe("BOOTSEL serial numbers", () => {
       calls.push(args.join(" "))
       return run(command, args)
     }
-    await findBootselDrives(linux, "me")
+    await findBootselDrives(linux)
     expect(calls).toEqual(["-J -o NAME,PATH,SERIAL,MOUNTPOINT"])
   })
 

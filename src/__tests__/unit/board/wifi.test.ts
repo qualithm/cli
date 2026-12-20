@@ -26,9 +26,9 @@ const MAC_PORTS =
 describe("knownNetworks", () => {
   it("lists a Mac's saved networks when it hides the current one", async () => {
     const mac = host("darwin", {
-      "networksetup -listallhardwareports": MAC_PORTS,
-      "ipconfig getsummary en1": "  InterfaceType : WiFi\n  SSID : <redacted>\n",
-      "networksetup -listpreferredwirelessnetworks en1":
+      "/usr/sbin/networksetup -listallhardwareports": MAC_PORTS,
+      "/usr/sbin/ipconfig getsummary en1": "  InterfaceType : WiFi\n  SSID : <redacted>\n",
+      "/usr/sbin/networksetup -listpreferredwirelessnetworks en1":
         "Preferred networks on en1:\n\tHome\n\tCafe\n"
     })
     expect(await knownNetworks(mac)).toEqual(["Home", "Cafe"])
@@ -36,9 +36,9 @@ describe("knownNetworks", () => {
 
   it("puts a Mac's current network first when it shows it", async () => {
     const mac = host("darwin", {
-      "networksetup -listallhardwareports": MAC_PORTS,
-      "ipconfig getsummary en1": "  SSID : Cafe\n",
-      "networksetup -listpreferredwirelessnetworks en1":
+      "/usr/sbin/networksetup -listallhardwareports": MAC_PORTS,
+      "/usr/sbin/ipconfig getsummary en1": "  SSID : Cafe\n",
+      "/usr/sbin/networksetup -listpreferredwirelessnetworks en1":
         "Preferred networks on en1:\n\tHome\n\tCafe\n"
     })
     expect(await knownNetworks(mac)).toEqual(["Cafe", "Home"])
@@ -46,7 +46,7 @@ describe("knownNetworks", () => {
 
   it("knows nothing on a Mac with no Wi-Fi", async () => {
     expect(
-      await knownNetworks(host("darwin", { "networksetup -listallhardwareports": "" }))
+      await knownNetworks(host("darwin", { "/usr/sbin/networksetup -listallhardwareports": "" }))
     ).toEqual([])
   })
 

@@ -1,7 +1,6 @@
-import { userInfo } from "node:os"
 import { join } from "node:path"
 
-import type { DiscoverHost } from "./discover.ts"
+import { type DiscoverHost, MACOS_TOOLS } from "./discover.ts"
 
 /** An RP2350 in BOOTSEL mode, mounted as a drive that takes a UF2 file. */
 export type BootselDrive = {
@@ -117,10 +116,10 @@ async function bootselSerials(host: DiscoverHost): Promise<Map<string, string>> 
   try {
     if (host.platform === "darwin") {
       const devices = parseBootselIoreg(
-        await host.run("ioreg", ["-r", "-c", "IOUSBHostDevice", "-l", "-w0"])
+        await host.run(MACOS_TOOLS.ioreg, ["-r", "-c", "IOUSBHostDevice", "-l", "-w0"])
       )
       const serials = new Map<string, string>()
-      for (const [mount, disk] of parseMounts(await host.run("mount", []))) {
+      for (const [mount, disk] of parseMounts(await host.run(MACOS_TOOLS.mount, []))) {
         const device = devices.find((d) =>
           d.disks.some((name) => disk === name || disk.startsWith(`${name}s`))
         )
@@ -147,15 +146,23 @@ async function children(host: DiscoverHost, dir: string): Promise<string[]> {
   }
 }
 
-async function mountRoots(host: DiscoverHost, user: string): Promise<string[]> {
+/** Each folder one level inside each of `dirs`. */
+async function grandchildren(host: DiscoverHost, dirs: readonly string[]): Promise<string[]> {
+  return (await Promise.all(dirs.map(async (dir) => children(host, dir)))).flat()
+}
+
+async function mountRoots(host: DiscoverHost): Promise<string[]> {
   if (host.platform === "darwin") {
     return children(host, "/Volumes")
   }
   if (host.platform === "linux") {
+    // Drives mount in /media/<user>, /run/media/<user> or /media itself. Every user's folder is
+    // read, since a service can run without USER or a name for its uid.
+    const media = await children(host, "/media")
     return [
-      ...(await children(host, `/media/${user}`)),
-      ...(await children(host, `/run/media/${user}`)),
-      ...(await children(host, "/media"))
+      ...media,
+      ...(await grandchildren(host, media)),
+      ...(await grandchildren(host, await children(host, "/run/media")))
     ]
   }
   if (host.platform === "win32") {
@@ -169,16 +176,12 @@ async function mountRoots(host: DiscoverHost, user: string): Promise<string[]> {
  * RP2350.
  *
  * @param host - what to read
- * @param user - whose removable-media folders to look in on Linux
  * @returns the drives
  */
-export async function findBootselDrives(
-  host: DiscoverHost,
-  user: string = userInfo().username
-): Promise<BootselDrive[]> {
+export async function findBootselDrives(host: DiscoverHost): Promise<BootselDrive[]> {
   const drives: BootselDrive[] = []
   let serials: Map<string, string> | undefined
-  for (const root of await mountRoots(host, user)) {
+  for (const root of await mountRoots(host)) {
     let info: string
     try {
       info = await host.readFile(
