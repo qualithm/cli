@@ -325,7 +325,11 @@ export const testAutomation = defineTool({
       .describe(
         "id of the device whose latest reading to test against; the trigger's own device when omitted, and required for a draft without a sample"
       ),
-    sample
+    sample,
+    notify: z
+      .boolean()
+      .optional()
+      .describe("also send you alone a test notification, marked as a test, when one would fire")
   },
   run: async (session, input) => {
     exclusive(input)
@@ -344,7 +348,8 @@ export const testAutomation = defineTool({
     }
     const reading = {
       ...(input.deviceId === undefined ? {} : { deviceId: input.deviceId }),
-      ...(input.sample === undefined ? {} : { sample: input.sample })
+      ...(input.sample === undefined ? {} : { sample: input.sample }),
+      ...(input.notify === undefined ? {} : { notify: input.notify })
     }
     const teamId = await session.teamId()
     const api = session.client.api(AutomationsApi)
