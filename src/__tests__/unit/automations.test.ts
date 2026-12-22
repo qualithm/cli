@@ -555,6 +555,25 @@ describe("test_automation", () => {
     })
   })
 
+  it("asks for a test notification for a saved automation and a draft", async () => {
+    const saved = await call(testAutomation, {
+      automationId: "auto_1",
+      deviceId: "dev_1",
+      notify: true
+    })
+    expect(saved.requests.at(-1)?.body).toEqual({ deviceId: "dev_1", notify: true })
+    const draft = await call(testAutomation, {
+      payload: PAYLOAD,
+      deviceId: "dev_1",
+      notify: true
+    })
+    expect(draft.requests.at(-1)?.body).toEqual({
+      payload: PAYLOAD,
+      deviceId: "dev_1",
+      notify: true
+    })
+  })
+
   it("refuses draft fields with a saved automation", async () => {
     const { result, requests } = await call(testAutomation, {
       automationId: "auto_1",
