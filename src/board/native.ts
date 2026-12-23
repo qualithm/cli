@@ -19,6 +19,9 @@ function unsupported(platform: string): CliError {
   return new CliError(`talking to a board isn't supported on ${platform}`, "error")
 }
 
+/** Why a board can't be reached under node. Cores already installed answer with this text. */
+export const NO_SERIAL = "talking to a board needs the qualithm binary, not node"
+
 /**
  * Whether this process can open a serial port.
  *
@@ -45,7 +48,7 @@ export async function openSerial(
   config: SerialConfig = defaultSerialConfig
 ): Promise<ControlSerialPort> {
   if (!canOpenSerial()) {
-    throw new CliError("talking to a board needs the qualithm binary, not node", "error")
+    throw new CliError(NO_SERIAL, "error")
   }
   const libc = LIBC_PATHS[platform]
   if (platform !== "win32" && libc === undefined) {
