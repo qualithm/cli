@@ -1,5 +1,6 @@
 import { resolve } from "node:path"
 
+import { DevicesApi, PlatformError } from "@qualithm/platform"
 import { z } from "zod"
 
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
@@ -13,6 +14,7 @@ import type { ListedBoard } from "../core/records.ts"
 import type { LogPage } from "../core/taps.ts"
 import { virtualSerial } from "../core/virtual.ts"
 import { CliError } from "../envelope.ts"
+import type { Session } from "../platform.ts"
 import {
   keychainWifi,
   makeSetup,
@@ -57,6 +59,36 @@ function claimNeedsPlatform(error: unknown): unknown {
     `the board isn't claimed yet, and claiming it needs the platform: ${reason}`,
     "auth"
   )
+}
+
+/**
+ * The device a board's credential is for, when it was deleted: its credential can never work again,
+ * so the board has to be claimed as a new one.
+ *
+ * Only the platform's own answer counts. A board claimed by another team, or a deploy that is
+ * signed out or offline, leaves the credential alone.
+ *
+ * @param session - the platform
+ * @param state - what the board holds
+ * @returns the deleted device's id, or `undefined`
+ */
+async function deletedDevice(session: Session, state: ProbeResult): Promise<string | undefined> {
+  if (state.device === undefined) {
+    return undefined
+  }
+  const { deviceId, teamId } = state.device
+  try {
+    if ((await session.teamId()) !== teamId) {
+      return undefined
+    }
+    await session.client.api(DevicesApi).getDevice({ teamId, deviceId })
+    return undefined
+  } catch (error) {
+    // The platform's own code, so a proxy's 404 never costs a board its claim.
+    const gone =
+      error instanceof PlatformError && error.status === 404 && error.code === "not_found"
+    return gone ? deviceId : undefined
+  }
 }
 
 /** What a console exchange returns. */
@@ -241,9 +273,9 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     defineTool({
       name: "deploy_project",
       description:
-        "Put a MicroPython project folder on a plugged-in Pico 2 W or ESP32-S3, C3 or C6 and restart it so main.py runs. Installs the Qualithm Device SDK beside it, writes only files that changed since the last deploy, flashes MicroPython first on a board that doesn't run it, and never touches the device's credential. On an ESP32 the result carries a `tls_memory_low` warning when the program's imports leave too little memory for a TLS connection. With `virtual`, runs the project on this computer as a virtual device instead: no board, the host's network, and a device on the platform like any other; read its output with board_logs and serialNumber `virtual:<folder name>`.",
+        "Put a MicroPython project folder on a plugged-in Pico 2 W or ESP32-S3, C3 or C6 and restart it so main.py runs. Installs the Qualithm Device SDK beside it, writes only files that changed since the last deploy, flashes MicroPython first on a board that doesn't run it, and never touches the device's credential, unless that device was deleted: then the board is claimed again as a new device. On an ESP32 the result carries a `tls_memory_low` warning when the program's imports leave too little memory for a TLS connection. With `virtual`, runs the project on this computer as a virtual device instead: no board, the host's network, and a device on the platform like any other; read its output with board_logs and serialNumber `virtual:<folder name>`.",
       mutating: true,
-      operations: ["createEnrollment", "listScopes"],
+      operations: ["createEnrollment", "getDevice", "listScopes"],
       local: true,
       input: {
         dir: z.string().min(1).describe("the project folder on this computer"),
@@ -284,7 +316,9 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
         const state = (await client.send({ verb: "probe", ...target })) as ProbeResult
         let setup: Setup | undefined
         let provisioned: Provisioned | undefined
-        if (!state.credential && virtual) {
+        const replaces = await deletedDevice(session, state)
+        const unclaimed = !state.credential || replaces !== undefined
+        if (unclaimed && virtual) {
           const scopeId = await pickScope(session, input.scopeId).catch((error: unknown) => {
             throw claimNeedsPlatform(error)
           })
@@ -292,7 +326,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
           if (!dryRun) {
             setup = await makeSetup(session, scopeId, undefined)
           }
-        } else if (!state.credential) {
+        } else if (unclaimed) {
           // A board with no credential gets a fresh code each deploy, so an expired one never strands it.
           const scopeId = await pickScope(session, input.scopeId).catch((error: unknown) => {
             throw claimNeedsPlatform(error)
@@ -306,6 +340,10 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
             setup = await makeSetup(session, scopeId, wifi)
             provisioned = { scopeId, wifiNetwork: wifi?.ssid ?? keep ?? "" }
           }
+        }
+        if (provisioned !== undefined && replaces !== undefined) {
+          provisioned = { ...provisioned, replaces }
+          setup = setup === undefined ? undefined : { ...setup, replaceCredential: true }
         }
         // The SDK goes with the project, so the core installs this CLI's release however long
         // it has been running.

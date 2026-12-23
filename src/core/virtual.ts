@@ -5,7 +5,7 @@ import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
 import { loadRuntime } from "../board/runtime.ts"
-import type { Setup } from "../board/sync.ts"
+import { credentialOwner, type Setup } from "../board/sync.ts"
 import { CliError } from "../envelope.ts"
 import type { BoardOps, BoardRef, DeployResult, ProbeResult } from "./boards.ts"
 import type { LogChunk, LogPage } from "./taps.ts"
@@ -110,6 +110,15 @@ const local = (dir: string, path: string): string => join(dir, ...path.split("/"
 async function readOrUndefined(path: string): Promise<Uint8Array | undefined> {
   try {
     return new Uint8Array(await readFile(path))
+  } catch {
+    return undefined
+  }
+}
+
+/** A file's JSON, or `undefined` when it isn't any. */
+function jsonOf(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes))
   } catch {
     return undefined
   }
@@ -229,21 +238,20 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
     reconnect: async () => unsupported("port to reconnect"),
     probe: async (serialNumber): Promise<ProbeResult> => {
       const d = device(serialNumber)
-      const credential = (await readOrUndefined(join(d.dir, CREDENTIAL))) !== undefined
+      const credential = await readOrUndefined(join(d.dir, CREDENTIAL))
+      const owner = credential === undefined ? undefined : credentialOwner(jsonOf(credential))
       const setup = await readOrUndefined(join(d.dir, SETUP))
-      let claimCode = false
-      if (setup !== undefined) {
-        try {
-          const parsed: unknown = JSON.parse(new TextDecoder().decode(setup))
-          claimCode =
-            typeof parsed === "object" &&
-            parsed !== null &&
-            typeof (parsed as { claimCode?: unknown }).claimCode === "string"
-        } catch {
-          claimCode = false
-        }
+      const parsed = setup === undefined ? undefined : jsonOf(setup)
+      const claimCode =
+        typeof parsed === "object" &&
+        parsed !== null &&
+        typeof (parsed as { claimCode?: unknown }).claimCode === "string"
+      return {
+        blank: false,
+        credential: credential !== undefined,
+        ...(owner === undefined ? {} : { device: owner }),
+        claimCode
       }
-      return { blank: false, credential, claimCode }
     },
     deploy: async (serialNumber, files, _sdk, dryRun, setup?: Setup): Promise<DeployResult> => {
       const d = device(serialNumber)
@@ -279,6 +287,9 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
           await writeFile(join(d.dir, SETUP), JSON.stringify({ provisioningUrl, claimCode }), {
             mode: 0o600
           })
+          if (setup.replaceCredential === true) {
+            await rm(join(d.dir, CREDENTIAL), { force: true })
+          }
         }
         await start(d)
       }

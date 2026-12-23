@@ -38,6 +38,8 @@ export const RESERVED = [
 export type SetupState = {
   /** The SDK has stored a credential: the board is claimed. */
   credential: boolean
+  /** The device and team that credential is for; absent when there is none it can be read from. */
+  device?: { deviceId: string; teamId: string }
   /** A setup file still holds an unspent claim code. */
   claimCode: boolean
   /** The network a setup file names, so a redeploy can keep it. */
@@ -50,9 +52,12 @@ export type Setup = {
   claimCode: string
   /** Omitted to keep the network the board's setup file already names. */
   wifi?: { ssid: string; passphrase: string }
+  /** Remove the stored credential too, so the SDK claims the board again: its device is gone. */
+  replaceCredential?: boolean
 }
 
 const SETUP_PATH = "/qualithm-setup.json"
+const CREDENTIAL_PATH = "/qualithm-credential.json"
 
 /** The board-side check for a credential and a setup file; prints one JSON line. */
 export const PROBE = `import os, json
@@ -62,11 +67,16 @@ try:
 except OSError:
     _c = False
 try:
+    _d = json.loads(open("/qualithm-credential.json").read())
+    _d = {"deviceId": _d["deviceId"], "teamId": _d["teamId"]}
+except (OSError, ValueError, KeyError, TypeError):
+    _d = None
+try:
     _s = json.loads(open("/qualithm-setup.json").read())
 except (OSError, ValueError):
     _s = {}
 _w = _s.get("wifi") if isinstance(_s, dict) else None
-print(json.dumps({"credential": _c, "claimCode": bool(isinstance(_s, dict) and _s.get("claimCode")), "wifiNetwork": _w.get("ssid") if isinstance(_w, dict) else None}))`
+print(json.dumps({"credential": _c, "device": _d, "claimCode": bool(isinstance(_s, dict) and _s.get("claimCode")), "wifiNetwork": _w.get("ssid") if isinstance(_w, dict) else None}))`
 
 /** Where a deploy records the files it wrote, so the next one can remove the ones gone since. */
 export const MANIFEST = "/.qualithm-deploy.json"
@@ -347,6 +357,24 @@ export async function syncWith(
 }
 
 /**
+ * The device and team a stored credential names.
+ *
+ * @param credential - the credential's JSON, or the part of it a board sent
+ * @returns both IDs, or `undefined` when either is missing
+ */
+export function credentialOwner(
+  credential: unknown
+): { deviceId: string; teamId: string } | undefined {
+  if (typeof credential !== "object" || credential === null) {
+    return undefined
+  }
+  const { deviceId, teamId } = credential as { deviceId?: unknown; teamId?: unknown }
+  return typeof deviceId === "string" && typeof teamId === "string"
+    ? { deviceId, teamId }
+    : undefined
+}
+
+/**
  * Reads what the board holds for joining the platform, inside a raw REPL session.
  *
  * @param repl - the session
@@ -357,11 +385,14 @@ export async function probeSetup(repl: Repl): Promise<SetupState> {
   const out = await run(repl, PROBE)
   const parsed = JSON.parse(out.trim()) as {
     credential: boolean
+    device?: unknown
     claimCode: boolean
     wifiNetwork: string | null
   }
+  const device = credentialOwner(parsed.device)
   return {
     credential: parsed.credential,
+    ...(device === undefined ? {} : { device }),
     claimCode: parsed.claimCode,
     ...(typeof parsed.wifiNetwork === "string" ? { wifiNetwork: parsed.wifiNetwork } : {})
   }
@@ -369,18 +400,20 @@ export async function probeSetup(repl: Repl): Promise<SetupState> {
 
 /**
  * Writes the setup file, replacing it atomically. Without `wifi`, keeps the network the
- * existing file names.
+ * existing file names. With `replaceCredential`, then removes the stored credential: last, so a
+ * board unplugged halfway keeps one or the other.
  *
  * @param repl - the session
  * @param setup - what to write
  * @throws {CliError} when no Wi-Fi is given and the board's setup file has none
  */
 export async function writeSetup(repl: Repl, setup: Setup): Promise<void> {
+  const { replaceCredential = false, ...written } = setup
   // The JSON is passed as a string, so the passphrase is never Python source.
   await run(
     repl,
     `import json, os
-_n = json.loads(${py(JSON.stringify(setup))})
+_n = json.loads(${py(JSON.stringify(written))})
 if "wifi" not in _n:
     _n["wifi"] = json.loads(open(${py(SETUP_PATH)}).read())["wifi"]
 _f = open(${py(`${SETUP_PATH}.tmp`)}, "w")
@@ -388,6 +421,9 @@ _f.write(json.dumps(_n))
 _f.close()
 os.rename(${py(`${SETUP_PATH}.tmp`)}, ${py(SETUP_PATH)})`
   )
+  if (replaceCredential) {
+    await run(repl, `import os\nos.remove(${py(CREDENTIAL_PATH)})`)
+  }
 }
 
 /** How {@link syncProject} runs a deploy. */

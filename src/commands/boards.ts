@@ -142,7 +142,12 @@ function deployed(
   const would = dryRun ? "would " : ""
   const virtual = result.board.serialNumber?.startsWith(VIRTUAL_PREFIX) === true
   if (result.provisioned !== undefined) {
-    const { scopeId, wifiNetwork } = result.provisioned
+    const { scopeId, wifiNetwork, replaces } = result.provisioned
+    if (replaces !== undefined) {
+      lines.push(
+        `device ${replaces} was deleted: claiming ${virtual ? "it" : "the board"} again as a new device`
+      )
+    }
     lines.push(
       wifiNetwork === undefined
         ? `${would}set the virtual device to claim itself into scope ${scopeId}`

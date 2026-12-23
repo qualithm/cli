@@ -35,6 +35,8 @@ class FakeFs implements Repl {
   readonly ran: string[] = []
   failOn?: string
   error = "OSError: [Errno 28] ENOSPC"
+  /** The device and team the board's Python reads from its credential, if any. */
+  owner: { deviceId: string; teamId: string } | null = null
   /** The device SDK release the fake firmware has frozen in, if any. */
   frozen?: string
   #open?: { path: string; chunks: Uint8Array[] }
@@ -65,6 +67,7 @@ class FakeFs implements Repl {
       }
       return `${JSON.stringify({
         credential: this.files.has("/qualithm-credential.json"),
+        device: this.owner,
         claimCode: Boolean(s.claimCode),
         wifiNetwork: s.wifi?.ssid ?? null
       })}\r\n`
@@ -83,6 +86,11 @@ class FakeFs implements Repl {
         next.wifi = (JSON.parse(Buffer.from(old).toString()) as { wifi: unknown }).wifi
       }
       this.files.set("/qualithm-setup.json", Buffer.from(JSON.stringify(next)))
+      return ""
+    }
+    const credentialRemoval = /^import os\nos\.remove\((".*")\)$/.exec(code)
+    if (credentialRemoval !== null) {
+      this.files.delete(JSON.parse(credentialRemoval[1] ?? '""') as string)
       return ""
     }
     if (code.startsWith("import os, hashlib")) {
@@ -430,6 +438,35 @@ describe("setup", () => {
     await writeSetup(fs, { provisioningUrl: setup.provisioningUrl, claimCode: "qm_clm_c.d" })
     const written = JSON.parse(Buffer.from(fs.files.get("/qualithm-setup.json") ?? []).toString())
     expect(written).toEqual({ ...setup, claimCode: "qm_clm_c.d" })
+  })
+
+  // qualithm/pm#6672
+  it("reads whose credential it is, and nothing from one it can't", async () => {
+    const fs = new FakeFs()
+    fs.files.set("/qualithm-credential.json", Buffer.from("{}"))
+    expect(await probeSetup(fs)).not.toHaveProperty("device")
+    fs.owner = { deviceId: "dvc_1", teamId: "tem_1" }
+    expect(await probeSetup(fs)).toMatchObject({
+      credential: true,
+      device: { deviceId: "dvc_1", teamId: "tem_1" }
+    })
+  })
+
+  it("replaces a deleted device's credential only when asked, once the claim code is written", async () => {
+    const fs = new FakeFs()
+    const wifi = { ssid: "Home", passphrase: "pw" }
+    const setup = { provisioningUrl: "https://api.example.com", claimCode: "qm_clm_a.b", wifi }
+    fs.files.set("/qualithm-credential.json", Buffer.from("{}"))
+    await writeSetup(fs, setup)
+    expect(fs.files.has("/qualithm-credential.json")).toBe(true)
+
+    fs.ran.length = 0
+    await writeSetup(fs, { ...setup, replaceCredential: true })
+    expect(fs.files.has("/qualithm-credential.json")).toBe(false)
+    expect(JSON.parse(Buffer.from(fs.files.get("/qualithm-setup.json") ?? []).toString())).toEqual(
+      setup
+    )
+    expect(fs.ran.map((code) => code.includes("os.remove("))).toEqual([false, true])
   })
 
   it("sees a stored credential", async () => {

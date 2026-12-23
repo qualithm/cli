@@ -51,7 +51,8 @@ const requestSchema = z.discriminatedUnion("verb", [
       .object({
         provisioningUrl: z.string().startsWith("https://"),
         claimCode: z.string().min(1),
-        wifi: z.object({ ssid: z.string().min(1), passphrase: z.string() }).optional()
+        wifi: z.object({ ssid: z.string().min(1), passphrase: z.string() }).optional(),
+        replaceCredential: z.boolean().optional()
       })
       .optional()
   }),
