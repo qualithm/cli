@@ -50,10 +50,10 @@ export const MICROPYTHON_ESP32: Readonly<Record<Esp32Chip, Esp32Firmware>> = {
   "ESP32-C3": {
     chip: "ESP32-C3",
     version: MICROPYTHON_ESP32_VERSION,
-    url: `${QUALITHM_FIRMWARE}/0.3.1/micropython-firmware-0.3.1-esp32c3-unsigned.bin`,
-    sha256: "922f06fea0c0975c24a0e35de85710a92b65ef7ea567b64526c0e96a2d28f3bb",
+    url: `${QUALITHM_FIRMWARE}/0.4.0/micropython-firmware-0.4.0-esp32c3-unsigned.bin`,
+    sha256: "5641795ef2cbae0cf4cdd9a316a8d95e4d0463d41297dd40dbc61cc5227d959a",
     imageChipId: 5,
-    frozenSdk: "0.11.2"
+    frozenSdk: "0.13.0"
   },
   "ESP32-C6": {
     chip: "ESP32-C6",

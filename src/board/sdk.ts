@@ -31,28 +31,28 @@ const indexFile = (path: string, sha256: string): SdkFile => ({
   sha256
 })
 
-const SDK_VERSION = "0.11.2"
+const SDK_VERSION = "0.13.0"
 
 /** Each module of the release and its SHA-256. */
 const SDK_MODULES: readonly (readonly [string, string])[] = [
-  ["__init__", "6b7ae968052aa2811ce78ccc643a0f99a0c78430a8f1dd4ca6fa26aef16889c1"],
+  ["__init__", "a6e1ded27f6788b490317eb4be04206629e8a7954c821c827b0e8eb2f2199937"],
   ["_backoff", "3c0b27a67c715971fac0106b128874561a3e3ebe03045eec283da994cbbb6c5b"],
-  ["_capability", "bfeb819beda64f0c419dd1e5faf52c7260342b521babfff176e0305bc5cbeec3"],
+  ["_capability", "4ee390c5d06f6e0f50123b257aeb9adeed2b52008882bd0b27da1c915d70f109"],
   ["_credential", "0b79a07410cac8549dca50079c0986b09e1ddf46d9c7de58bafc916f29012f75"],
-  ["_device", "4bf8ab5b5c417d113046258cd5ae0f267d19d1ebbdcd634dbdcce956a05a8f03"],
-  ["_errors", "8526e575fe5e8b2491dd887bf8f519f7a475b8fed96293c5a3eb6c0c4dfdbda8"],
-  ["_micropython", "5131b94acb0007750b13f4eb8b7c943c0b29ea3e8d9759971b23b5bbd15716a7"],
-  ["_onboard", "fc5fbbadea9b783e514911229b13ce86b75d3e20c06be59275fe97142ec090e5"],
-  ["_provision", "3078413a1ff076683b3828aae13dc03c8eb658719036efbf4431a7c7708414e2"],
+  ["_device", "dbfc6a8cfd64995acd6a3ea94d436c7b5bad85d11b742fee24f9bf898fcc9e10"],
+  ["_errors", "10576c9221478484aa5dd051c9a07bbea91a6e7c0d4db45c205de5fe3aaffaf0"],
+  ["_micropython", "e2bf74824fbb8190112c3e9b52e7387b0407bb3940a7b481134058867f97b319"],
+  ["_onboard", "5942aee4e520080d5909cdcb607a1818ab87c08b29eef43a5632cded099ebc45"],
+  ["_provision", "7f45a3e19ebd69d40aa834d380543cf9345e4f00a0b1e4be7c65c6257c43664d"],
   ["_roots", "76c07bf0f2b9267b8ed3cc5f96800b4c690bde6dd78dcf600d4d73093c15c0a8"],
-  ["_subject", "6aa20f20b336dc89c6790293d66d224f686fde6b4e38c6dc01621477d1e4cc72"],
+  ["_subject", "2799b08217eaff44716d3aeb0cc1b944bf0726eb52a383c2346871bc24798b43"],
   ["_time", "7af5a7a627e00423dd4908dcb34cc3814a8fae6ef0a539fad15e3b4a10c1a9ab"],
-  ["board", "d32e166da6737b97582172f1b1d70c2726e666998c162e74e39cc08c2dd6a83c"],
-  ["esp32", "babe8a4a5a43cefed918bd948fd1bb70a865bcbbd7b683c38cef2a8508cb41a4"],
+  ["board", "921c8a6f5eaff3e0f606b7cd95deb93a9b7fa82db7936839724d57ba01401ebd"],
+  ["esp32", "a95b3981aeca23f140495602b086a39f6e17bd31e67aed246b78da4e731fe146"],
   ["interfaces", "f2c0224899abdb26ea68b0fa882fe7b5440aacdf5c12e67af28a1d20df34e526"],
-  ["pico", "05a90f3c56c40067fe19e75457501599aa0d5c8c4d397a79b143354094b8f673"],
+  ["pico", "02380f2990d178782ba553fdcb7043b7ae7cee8663960ac1d5cac96ebb93ef19"],
   ["ui", "6855b6b90dcf742314fea3b4c355d1f158187282c98ab8bfa69014af545cd270"],
-  ["virtual", "85f5417c7327003658ad94da8ca40055ffdc6b8c68d08b0b2913a7c9e4501557"]
+  ["virtual", "dfbf8fb4fb97366af26dae21fc0b96f8aa954729a5300a07443d0a7598be9b4b"]
 ]
 
 /** The Qualithm Device SDK for MicroPython, built for the MicroPython deploy flashes. */
