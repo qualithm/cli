@@ -173,8 +173,15 @@ export class Taps {
   /**
    * Finds a board's buffer and opens its tap when none is open. While a verb holds the ports,
    * a reader gets what is buffered and a writer is refused. A released board is refused.
+   *
+   * A named board whose port is already open is on USB, so nothing is listed: each list runs an OS
+   * query over every USB device, and a follower reads several times a second.
    */
   async #attach(serialNumber: string | undefined, writing: boolean): Promise<Buffer> {
+    const open = serialNumber === undefined ? undefined : this.#openBuffer(serialNumber)
+    if (open !== undefined) {
+      return open
+    }
     const board = this.#deps.pick(await this.#deps.list(), serialNumber)
     this.#refuseReleased(board)
     const id = key(board)
@@ -205,6 +212,12 @@ export class Taps {
     }
     buffer.tap = this.#read(buffer, port)
     return buffer
+  }
+
+  #openBuffer(serialNumber: string): Buffer | undefined {
+    return [...this.#buffers.values()].find(
+      (b) => b.tap !== undefined && !b.tap.stopping && matches(b.board, serialNumber)
+    )
   }
 
   #refuseReleased(board: Running): void {
