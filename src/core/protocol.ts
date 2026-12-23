@@ -79,6 +79,8 @@ export type Hello = {
   /** The running core's `qualithm` version. */
   version: string
   pid: number
+  /** Whether it can open a board's serial port; absent from a core that predates the field. */
+  serial?: boolean
 }
 
 /** A request line that isn't JSON or doesn't match any verb. */

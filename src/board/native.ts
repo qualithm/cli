@@ -20,6 +20,15 @@ function unsupported(platform: string): CliError {
 }
 
 /**
+ * Whether this process can open a serial port.
+ *
+ * @returns true under Bun, which the compiled `qualithm` binary has built in; false under node
+ */
+export function canOpenSerial(): boolean {
+  return typeof Bun !== "undefined"
+}
+
+/**
  * Opens a USB serial port through the OS's own calls. Needs Bun: the compiled `qualithm` binary
  * has it built in.
  *
@@ -35,7 +44,7 @@ export async function openSerial(
   platform: NodeJS.Platform = process.platform,
   config: SerialConfig = defaultSerialConfig
 ): Promise<ControlSerialPort> {
-  if (typeof Bun === "undefined") {
+  if (!canOpenSerial()) {
     throw new CliError("talking to a board needs the qualithm binary, not node", "error")
   }
   const libc = LIBC_PATHS[platform]

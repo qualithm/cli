@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname } from "node:path"
 
+import { canOpenSerial } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
 import {
   type AuthHello,
@@ -262,13 +263,31 @@ export async function coreAnswers(path: string): Promise<boolean> {
 export type EnsureConfig = {
   /** Starts a core on the path, without waiting for it. */
   start: (path: string) => void
+  /** Whether the core `start` starts can open serial ports. Defaults to false. */
+  serial?: boolean
   wait_ms: number
   poll_ms: number
   sleep: (ms: number) => Promise<void>
 }
 
+/** Waits until a core answers on `path`, or none does. */
+async function settles(path: string, answers: boolean, config: EnsureConfig): Promise<void> {
+  const deadline = Date.now() + config.wait_ms
+  while ((await coreAnswers(path)) !== answers) {
+    if (Date.now() >= deadline) {
+      throw new CliError(
+        `the qualithm core didn't ${answers ? "start" : "stop"} on ${path} in time`,
+        "unavailable"
+      )
+    }
+    await config.sleep(config.poll_ms)
+  }
+}
+
 /**
- * Connects to the user's core, starting one when none answers.
+ * Connects to the user's core, starting one when none answers. A core that can't open serial ports,
+ * as one started under node can't, gives way to one that can, or every board command through it
+ * would fail.
  *
  * @param path - the socket path or Windows pipe name
  * @param config - how to start and wait
@@ -277,16 +296,16 @@ export type EnsureConfig = {
  * @throws {CliError} when the core doesn't come up in time
  */
 export async function ensureCore(path: string, config: EnsureConfig): Promise<Hello> {
-  if (!(await coreAnswers(path))) {
-    config.start(path)
-    const deadline = Date.now() + config.wait_ms
-    while (!(await coreAnswers(path))) {
-      if (Date.now() >= deadline) {
-        throw new CliError(`the qualithm core didn't start on ${path} in time`, "unavailable")
-      }
-      await config.sleep(config.poll_ms)
+  if (await coreAnswers(path)) {
+    const hello = (await sendCore(path, { verb: "hello" })) as Hello
+    if (hello.serial !== false || config.serial !== true) {
+      return hello
     }
+    await sendCore(path, { verb: "shutdown" })
+    await settles(path, false, config)
   }
+  config.start(path)
+  await settles(path, true, config)
   return (await sendCore(path, { verb: "hello" })) as Hello
 }
 
@@ -341,6 +360,7 @@ export const defaultEnsureConfig: EnsureConfig = {
   start: (path) => {
     startDetached(path, coreLogPath())
   },
+  serial: canOpenSerial(),
   wait_ms: 10000,
   poll_ms: 50,
   sleep: async (ms) => new Promise((resolve) => setTimeout(resolve, ms))

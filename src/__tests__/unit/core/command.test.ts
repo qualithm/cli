@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { afterEach, describe, expect, it } from "vitest"
 
+import { canOpenSerial } from "../../../board/native.ts"
 import { type CliIo, run } from "../../../cli.ts"
 import { coreAnswers } from "../../../core/client.ts"
 import { CORE_USAGE, runCore } from "../../../core/command.ts"
@@ -70,13 +71,15 @@ describe.skipIf(process.platform === "win32")("qualithm core", () => {
 
     const status = capture()
     expect(await run(["core", "status", "--socket", path], status)).toBe(0)
-    expect(status.out()).toBe(`core ${VERSION} (pid ${String(process.pid)}) on ${path}\n`)
+    expect(status.out()).toBe(
+      `core ${VERSION} (pid ${String(process.pid)}) on ${path}${canOpenSerial() ? "" : ", which can't open boards' serial ports"}\n`
+    )
 
     const json = capture()
     expect(await run(["core", "status", "--socket", path, "--json"], json)).toBe(0)
     expect(JSON.parse(json.out())).toEqual({
       ok: true,
-      data: { version: VERSION, pid: process.pid, path }
+      data: { version: VERSION, pid: process.pid, serial: canOpenSerial(), path }
     })
 
     const stop = capture()
