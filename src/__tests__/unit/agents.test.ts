@@ -74,19 +74,19 @@ describe("qualithm agents", () => {
     expect(await run(["agents", "connect"], c.io)).toBe(0)
     expect(c.out()).toBe(
       [
-        "AGENT           STATUS",
-        "Claude desktop  connected",
-        "Claude Code     connected",
-        "Codex app       not installed",
-        "Codex CLI       not installed",
-        "VS Code         not installed",
-        "Cursor          not installed",
-        "Antigravity     not installed",
-        "Gemini CLI      not installed",
-        "Kiro            not installed",
-        "Kimi Code CLI   not installed",
-        "Copilot CLI     not installed",
-        "Zed             not installed",
+        "AGENT            STATUS",
+        "Claude desktop   connected",
+        "Claude Code      connected",
+        "Codex app        not installed",
+        "Codex CLI        not installed",
+        "VS Code          not installed",
+        "Cursor           not installed",
+        "Antigravity      not installed",
+        "Antigravity CLI  not installed",
+        "Kiro             not installed",
+        "Kimi Code CLI    not installed",
+        "Copilot CLI      not installed",
+        "Zed              not installed",
         "Claude desktop:",
         `  edit  ${machine.desktop}`,
         `  now   ${QUALITHM} mcp`,
@@ -124,7 +124,7 @@ describe("qualithm agents", () => {
           { agent: "vscode", name: "VS Code", status: "not_installed" },
           { agent: "cursor", name: "Cursor", status: "not_installed" },
           { agent: "antigravity", name: "Antigravity", status: "not_installed" },
-          { agent: "gemini-cli", name: "Gemini CLI", status: "not_installed" },
+          { agent: "antigravity-cli", name: "Antigravity CLI", status: "not_installed" },
           { agent: "kiro", name: "Kiro", status: "not_installed" },
           { agent: "kimi-code", name: "Kimi Code CLI", status: "not_installed" },
           { agent: "copilot-cli", name: "Copilot CLI", status: "not_installed" },
@@ -142,7 +142,7 @@ describe("qualithm agents", () => {
     )
     const c = capture(machine)
     expect(await run(["agents", "disconnect", "--dry-run"], c.io)).toBe(0)
-    expect(c.out()).toContain("Claude desktop  would remove\n")
+    expect(c.out()).toContain("Claude desktop   would remove\n")
     expect(c.out()).toContain("  was   q (env K)\n")
     expect(c.out()).not.toContain("restart")
   })
@@ -158,7 +158,7 @@ describe("qualithm agents", () => {
   it("prints the table and fails with exit 1 when an agent CLI fails", async () => {
     const c = capture(host(1))
     expect(await run(["agents", "connect"], c.io)).toBe(1)
-    expect(c.out()).toContain("Claude Code     failed\n")
+    expect(c.out()).toContain("Claude Code      failed\n")
     expect(c.err()).toBe("qualithm: claude mcp add exited 1: claude broke\n")
   })
 
