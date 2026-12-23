@@ -1,4 +1,4 @@
-import { EnrollmentsApi, ScopesApi } from "@qualithm/platform"
+import { DevicesApi, EnrollmentsApi, ScopesApi } from "@qualithm/platform"
 import { describe, expect, it } from "vitest"
 
 import { CliError } from "../../envelope.ts"
@@ -38,7 +38,8 @@ function asker(answers: string[]): Ask & { asked: string[] } {
 /** A session whose scopes and enrollments come from fixtures. */
 export function fakeSession(
   scopes: { id: string; name: string }[],
-  created: unknown[] = []
+  created: unknown[] = [],
+  getDevice?: () => Promise<unknown>
 ): Session {
   return {
     baseUrl: "https://api.example.com",
@@ -55,6 +56,9 @@ export function fakeSession(
               return Promise.resolve({ data: { code: "qm_clm_new.code" } })
             }
           }
+        }
+        if (api === DevicesApi && getDevice !== undefined) {
+          return { getDevice }
         }
         throw new Error("unexpected api")
       }
