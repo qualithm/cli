@@ -42,8 +42,13 @@ function socketIn(): string {
   return join(dir, ".qualithm", "core.sock")
 }
 
-async function serve(path: string, onShutdown = (): void => undefined): Promise<CoreServer> {
-  const starting = serveCore(new Core(fakeOps(), "9.9.9", onShutdown), path, config)
+async function serve(
+  path: string,
+  onShutdown = (): void => undefined,
+  serial?: boolean,
+  version = "9.9.9"
+): Promise<CoreServer> {
+  const starting = serveCore(new Core(fakeOps(), version, onShutdown, serial), path, config)
   starts.push(starting)
   const server = await starting
   servers.push(server)
@@ -281,6 +286,38 @@ describe.skipIf(process.platform === "win32")("ensureCore", () => {
     })
     expect(await ensureCore(path, { ...wait, start })).toMatchObject({ version: "9.9.9" })
     expect(start).toHaveBeenCalledOnce()
+  })
+
+  it("replaces a core that can't open serial ports with one that can", async () => {
+    const path = socketIn()
+    const node: CoreServer = await serve(path, () => void node.close(), false, "under node")
+    const start = vi.fn((p: string) => {
+      void serve(p, undefined, true, "under bun")
+    })
+    const client = { ...wait, start, serial: true }
+    expect(await ensureCore(path, client)).toMatchObject({ version: "under bun", serial: true })
+    // The next client keeps it, whether or not it can open ports itself.
+    await ensureCore(path, client)
+    await ensureCore(path, { ...client, serial: false })
+    expect(start).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a core that can't open serial ports for a client that can't either", async () => {
+    const path = socketIn()
+    await serve(path, undefined, false)
+    const start = vi.fn()
+    expect(await ensureCore(path, { ...wait, start })).toMatchObject({ serial: false })
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("gives up when the core it replaces never stops", async () => {
+    const path = socketIn()
+    await serve(path, undefined, false)
+    const start = vi.fn()
+    await expect(ensureCore(path, { ...wait, wait_ms: 20, start, serial: true })).rejects.toEqual(
+      new CliError(`the qualithm core didn't stop on ${path} in time`, "unavailable")
+    )
+    expect(start).not.toHaveBeenCalled()
   })
 
   it("leaves one core running when two clients start one at once", async () => {

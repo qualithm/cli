@@ -1,3 +1,4 @@
+import { canOpenSerial } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
 import type { BoardOps } from "./boards.ts"
 import {
@@ -19,17 +20,25 @@ export class Core {
   readonly #ops: BoardOps
   readonly #version: string
   readonly #onShutdown: () => void
+  readonly #opensPorts: boolean
   #queue: Promise<unknown> = Promise.resolve()
 
   /**
    * @param ops - what the core does with boards
    * @param version - this `qualithm`'s version, reported by `hello`
    * @param onShutdown - called once the `shutdown` reply is on its way
+   * @param serial - whether it can open serial ports, reported by `hello`
    */
-  constructor(ops: BoardOps, version: string, onShutdown: () => void) {
+  constructor(
+    ops: BoardOps,
+    version: string,
+    onShutdown: () => void,
+    serial: boolean = canOpenSerial()
+  ) {
     this.#ops = ops
     this.#version = version
     this.#onShutdown = onShutdown
+    this.#opensPorts = serial
   }
 
   /**
@@ -66,7 +75,11 @@ export class Core {
     const ops = this.#ops
     switch (request.verb) {
       case "hello":
-        return { version: this.#version, pid: process.pid } satisfies Hello
+        return {
+          version: this.#version,
+          pid: process.pid,
+          serial: this.#opensPorts
+        } satisfies Hello
       case "shutdown":
         setTimeout(this.#onShutdown, 0)
         return undefined
