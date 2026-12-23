@@ -106,6 +106,8 @@ export type Provisioned = {
   scopeId: string
   /** The network the board will join; absent for a virtual device, which uses the host's. */
   wifiNetwork?: string
+  /** The deleted device whose credential the board still held. */
+  replaces?: string
 }
 
 /**

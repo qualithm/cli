@@ -1,5 +1,6 @@
 import { resolve } from "node:path"
 
+import { PlatformError } from "@qualithm/platform"
 import { describe, expect, it } from "vitest"
 
 import { DEVICE_SDK, type LoadedSdk } from "../../board/sdk.ts"
@@ -16,7 +17,7 @@ import { RecentFailures } from "../../platform.ts"
 import { boardTools, consoleExchange } from "../../tools/boards.ts"
 import { boardDecisions } from "../../tools/receipt.ts"
 import type { Tool } from "../../tools/tool.ts"
-import { fakeOps } from "./core/fake-ops.ts"
+import { type FakeOps, fakeOps } from "./core/fake-ops.ts"
 import { fakeSession } from "./provision.test.ts"
 
 /** A client that hands requests straight to an in-process core. */
@@ -400,6 +401,71 @@ describe("deploy provisioning", () => {
     expect(ops.setups).toEqual([undefined])
   })
 
+  // qualithm/pm#6672
+  describe("a board claimed before", () => {
+    const answer = async (status: number, code: PlatformError["code"]): Promise<never> =>
+      Promise.reject(new PlatformError("device not found", code, status))
+
+    const deployTo = async (
+      getDevice: () => Promise<unknown>,
+      input: Record<string, unknown> = {},
+      teamId = "team_1"
+    ): Promise<{ result: Awaited<ReturnType<typeof callTool>>; ops: FakeOps; codes: number }> => {
+      const ops = fakeOps()
+      ops.state = {
+        blank: false,
+        credential: true,
+        device: { deviceId: "dvc_gone", teamId },
+        claimCode: false,
+        wifiNetwork: "Cafe"
+      }
+      const created: unknown[] = []
+      const session = fakeSession([{ id: "spc_1", name: "Lab" }], created, getDevice)
+      const result = await callTool(deployTool(clientOf(ops)), () => session, {
+        dir: await projectDir(),
+        ...input
+      })
+      return { result, ops, codes: created.length }
+    }
+
+    it("is claimed again, on its own Wi-Fi, once its device was deleted", async () => {
+      const { result, ops } = await deployTo(async () => answer(404, "not_found"))
+      expect(ops.setups).toEqual([
+        {
+          provisioningUrl: "https://api.example.com",
+          claimCode: "qm_clm_new.code",
+          replaceCredential: true
+        }
+      ])
+      expect(result).toMatchObject({
+        ok: true,
+        data: { provisioned: { scopeId: "spc_1", wifiNetwork: "Cafe", replaces: "dvc_gone" } }
+      })
+    })
+
+    it("only plans that on a dry run", async () => {
+      const { result, ops, codes } = await deployTo(async () => answer(404, "not_found"), {
+        dryRun: true
+      })
+      expect(result).toMatchObject({ data: { provisioned: { replaces: "dvc_gone" } } })
+      expect(ops.setups).toEqual([undefined])
+      expect(codes).toBe(0)
+    })
+
+    it.each([
+      ["its device exists", async () => Promise.resolve({ data: {} }), "team_1"],
+      ["the platform is unavailable", async () => answer(503, "backend_unavailable"), "team_1"],
+      ["a proxy answers 404", async () => answer(404, "unknown"), "team_1"],
+      ["another team claimed it", async () => answer(404, "not_found"), "team_2"]
+    ])("keeps its credential when %s", async (_name, getDevice, teamId) => {
+      const { result, ops, codes } = await deployTo(getDevice, {}, teamId)
+      expect(result).toMatchObject({ ok: true })
+      expect(result.data).not.toHaveProperty("provisioned")
+      expect(ops.setups).toEqual([undefined])
+      expect(codes).toBe(0)
+    })
+  })
+
   it("leaves a claimed board alone and needs no platform", async () => {
     const ops = fakeOps()
     const result = await callTool(deployTool(clientOf(ops)), noSession, { dir: await projectDir() })
@@ -448,6 +514,22 @@ describe("deploy provisioning", () => {
       }
     ])
     expect(c.out()).toContain("set the board to claim itself into scope spc_9 on Wi-Fi Named")
+  })
+
+  it("says when it replaces a deleted device", async () => {
+    const ops = fakeOps()
+    const device = { deviceId: "dvc_gone", teamId: "team_1" }
+    ops.state = { blank: false, credential: true, device, claimCode: false, wifiNetwork: "Cafe" }
+    const gone = async (): Promise<never> =>
+      Promise.reject(new PlatformError("device not found", "not_found", 404))
+    const c = capture({
+      client: clientOf(ops),
+      newSession: () => () => fakeSession([{ id: "spc_1", name: "Lab" }], [], gone)
+    })
+    expect(await run(["deploy", await projectDir()], c)).toBe(0)
+    expect(c.out()).toContain(
+      "device dvc_gone was deleted: claiming the board again as a new device"
+    )
   })
 })
 
