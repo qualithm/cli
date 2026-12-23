@@ -390,7 +390,7 @@ export function routedOps(boards: BoardOps, virtual: BoardOps): BoardOps {
     isVirtual(serialNumber) ? virtual : boards
   return {
     list: async () => boards.list(),
-    flash: async (serialNumber) => pick(serialNumber).flash(serialNumber),
+    flash: async (serialNumber, erase) => pick(serialNumber).flash(serialNumber, erase),
     flashImage: async (serialNumber, path) => pick(serialNumber).flashImage(serialNumber, path),
     reset: async (serialNumber) => pick(serialNumber).reset(serialNumber),
     run: async (serialNumber, code) => pick(serialNumber).run(serialNumber, code),

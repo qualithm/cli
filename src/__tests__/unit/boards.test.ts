@@ -613,11 +613,37 @@ describe("qualithm board", () => {
     expect(ops.calls.at(-1)).toBe("logs:-:7:0:1000")
   })
 
+  it("says what an ESP32 kept through a flash, and erases it too with --erase", async () => {
+    const ops = fakeOps()
+    const asked: (boolean | undefined)[] = []
+    let keeps = ["/qualithm-setup.json"]
+    ops.flash = async (_serial, erase) => {
+      asked.push(erase)
+      const kept = erase === true ? [] : keeps
+      return Promise.resolve({ port: "/dev/cu.c3", version: "1.29.0", machine: "C3", kept })
+    }
+    const keep = capture({ client: clientOf(ops) })
+    expect(await run(["board", "flash"], keep)).toBe(0)
+    expect(keep.out()).toContain(
+      "kept its Wi-Fi details; its other files are gone: deploy your project again\n"
+    )
+    keeps = ["/qualithm-setup.json", "/qualithm-credential.json"]
+    const all = capture({ client: clientOf(ops) })
+    expect(await run(["board", "flash"], all)).toBe(0)
+    expect(all.out()).toContain("kept its Wi-Fi details and device credential;")
+    const erase = capture({ client: clientOf(ops) })
+    expect(await run(["board", "flash", "--erase"], erase)).toBe(0)
+    expect(erase.out()).toContain("nothing it held before was kept: deploy your project again\n")
+    expect(asked).toEqual([undefined, undefined, true])
+  })
+
   it("flashes an image with --image", async () => {
     const ops = fakeOps()
     const c = capture({ client: clientOf(ops) })
     expect(await run(["board", "flash", "--image", "/tmp/s.bin"], c)).toBe(0)
-    expect(c.out()).toBe("flashed a 4-byte image onto the ESP32-S3 abc on /dev/cu.pico\n")
+    expect(c.out()).toBe(
+      "flashed a 4-byte image onto the ESP32-S3 abc on /dev/cu.pico: what it held before is gone\n"
+    )
     expect(ops.calls).toEqual(["flash_image:-:/tmp/s.bin"])
   })
 

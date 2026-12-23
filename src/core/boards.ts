@@ -1,5 +1,7 @@
 import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "../board/discover.ts"
 import {
+  type BeforeErase,
+  type Esp32Board,
   type ImageFlashResult,
   MICROPYTHON_ESP32_VERSION,
   type SketchRestart
@@ -15,6 +17,15 @@ import {
   restartSketch
 } from "../board/flash.ts"
 import { type DeployWarning, heapWarning } from "../board/heap.ts"
+import {
+  CHIP_ID,
+  type Kept,
+  type KeptFile,
+  keptNames,
+  PYTHON_NAME,
+  readKept,
+  writeKept
+} from "../board/keep.ts"
 import { openSerial } from "../board/native.ts"
 import { type Board, listBoards, resetBoard, runCode } from "../board/pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "../board/raw-repl.ts"
@@ -35,7 +46,7 @@ export type BoardRef = { port: string; serialNumber?: string }
 
 /** What `probe` finds on a board. */
 export type ProbeResult = SetupState & {
-  /** The board is in BOOTSEL with no MicroPython yet. */
+  /** A deploy flashes it first: it runs no MicroPython, or another release. */
   blank: boolean
 }
 
@@ -51,7 +62,11 @@ export type DeployResult = SyncResult & {
 /** What the core does with boards; the real machine by default, fakes in tests. */
 export type BoardOps = {
   list: () => Promise<Board[]>
-  flash: (serialNumber?: string) => Promise<FlashResult>
+  /**
+   * Puts MicroPython on a board. An ESP32 keeps its Wi-Fi details and device credential unless
+   * `erase` is set; its other files go.
+   */
+  flash: (serialNumber?: string, erase?: boolean) => Promise<KeptFlash>
   /** Writes a whole-flash image file to an ESP32, such as a compiled Arduino sketch. */
   flashImage: (serialNumber: string | undefined, path: string) => Promise<ImageFlashResult>
   /** Restarts a board and resolves once it is back running. */
@@ -97,12 +112,20 @@ export type BoardOps = {
 /** The board a `release` or `reconnect` named. */
 export type Released = { serialNumber: string }
 
+/** What a flash left on the board, and the files an ESP32 kept: none when the list is empty. */
+export type KeptFlash = FlashResult & { kept?: string[] }
+
 /** What the board operations reach for. */
 export type BoardDeps = {
   list: () => Promise<Board[]>
   open: (path: string) => Promise<SerialPort | ControlSerialPort>
-  flash: (serialNumber?: string) => Promise<FlashResult>
-  flashImage: (serialNumber: string | undefined, path: string) => Promise<ImageFlashResult>
+  /** `beforeErase` is called just before an ESP32 is erased; throwing stops the flash. */
+  flash: (serialNumber?: string, beforeErase?: BeforeErase) => Promise<FlashResult>
+  flashImage: (
+    serialNumber: string | undefined,
+    path: string,
+    beforeErase?: BeforeErase
+  ) => Promise<ImageFlashResult>
   /** Restarts an ESP32 running an Arduino sketch, which has no REPL to ask. */
   restartSketch?: (serialNumber: string | undefined) => Promise<SketchRestart>
   repl: RawReplConfig
@@ -328,17 +351,167 @@ export function boardOps(deps: BoardDeps): BoardOps {
       throw error
     }
   }
+  /** What flashes erased from boards and haven't put back, by the chip's ID. Never on disk. */
+  const unrestored = new Map<string, KeptFile[]>()
+  /**
+   * What an ESP32's flash would erase; undefined when the board doesn't answer as MicroPython, so
+   * the flash itself must look for files.
+   */
+  const toKeep = async (board: Esp32Board): Promise<Kept | undefined> => {
+    if (board.state === "esp32" && isArduinoSketchPort(board)) {
+      return undefined
+    }
+    const port = await open(board)
+    try {
+      if (board.state === "esp32") {
+        try {
+          if ((await runCode(port, PYTHON_NAME, deps.repl)).trim() !== "micropython") {
+            return undefined
+          }
+        } catch (error) {
+          if (error instanceof CliError) {
+            return undefined
+          }
+          throw error
+        }
+      }
+      return await readKept(port, deps.repl)
+    } catch (error) {
+      if (!(error instanceof CliError || error instanceof PortClosedError)) {
+        throw error
+      }
+      throw new CliError(
+        "the board's Wi-Fi details and device credential couldn't be read, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: the board loses its Wi-Fi details and credential, and must be claimed as a new device",
+        "unavailable"
+      )
+    } finally {
+      await port.close()
+    }
+  }
+  const namesHeld = (id: string): string => keptNames((unrestored.get(id) ?? []).map((f) => f.path))
+  /** Puts back what's held for the chip `id`, once it answers as that chip. */
+  const restore = async (serialNumber: string | undefined, id: string): Promise<string[]> => {
+    const files = unrestored.get(id)
+    if (files === undefined) {
+      return []
+    }
+    try {
+      await withBoard(serialNumber, async (port) => {
+        if ((await runCode(port, CHIP_ID, deps.repl)).trim() !== id) {
+          throw new CliError("another board answered", "conflict")
+        }
+        await writeKept(port, files, deps.repl)
+      })
+    } catch (error) {
+      if (!(error instanceof CliError || error instanceof PortClosedError)) {
+        throw error
+      }
+      throw new CliError(
+        `the board was flashed, but its ${namesHeld(id)} aren't all back on it yet. They are held on this computer until \`qualithm core\` stops: run \`qualithm board flash\` again to put them back`,
+        "unavailable"
+      )
+    }
+    unrestored.delete(id)
+    return files.map((f) => f.path)
+  }
+  const flashKeeping = async (
+    target: Board,
+    serialNumber: string | undefined,
+    erase: boolean
+  ): Promise<KeptFlash> => {
+    if (!isEsp32(target)) {
+      return deps.flash(serialNumber)
+    }
+    const found = erase ? undefined : await toKeep(target)
+    let chip = ""
+    // Only the ROM knows for certain which chip is about to be erased, and when.
+    const beforeErase: BeforeErase = async ({ id, holdsFiles }) => {
+      if (erase) {
+        unrestored.delete(id)
+        return
+      }
+      if (found === undefined && (await holdsFiles())) {
+        const kept = namesHeld(id)
+        if (kept !== "") {
+          throw new CliError(
+            `the board didn't answer, so nothing was erased. Its ${kept} are still held on this computer until \`qualithm core\` stops: unplug it, plug it back in and run \`qualithm board flash\` again to put them back. \`--erase\` would throw them away, and the board must then be claimed as a new device`,
+            "unavailable"
+          )
+        }
+        throw new CliError(
+          "the board holds MicroPython files but didn't answer, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: any Wi-Fi details and device credential on it are lost, and it must be claimed as a new device",
+          "unavailable"
+        )
+      }
+      if (found !== undefined && found.id !== id) {
+        throw new CliError(
+          "another board answered on this port, so nothing was erased: leave only the board to flash plugged in and try again",
+          "conflict"
+        )
+      }
+      chip = id
+      // A flash that put back only some of them left the rest held here.
+      const read = found?.files ?? []
+      const held = unrestored.get(id) ?? []
+      const files = [...read, ...held.filter((h) => !read.some((f) => f.path === h.path))]
+      if (files.length > 0) {
+        // Held from the erase until they are back, so a flash that fails halfway can be run again.
+        unrestored.set(id, files)
+      }
+    }
+    const flash = await deps.flash(serialNumber, beforeErase).catch((error: unknown) => {
+      const held = namesHeld(chip)
+      if (held === "") {
+        throw error
+      }
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new CliError(
+        `${reason}. The board's ${held} are held on this computer until \`qualithm core\` stops: run \`qualithm board flash\` again, and they go back on it`,
+        error instanceof CliError ? error.code : "error"
+      )
+    })
+    return { ...flash, kept: await restore(flash.serialNumber ?? serialNumber, chip) }
+  }
+  /**
+   * Refuses a board whose files an interrupted flash still holds: a deploy would find it without
+   * a credential and claim it as a new device. A board that has them all again needs none held.
+   */
+  const refuseUnrestored = async (target: Board): Promise<void> => {
+    if (unrestored.size === 0 || !isEsp32(target)) {
+      return
+    }
+    const found = await toKeep(target)
+    if (found === undefined) {
+      throw new CliError(
+        "the board doesn't answer, and a flash that was interrupted left a board's Wi-Fi details or device credential held on this computer: run `qualithm board flash` first, which puts them back if they are this board's",
+        "unavailable"
+      )
+    }
+    const held = unrestored.get(found.id) ?? []
+    if (held.every((h) => found.files.some((f) => f.path === h.path))) {
+      unrestored.delete(found.id)
+      return
+    }
+    throw new CliError(
+      `the board's ${namesHeld(found.id)} aren't back on it since its flash was interrupted: run \`qualithm board flash\` to put them back`,
+      "unavailable"
+    )
+  }
   return {
     list: deps.list,
-    flash: async (serialNumber) =>
+    flash: async (serialNumber, erase = false) =>
       taps.hold(async () => {
-        refuse(pickBoard(await deps.list(), serialNumber))
-        return deps.flash(serialNumber)
+        const target = pickBoard(await deps.list(), serialNumber)
+        refuse(target)
+        return flashKeeping(target, serialNumber, erase)
       }),
     flashImage: async (serialNumber, path) =>
       taps.hold(async () => {
         refuse(pickBoard(await deps.list(), serialNumber))
-        return deps.flashImage(serialNumber, path)
+        return deps.flashImage(serialNumber, path, async ({ id }) => {
+          unrestored.delete(id)
+          return Promise.resolve()
+        })
       }),
     reset: async (serialNumber) =>
       taps.hold(async () => {
@@ -373,19 +546,31 @@ export function boardOps(deps: BoardDeps): BoardOps {
       taps.hold(async () => {
         const target = pickBoard(await deps.list(), serialNumber)
         refuse(target)
-        if (target.state === "bootsel" || !(await runsMicroPython(target))) {
-          return { blank: true, credential: false, claimCode: false }
+        const blank = { blank: true, credential: false, claimCode: false }
+        if (target.state === "bootsel") {
+          return blank
         }
-        const { result } = await withBoard(serialNumber, async (port) =>
-          probeBoard(port, deps.repl)
-        )
-        return { blank: false, ...result }
+        await refuseUnrestored(target)
+        const flashes = !(await runsMicroPython(target))
+        try {
+          const { result } = await withBoard(serialNumber, async (port) =>
+            probeBoard(port, deps.repl)
+          )
+          // On another MicroPython release, what the board holds is kept through the flash.
+          return { blank: flashes, ...result }
+        } catch (error) {
+          if (flashes && error instanceof CliError) {
+            return blank
+          }
+          throw error
+        }
       }),
     deploy: async (serialNumber, files, sdk, dryRun, setup) =>
       taps.hold(async () => {
         let flashed: string | undefined
         const target = pickBoard(await deps.list(), serialNumber)
         refuse(target)
+        await refuseUnrestored(target)
         if (target.state === "bootsel" || !(await runsMicroPython(target))) {
           if (dryRun) {
             // A blank board would be flashed, then get every file.
@@ -396,7 +581,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
             const at = target.state === "bootsel" ? { port: target.drive } : ref(target)
             return { board: at, written, removed: [], unchanged: 0, flashed: version }
           }
-          const flash = await deps.flash(serialNumber)
+          const flash = await flashKeeping(target, serialNumber, false)
           flashed = flash.version
           // A deploy that named no board took the only blank one; it now has an ID to name.
           serialNumber ??= flash.serialNumber
@@ -442,9 +627,10 @@ export function defaultBoardOps(): BoardOps {
   return boardOps({
     list: async () => listBoards(),
     open,
-    flash: async (serialNumber) => flashMicroPython(defaultFlashConfig(open), serialNumber),
-    flashImage: async (serialNumber, path) =>
-      flashImage(defaultFlashConfig(open), serialNumber, path),
+    flash: async (serialNumber, beforeErase) =>
+      flashMicroPython(defaultFlashConfig(open), serialNumber, undefined, beforeErase),
+    flashImage: async (serialNumber, path, beforeErase) =>
+      flashImage(defaultFlashConfig(open), serialNumber, path, beforeErase),
     restartSketch: async (serialNumber) => restartSketch(defaultFlashConfig(open), serialNumber),
     repl: defaultRawReplConfig,
     appear_timeout_ms: 30000,

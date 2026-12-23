@@ -336,6 +336,9 @@ describe("flashImage", () => {
       open: async () => Promise.resolve(new FakeBoard()),
       rom: () => ({
         connect: async () => Promise.resolve("ESP32-C3"),
+        id: async () => Promise.resolve("441bf6f5521c"),
+        size: async () => Promise.resolve(undefined),
+        read: async (_address, size) => Promise.resolve(new Uint8Array(size)),
         write: async (bytes) => {
           roms.push(`write ${String(bytes.length)}`)
           return Promise.resolve()

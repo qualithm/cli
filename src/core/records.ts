@@ -137,13 +137,21 @@ export function recordedOps(ops: BoardOps, records: BoardRecords): BoardOps {
         return release === undefined ? board : { ...board, sdk: release }
       })
     },
-    flash: async (serialNumber) => {
-      const result = await ops.flash(serialNumber)
-      const flashed = result.serialNumber ?? serialNumber
-      if (flashed !== undefined) {
-        records.forget(flashed)
+    flash: async (serialNumber, erase) => {
+      const forget = (flashed: string | undefined): void => {
+        if (flashed !== undefined) {
+          records.forget(flashed)
+        }
       }
-      return result
+      try {
+        const result = await ops.flash(serialNumber, erase)
+        forget(result.serialNumber ?? serialNumber)
+        return result
+      } catch (error) {
+        // It may have erased the board before it failed: no record beats a wrong one.
+        forget(serialNumber)
+        throw error
+      }
     },
     deploy: async (serialNumber, files, sdk, dryRun, setup) => {
       const result = await ops.deploy(serialNumber, files, sdk, dryRun, setup)
