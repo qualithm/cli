@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { canOpenSerial } from "../../../board/native.ts"
 import { Core } from "../../../core/core.ts"
 import { API_VERSION, BadRequestError, parseRequest } from "../../../core/protocol.ts"
 import { BOARD, fakeOps, NOT_FOUND } from "./fake-ops.ts"
@@ -40,7 +41,7 @@ describe("Core", () => {
     expect(await core().handle(line({ verb: "hello" }))).toEqual({
       api: API_VERSION,
       ok: true,
-      data: { version: "9.9.9", pid: process.pid }
+      data: { version: "9.9.9", pid: process.pid, serial: canOpenSerial() }
     })
   })
 
