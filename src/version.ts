@@ -1,2 +1,2 @@
 /** The CLI's version; a unit test holds it equal to `package.json`. */
-export const VERSION = "0.2.1"
+export const VERSION = "0.3.0"
