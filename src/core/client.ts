@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, openSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname } from "node:path"
 
-import { canOpenSerial } from "../board/native.ts"
+import { canOpenSerial, NO_SERIAL } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
 import {
   type AuthHello,
@@ -301,9 +301,19 @@ export async function ensureCore(path: string, config: EnsureConfig): Promise<He
     if (hello.serial !== false || config.serial !== true) {
       return hello
     }
-    await sendCore(path, { verb: "shutdown" })
-    await settles(path, false, config)
+    await stopCore(path, config)
   }
+  return startCore(path, config)
+}
+
+/** Stops the core on `path` and waits until it has let the socket go. */
+async function stopCore(path: string, config: EnsureConfig): Promise<void> {
+  await sendCore(path, { verb: "shutdown" })
+  await settles(path, false, config)
+}
+
+/** Starts a core on `path` and waits for its `hello`. */
+async function startCore(path: string, config: EnsureConfig): Promise<Hello> {
   config.start(path)
   await settles(path, true, config)
   return (await sendCore(path, { verb: "hello" })) as Hello
@@ -367,6 +377,22 @@ export const defaultEnsureConfig: EnsureConfig = {
 }
 
 /**
+ * Replaces a core that just failed to open a serial port. Only one older than `hello.serial` gets
+ * this far, since {@link ensureCore} replaces one that says it can't; another client may have
+ * replaced it already.
+ */
+async function replaceOlderCore(path: string, config: EnsureConfig): Promise<void> {
+  if (await coreAnswers(path)) {
+    const hello = (await sendCore(path, { verb: "hello" })) as Hello
+    if (hello.serial === true) {
+      return
+    }
+    await stopCore(path, config)
+  }
+  await startCore(path, config)
+}
+
+/**
  * A client of the user's core over its socket. The first request starts the core when none is
  * running and checks its version.
  *
@@ -380,6 +406,7 @@ export function socketClient(
   ensure: EnsureConfig = defaultEnsureConfig
 ): CoreClient {
   let ready: Promise<Hello> | undefined
+  let replacing: Promise<void> | undefined
   return {
     send: async (request) => {
       // Found here, not at construction, so importing the package never reads the home folder.
@@ -391,7 +418,19 @@ export function socketClient(
         ready = undefined
         throw error
       }
-      return sendCore(path, request)
+      try {
+        return await sendCore(path, request)
+      } catch (error) {
+        if (ensure.serial !== true || !(error instanceof CliError) || error.message !== NO_SERIAL) {
+          throw error
+        }
+        // The core failed before it touched the board, so the request can go to another one.
+        replacing ??= replaceOlderCore(path, ensure).finally(() => {
+          replacing = undefined
+        })
+        await replacing
+        return sendCore(path, request)
+      }
     }
   }
 }
