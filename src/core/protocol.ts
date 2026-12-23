@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { ErrorCode } from "../envelope.ts"
 
 /** The socket API's version. A change to a request or reply shape bumps it. */
-export const API_VERSION = 2
+export const API_VERSION = 3
 
 /** The longest a `logs` request may wait for output. */
 export const MAX_WAIT_MS = 30000
@@ -17,7 +17,13 @@ const requestSchema = z.discriminatedUnion("verb", [
   z.object({ api: z.number().int(), verb: z.literal("hello") }),
   z.object({ api: z.number().int(), verb: z.literal("shutdown") }),
   z.object({ api: z.number().int(), verb: z.literal("list") }),
-  z.object({ api: z.number().int(), verb: z.literal("flash"), serialNumber }),
+  z.object({
+    api: z.number().int(),
+    verb: z.literal("flash"),
+    serialNumber,
+    /** Erase the board's Wi-Fi details and device credential too. */
+    erase: z.boolean().optional()
+  }),
   /** Writes an image file to an ESP32; `path` is absolute, since the core has its own folder. */
   z.object({
     api: z.number().int(),
