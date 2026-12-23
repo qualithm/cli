@@ -134,7 +134,8 @@ async function status(io: CoreIo, path: string, json: boolean): Promise<number> 
   }
   try {
     const hello = (await sendCore(path, { verb: "hello" })) as Hello
-    const human = `core ${hello.version} (pid ${String(hello.pid)}) on ${path}\n`
+    const limit = hello.serial === false ? ", which can't open boards' serial ports" : ""
+    const human = `core ${hello.version} (pid ${String(hello.pid)}) on ${path}${limit}\n`
     return print(io, json, success({ ...hello, path }), human)
   } catch (error) {
     return print(io, json, failure(error), "")
