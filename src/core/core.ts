@@ -86,7 +86,7 @@ export class Core {
       case "list":
         return ops.list()
       case "flash":
-        return this.#serial(async () => ops.flash(request.serialNumber))
+        return this.#serial(async () => ops.flash(request.serialNumber, request.erase))
       case "flash_image":
         return this.#serial(async () => ops.flashImage(request.serialNumber, request.path))
       case "reset":

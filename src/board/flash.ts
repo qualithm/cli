@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { CliError } from "../envelope.ts"
 import { sameSerial } from "./discover.ts"
 import {
+  type BeforeErase,
   defaultEsp32FlashConfig,
   type Esp32Board,
   type Esp32FlashConfig,
@@ -181,6 +182,7 @@ async function withPort<T>(
  * @param config - what to reach for
  * @param serialNumber - which board, when more than one is plugged in
  * @param firmware - the build to flash
+ * @param beforeErase - called just before an ESP32 is erased; throwing stops the flash
  * @returns the port, release and description the board came back with
  * @throws {CliError} when no single board is found, the download fails, or the board doesn't
  *   come back running the release
@@ -188,7 +190,8 @@ async function withPort<T>(
 export async function flashMicroPython(
   config: FlashConfig,
   serialNumber?: string,
-  firmware: Firmware = MICROPYTHON_PICO_2_W
+  firmware: Firmware = MICROPYTHON_PICO_2_W,
+  beforeErase?: BeforeErase
 ): Promise<FlashResult> {
   const boards = await config.list()
   const board = pickBoard(boards, serialNumber)
@@ -196,7 +199,7 @@ export async function flashMicroPython(
     if (config.esp32 === undefined) {
       throw new CliError("flashing an ESP32 isn't set up here", "error")
     }
-    return flashEsp32(config.esp32, board)
+    return flashEsp32(config.esp32, board, beforeErase)
   }
   // Fetch before restarting, so a failed download never leaves a board waiting in BOOTSEL.
   const bytes = await loadFirmware(firmware, config.firmware)
@@ -263,6 +266,7 @@ export async function flashMicroPython(
  * @param config - what to reach for
  * @param serialNumber - which board, when more than one is plugged in
  * @param path - the image file
+ * @param beforeErase - called just before the board is erased; throwing stops the flash
  * @returns the port and chip the board came back with
  * @throws {CliError} when no single board is found, it isn't an ESP32, or the image can't be
  *   read or isn't for the board's chip
@@ -270,7 +274,8 @@ export async function flashMicroPython(
 export async function flashImage(
   config: FlashConfig,
   serialNumber: string | undefined,
-  path: string
+  path: string,
+  beforeErase?: BeforeErase
 ): Promise<ImageFlashResult> {
   const board = pickBoard(await config.list(), serialNumber)
   if (!isEsp32(board)) {
@@ -286,7 +291,7 @@ export async function flashImage(
     const reason = error instanceof Error ? error.message : String(error)
     throw new CliError(`read ${path}: ${reason}`, "usage")
   }
-  return flashEsp32Image(config.esp32, board, image)
+  return flashEsp32Image(config.esp32, board, image, beforeErase)
 }
 
 /**

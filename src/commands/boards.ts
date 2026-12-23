@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util"
 
 import type { ImageFlashResult } from "../board/esp32.ts"
-import type { FlashResult } from "../board/flash.ts"
+import { keptNames } from "../board/keep.ts"
 import type { Board } from "../board/pico.ts"
 import { DEVICE_SDK, type LoadedSdk } from "../board/sdk.ts"
-import type { DeployResult, Released } from "../core/boards.ts"
+import type { DeployResult, KeptFlash, Released } from "../core/boards.ts"
 import { type CoreClient, socketClient, StaleCoreError } from "../core/client.ts"
 import { MAX_LIMIT } from "../core/protocol.ts"
 import type { LogPage } from "../core/taps.ts"
@@ -63,6 +63,7 @@ Flags:
                    virtual:<folder> for a virtual device
   --virtual        deploy to a virtual device on this computer, not a board
   --image string   the ESP32 image board flash writes in place of MicroPython
+  --erase          with board flash, also erase an ESP32's Wi-Fi details and credential
   --json           print one JSON envelope line
   --dry-run        name the board a flash, reset, release or console input would act on
 `
@@ -77,6 +78,7 @@ const OPTIONS = {
   serial: { type: "string" },
   json: { type: "boolean" },
   "dry-run": { type: "boolean" },
+  erase: { type: "boolean" },
   follow: { type: "boolean", short: "f" },
   after: { type: "string" },
   input: { type: "string" },
@@ -95,6 +97,7 @@ type Values = {
   serial?: string
   json?: boolean
   "dry-run"?: boolean
+  erase?: boolean
   follow?: boolean
   after?: string
   input?: string
@@ -200,11 +203,17 @@ function human(verb: string, data: unknown, dryRun: boolean): string {
   }
   if (verb === "flash" && "chip" in (data as object)) {
     const result = data as ImageFlashResult
-    return `flashed a ${String(result.bytes)}-byte image onto the ${result.chip} ${where(result)}\n`
+    return `flashed a ${String(result.bytes)}-byte image onto the ${result.chip} ${where(result)}: what it held before is gone\n`
   }
   if (verb === "flash") {
-    const result = data as FlashResult & { decisions?: Decision[] }
-    return `flashed MicroPython ${result.version} onto ${where(result)}\n${decisionLines(result, "Decided for this flash")}`
+    const result = data as KeptFlash & { decisions?: Decision[] }
+    const kept =
+      result.kept === undefined
+        ? ""
+        : result.kept.length === 0
+          ? "nothing it held before was kept: deploy your project again\n"
+          : `kept its ${keptNames(result.kept)}; its other files are gone: deploy your project again\n`
+    return `flashed MicroPython ${result.version} onto ${where(result)}\n${kept}${decisionLines(result, "Decided for this flash")}`
   }
   if (verb === "reset") {
     return `reset ${where(data as { port: string })}, running again\n`
@@ -272,6 +281,9 @@ function inputFor(
     verb === "reconnect"
   ) {
     input.dryRun = values["dry-run"] === true
+  }
+  if (verb === "flash" && values.erase === true) {
+    input.erase = true
   }
   if (verb === "flash" && values.image !== undefined) {
     input.image = values.image

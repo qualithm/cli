@@ -4,10 +4,10 @@ import { DevicesApi, PlatformError } from "@qualithm/platform"
 import { z } from "zod"
 
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
-import { type FlashResult, pickBoard } from "../board/flash.ts"
+import { pickBoard } from "../board/flash.ts"
 import { DEVICE_SDK, loadDeviceSdk, type LoadedSdk } from "../board/sdk.ts"
 import { collectProject, type Setup } from "../board/sync.ts"
-import { type DeployResult, pickRunning, type ProbeResult } from "../core/boards.ts"
+import { type DeployResult, type KeptFlash, pickRunning, type ProbeResult } from "../core/boards.ts"
 import type { CoreClient } from "../core/client.ts"
 import { MAX_LIMIT, MAX_WAIT_MS } from "../core/protocol.ts"
 import type { ListedBoard } from "../core/records.ts"
@@ -214,7 +214,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "flash_board",
-      description: `Put MicroPython ${MICROPYTHON_PICO_2_W.version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. With \`image\`, write that whole-flash image to an ESP32 instead, such as a compiled Arduino sketch's merged binary. Flashing an ESP32 erases its files.`,
+      description: `Put MicroPython ${MICROPYTHON_PICO_2_W.version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. With \`image\`, write that whole-flash image to an ESP32 instead, such as a compiled Arduino sketch's merged binary. An ESP32 keeps its Wi-Fi details and device credential, so it comes back as the same device; its other files are erased, so deploy the project again. With \`image\` or \`erase\`, those go too.`,
       mutating: true,
       operations: [],
       local: true,
@@ -226,6 +226,12 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
           .optional()
           .describe(
             "a whole-flash ESP32 image on this computer to write at address 0, in place of MicroPython"
+          ),
+        erase: z
+          .boolean()
+          .optional()
+          .describe(
+            "also erase an ESP32's Wi-Fi details and device credential, as before giving it away"
           ),
         ...dryRunInput
       },
@@ -246,8 +252,9 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
         }
         const flashed = (await client.send({
           verb: "flash",
-          ...(input.serialNumber === undefined ? {} : { serialNumber: input.serialNumber })
-        })) as FlashResult
+          ...(input.serialNumber === undefined ? {} : { serialNumber: input.serialNumber }),
+          ...(input.erase === true ? { erase: true } : {})
+        })) as KeptFlash
         return { ...flashed, decisions: boardDecisions({ firmware: flashed.version }) }
       }
     }),
