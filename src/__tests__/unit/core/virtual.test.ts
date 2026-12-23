@@ -191,7 +191,23 @@ describe("virtual device operations", () => {
     expect(await ops.probe("virtual:demo")).toMatchObject({ credential: false, claimCode: true })
     await writeFile(join(root, "demo", "qualithm-credential.json"), "{}")
     await writeFile(join(root, "demo", "qualithm-setup.json"), "not json")
-    expect(await ops.probe("virtual:demo")).toMatchObject({ credential: true, claimCode: false })
+    expect(await ops.probe("virtual:demo")).toEqual({
+      blank: false,
+      credential: true,
+      claimCode: false
+    })
+
+    // qualithm/pm#6672: a deleted device's credential goes, so the program claims again.
+    const path = join(root, "demo", "qualithm-credential.json")
+    await writeFile(path, JSON.stringify({ deviceId: "dvc_1", teamId: "tem_1", token: "t" }))
+    expect(await ops.probe("virtual:demo")).toMatchObject({
+      device: { deviceId: "dvc_1", teamId: "tem_1" }
+    })
+    await ops.deploy("virtual:demo", [file("/main.py", "a"), ...SDK], "9.9.9", false, SETUP)
+    expect((await ops.probe("virtual:demo")).credential).toBe(true)
+    const again = { ...SETUP, replaceCredential: true }
+    await ops.deploy("virtual:demo", [file("/main.py", "a"), ...SDK], "9.9.9", false, again)
+    expect(await ops.probe("virtual:demo")).toMatchObject({ credential: false, claimCode: true })
   })
 
   it("buffer what the device prints, wait for more, and mark when it stops", async () => {
