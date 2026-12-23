@@ -123,7 +123,9 @@ export const getTelemetry = defineTool({
     fillLocf: z
       .boolean()
       .optional()
-      .describe("carry the last observation forward across empty buckets")
+      .describe(
+        "fill empty buckets: count and sum with 0, delta and rate with null, the rest with the last value before them"
+      )
   },
   run: async (session, input) => {
     const { deviceId, metric, from, to, agg, fillLocf } = input
