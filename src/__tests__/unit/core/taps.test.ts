@@ -48,7 +48,7 @@ function taps(
   ports: StreamPort[],
   boards: Board[][] = [[pico]],
   extra: Partial<TapDeps> = {}
-): { taps: Taps; opens: string[] } {
+): { taps: Taps; opens: string[]; lists: () => number } {
   const opens: string[] = []
   let call = 0
   const t = new Taps({
@@ -69,7 +69,7 @@ function taps(
     ...extra
   })
   opened.push(t)
-  return { taps: t, opens }
+  return { taps: t, opens, lists: () => call }
 }
 
 afterEach(async () => {
@@ -194,6 +194,52 @@ describe("Taps", () => {
     const page = await t.logs(undefined, 0, 1000, 10)
     expect(page).toMatchObject({ board: { port: "/dev/cu.new" }, chunks: [{ text: "back" }] })
     expect(opens).toEqual(["/dev/cu.pico", "/dev/cu.new"])
+  })
+})
+
+describe("Taps on a board whose port is open", () => {
+  it("lists USB once, however many reads and writes name the board", async () => {
+    const port = new StreamPort()
+    const { taps: t, lists } = taps([port])
+    for (let i = 0; i < 20; i++) {
+      port.say("x")
+      await t.logs("abc", i, 1000, 10)
+    }
+    await t.write("ABC", "y")
+    expect(lists()).toBe(1)
+  })
+
+  it("lists USB on every read that names no board, so a second board is noticed", async () => {
+    const other: Board = { ...pico, port: "/dev/cu.other", serialNumber: "def" }
+    const { taps: t } = taps([new StreamPort()], [[pico], [pico, other]])
+    await t.logs(undefined, 0, 0, 10)
+    await expect(t.logs(undefined, 0, 0, 10)).rejects.toMatchObject({ code: "usage" })
+  })
+
+  it("lists USB for a board other than the open one", async () => {
+    const other: Board = { ...pico, port: "/dev/cu.other", serialNumber: "def" }
+    const { taps: t, opens } = taps([new StreamPort(), new StreamPort()], [[pico, other]])
+    await t.logs("abc", 0, 0, 10)
+    expect(await t.logs("def", 0, 0, 10)).toMatchObject({ board: { port: "/dev/cu.other" } })
+    expect(opens).toEqual(["/dev/cu.pico", "/dev/cu.other"])
+  })
+
+  it("says a named board is gone once it's unplugged", async () => {
+    const port = new StreamPort()
+    const { taps: t } = taps([port], [[pico], []])
+    await t.logs("abc", 0, 0, 10)
+    port.gone = true
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await expect(t.logs("abc", 0, 0, 10)).rejects.toMatchObject({ code: "not_found" })
+  })
+
+  it("refuses to write to a named board while a verb holds the ports, and reads what is kept", async () => {
+    const { taps: t } = taps([new StreamPort(), new StreamPort()])
+    await t.logs("abc", 0, 0, 10)
+    await t.hold(async () => {
+      expect((await t.logs("abc", 0, 0, 10)).chunks).toEqual([])
+      await expect(t.write("abc", "x")).rejects.toMatchObject({ code: "conflict" })
+    })
   })
 })
 

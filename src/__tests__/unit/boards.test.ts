@@ -718,10 +718,10 @@ describe("qualithm board", () => {
   it("keeps following while the board restarts", async () => {
     const ops = consoleOps([["before\r\n"], ["after\r\n"]])
     const { logs } = ops
-    let calls = 0
+    const asked: (string | undefined)[] = []
     ops.logs = async (...args) => {
-      calls++
-      if (calls === 2) {
+      asked.push(args[0])
+      if (asked.length === 2) {
         throw new CliError("no board found", "not_found")
       }
       return logs(...args)
@@ -733,6 +733,8 @@ describe("qualithm board", () => {
     }, 400)
     expect(await run(["board", "logs", "-f"], c)).toBe(0)
     expect(c.out()).toBe("before\r\nafter\r\n")
+    // It names the board it found, and looks for any board again once that one is gone.
+    expect(asked.slice(0, 4)).toEqual([undefined, "abc", undefined, "abc"])
   })
 
   it("stops following on a failure it can't ride out", async () => {

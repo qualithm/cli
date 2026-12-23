@@ -345,12 +345,14 @@ async function pump(
   stop: AbortSignal
 ): Promise<void> {
   let next = after
+  // Naming the board it found spares the core a list of every USB device on each read.
+  let found = serial
   while (!stop.aborted) {
     let page: LogPage
     try {
       page = (await client.send({
         verb: "logs",
-        ...(serial === undefined ? {} : { serialNumber: serial }),
+        ...(found === undefined ? {} : { serialNumber: found }),
         after: next,
         wait_ms: 250,
         limit: MAX_LIMIT
@@ -359,11 +361,14 @@ async function pump(
       if (!transient(error)) {
         throw error
       }
+      // Another board may be plugged in instead.
+      found = serial
       await new Promise((resolve) => setTimeout(resolve, 250))
       continue
     }
     io.stdout(page.chunks.map((c) => c.text).join(""))
     ;({ next } = page)
+    found = serial ?? page.board.serialNumber
   }
 }
 
