@@ -13,6 +13,7 @@ import { join } from "node:path"
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { NO_SERIAL } from "../../../board/native.ts"
 import {
   coreAnswers,
   defaultEnsureConfig,
@@ -24,7 +25,7 @@ import {
   startDetached
 } from "../../../core/client.ts"
 import { Core } from "../../../core/core.ts"
-import { API_VERSION } from "../../../core/protocol.ts"
+import { API_VERSION, type CoreResponse } from "../../../core/protocol.ts"
 import { type CoreServer, serveCore } from "../../../core/server.ts"
 import { coreLogPath, corePath } from "../../../core/socket.ts"
 import { CliError } from "../../../envelope.ts"
@@ -53,6 +54,30 @@ async function serve(
   const server = await starting
   servers.push(server)
   return server
+}
+
+/** A core from before `hello` said whether it can open serial ports, under node, so it can't. */
+class OlderCore extends Core {
+  constructor(onShutdown: () => void) {
+    const ops = fakeOps()
+    ops.fail = new CliError(NO_SERIAL, "error")
+    super(ops, "older", onShutdown, false)
+  }
+
+  override async handle(line: string): Promise<CoreResponse> {
+    const reply = await super.handle(line)
+    if (reply.ok && typeof reply.data === "object" && reply.data !== null) {
+      const { serial: _, ...data } = reply.data as Record<string, unknown>
+      return Array.isArray(reply.data) ? reply : { ...reply, data }
+    }
+    return reply
+  }
+}
+
+/** Serves an {@link OlderCore}, which stops when it's told to. */
+async function serveOlder(path: string): Promise<void> {
+  const older: CoreServer = await serveCore(new OlderCore(() => void older.close()), path, config)
+  servers.push(older)
 }
 
 /** A server that answers every line with `reply`. */
@@ -381,6 +406,42 @@ describe.skipIf(process.platform === "win32")("socketClient", () => {
     await expect(client.send({ verb: "list" })).rejects.toMatchObject({ code: "unavailable" })
     expect(await client.send({ verb: "list" })).toEqual([BOARD])
     expect(tries).toBe(2)
+  })
+
+  it("replaces an older core once a board request shows it can't open serial ports", async () => {
+    const path = socketIn()
+    await serveOlder(path)
+    const start = vi.fn((p: string) => {
+      void serve(p, undefined, true, "under bun")
+    })
+    const client = socketClient(path, { ...wait, start, serial: true })
+    // Listing boards works there, so it stays until a request needs a port.
+    expect(await client.send({ verb: "list" })).toEqual([BOARD])
+    expect(start).not.toHaveBeenCalled()
+    const resets = [client.send({ verb: "reset" }), client.send({ verb: "reset" })]
+    expect(await Promise.all(resets)).toHaveLength(2)
+    expect(start).toHaveBeenCalledOnce()
+    expect(await client.send({ verb: "hello" })).toMatchObject({ version: "under bun" })
+  })
+
+  it("leaves an older core to a client that can't open serial ports either", async () => {
+    const path = socketIn()
+    await serveOlder(path)
+    const start = vi.fn()
+    const client = socketClient(path, { ...wait, start })
+    await expect(client.send({ verb: "reset" })).rejects.toEqual(new CliError(NO_SERIAL, "error"))
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("keeps the core when a board request fails for another reason", async () => {
+    const path = socketIn()
+    const ops = fakeOps()
+    ops.fail = new CliError("no board found", "not_found")
+    servers.push(await serveCore(new Core(ops, "9.9.9", () => undefined), path, config))
+    const start = vi.fn()
+    const client = socketClient(path, { ...wait, start })
+    await expect(client.send({ verb: "reset" })).rejects.toMatchObject({ code: "not_found" })
+    expect(start).not.toHaveBeenCalled()
   })
 
   it("defaults to the user's own socket, found on first use", async () => {
