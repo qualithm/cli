@@ -22,7 +22,10 @@ import {
 /** The name every agent knows the qualithm MCP server by. */
 export const SERVER_NAME = "qualithm"
 
-/** The agents `qualithm agents connect` registers with, in the order it reports them. */
+/**
+ * The agents `qualithm agents connect` registers with, in the order it reports them. It no longer
+ * registers with `gemini-cli`: disconnect removes an entry an earlier release wrote.
+ */
 export type AgentId =
   | "claude-desktop"
   | "claude-code"
@@ -31,6 +34,7 @@ export type AgentId =
   | "vscode"
   | "cursor"
   | "antigravity"
+  | "antigravity-cli"
   | "gemini-cli"
   | "kiro"
   | "kimi-code"
@@ -70,7 +74,7 @@ export type AgentReport = {
   after?: ServerEntry | null
   /** The agent CLI invocations run, or that would run on a dry run. */
   commands?: string[][]
-  /** Set when another agent's registration covers this one, as the Codex CLI covers the app. */
+  /** Set when another agent's registration covers this one: the two share a config file. */
   via?: AgentId
   /** What failed, when `status` is `failed`. */
   error?: string
@@ -208,6 +212,7 @@ const NAMES: Readonly<Record<AgentId, string>> = {
   vscode: "VS Code",
   cursor: "Cursor",
   antigravity: "Antigravity",
+  "antigravity-cli": "Antigravity CLI",
   "gemini-cli": "Gemini CLI",
   kiro: "Kiro",
   "kimi-code": "Kimi Code CLI",
@@ -295,8 +300,8 @@ function settled(
   return dryRun ? "would_connect" : "connected"
 }
 
-// Claude desktop, VS Code, Cursor, Antigravity, the Gemini CLI, Kiro, the Kimi Code CLI and the
-// Copilot CLI: a JSON file of MCP servers, edited in place.
+// Claude desktop, VS Code, Cursor, Antigravity and its CLI, the Gemini CLI, Kiro, the Kimi Code CLI
+// and the Copilot CLI: a JSON file of MCP servers, edited in place.
 
 type JsonAgent = {
   agent:
@@ -304,6 +309,7 @@ type JsonAgent = {
     | "vscode"
     | "cursor"
     | "antigravity"
+    | "antigravity-cli"
     | "gemini-cli"
     | "kiro"
     | "kimi-code"
@@ -385,8 +391,20 @@ function nativeWhich(host: AgentHost, name: string): string | undefined {
   return which({ ...host, env: { ...host.env, PATH } }, name)
 }
 
-// The Gemini CLI shares ~/.gemini with Antigravity, so only its launcher or its own settings file
-// say it's installed.
+// The Antigravity CLI reads Antigravity's file, and is found by its `agy` launcher or by the folder
+// it makes on first run.
+const ANTIGRAVITY_CLI: JsonAgent = {
+  ...ANTIGRAVITY,
+  agent: "antigravity-cli",
+  dir: (host) => join(host.home, ".gemini", "antigravity-cli"),
+  bundle: "",
+  installed: (host) =>
+    nativeWhich(host, "agy") !== undefined ||
+    existsSync(join(host.home, ".gemini", "antigravity-cli"))
+}
+
+// Google retired the Gemini CLI for personal accounts on 2026-06-18, so only disconnect uses this,
+// to remove an entry an earlier release wrote to its settings file.
 const GEMINI_CLI: JsonAgent = {
   agent: "gemini-cli",
   dir: (host) => join(host.home, ".gemini"),
@@ -394,8 +412,7 @@ const GEMINI_CLI: JsonAgent = {
   key: "mcpServers",
   extra: {},
   bundle: "",
-  installed: (host) =>
-    nativeWhich(host, "gemini") !== undefined || isFile(join(host.home, ".gemini", "settings.json"))
+  installed: (host) => isFile(join(host.home, ".gemini", "settings.json"))
 }
 
 // Kiro's IDE and CLI share one user file under ~/.kiro.
@@ -798,6 +815,21 @@ function withTomlEntry(text: string, target: ServerEntry | null): string {
   return out === "" ? "" : `${out}\n`
 }
 
+/** One agent's report for an agent that shares the config file another's step already settled. */
+function covered(agent: AgentId, by: AgentReport): AgentReport {
+  const { status, config, before, after, error } = by
+  return {
+    agent,
+    name: NAMES[agent],
+    status,
+    config,
+    before,
+    after,
+    via: by.agent,
+    ...(error === undefined ? {} : { error })
+  }
+}
+
 function codexApp(
   host: AgentHost,
   cli: AgentReport,
@@ -810,16 +842,7 @@ function codexApp(
     return { ...base, status: "not_installed" }
   }
   if (cli.status !== "not_installed") {
-    const { status, config, before, after, error } = cli
-    return {
-      ...base,
-      status,
-      config,
-      before,
-      after,
-      via: "codex-cli",
-      ...(error === undefined ? {} : { error })
-    }
+    return covered("codex-app", cli)
   }
   const config = join(codexHome(host), "config.toml")
   const text = existsSync(config) ? readFileSync(config, "utf8") : ""
@@ -854,6 +877,16 @@ async function guard(
   }
 }
 
+/** Removes an entry an earlier release left with the Gemini CLI; reports nothing without one. */
+async function leftGeminiEntry(
+  host: AgentHost,
+  server: AgentsResult["server"],
+  dryRun: boolean
+): Promise<AgentReport[]> {
+  const report = await guard("gemini-cli", () => jsonAgent(host, GEMINI_CLI, null, server, dryRun))
+  return report.status === "not_installed" || report.status === "not_connected" ? [] : [report]
+}
+
 async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promise<AgentsResult> {
   const server = { name: SERVER_NAME, ...host.server }
   const target = connect ? { command: server.command, args: [...server.args] } : null
@@ -872,9 +905,12 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
   const antigravity = await guard("antigravity", () =>
     jsonAgent(host, ANTIGRAVITY, target, server, dryRun)
   )
-  const gemini = await guard("gemini-cli", () =>
-    jsonAgent(host, GEMINI_CLI, target, server, dryRun)
+  const antigravityCli = await guard("antigravity-cli", () =>
+    antigravity.status !== "not_installed" && jsonInstalled(host, ANTIGRAVITY_CLI)
+      ? covered("antigravity-cli", antigravity)
+      : jsonAgent(host, ANTIGRAVITY_CLI, target, server, dryRun)
   )
+  const gemini = connect ? [] : await leftGeminiEntry(host, server, dryRun)
   const kiro = await guard("kiro", () => jsonAgent(host, KIRO, target, server, dryRun))
   const kimi = await guard("kimi-code", () => jsonAgent(host, KIMI_CODE, target, server, dryRun))
   const copilot = await guard("copilot-cli", () =>
@@ -891,7 +927,8 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
       vscode,
       cursor,
       antigravity,
-      gemini,
+      antigravityCli,
+      ...gemini,
       kiro,
       kimi,
       copilot,
