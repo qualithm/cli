@@ -28,7 +28,8 @@ import { FakeBoard } from "./fake-board.ts"
 
 const loader = vi.hoisted(() => ({
   calls: [] as string[],
-  chip: "ESP32-S3"
+  chip: "ESP32-S3",
+  size: undefined as string | undefined
 }))
 
 vi.mock("esptool-js", () => ({
@@ -43,7 +44,16 @@ vi.mock("esptool-js", () => ({
     }
   },
   ESPLoader: class {
-    readonly chip = { CHIP_NAME: loader.chip }
+    readonly chip = {
+      CHIP_NAME: loader.chip,
+      readMac: async () => Promise.resolve("44:1B:F6:F5:52:1C")
+    }
+    async detectFlashSize(): Promise<string | undefined> {
+      return Promise.resolve(loader.size)
+    }
+    async readFlash(address: number, size: number): Promise<Uint8Array> {
+      return Promise.resolve(new Uint8Array([address, size]))
+    }
     async main(): Promise<string> {
       loader.calls.push("main")
       return Promise.resolve(loader.chip)
@@ -143,6 +153,9 @@ function rig(
           roms.push("connect")
           return Promise.resolve(chip)
         },
+        id: async () => Promise.resolve("441bf6f5521c"),
+        size: async () => Promise.resolve(0x400000),
+        read: async (_address, size) => Promise.resolve(new Uint8Array(size).fill(0xff)),
         write: async (bytes) => {
           roms.push(`write ${String(bytes.length)}`)
           return Promise.resolve()
@@ -425,6 +438,100 @@ const nanoRom: Board = {
   productId: "1001"
 }
 
+// qualithm/pm#7869: a board that answers slowly once looked blank, and was erased.
+describe("the check before an ESP32 is erased", () => {
+  const entry = (label: string, offset: number, size: number): Buffer => {
+    const bytes = Buffer.alloc(32)
+    bytes.set([0xaa, 0x50, 1, 0x81])
+    bytes.writeUInt32LE(offset, 4)
+    bytes.writeUInt32LE(size, 8)
+    bytes.write(label, 12, "latin1")
+    return bytes
+  }
+  /** A flash with `entries` as its partition table and `heads` at their addresses, else erased. */
+  const flash = (entries: Buffer[], heads: Record<number, Buffer> = {}): Partial<RomLoader> => ({
+    read: async (address, size) => {
+      if (address + size > 0x400000) {
+        throw new Error("read past the end of the flash")
+      }
+      const bytes = Buffer.alloc(size, 0xff)
+      Buffer.concat(address === 0x8000 ? entries : [heads[address] ?? Buffer.alloc(0)]).copy(bytes)
+      return Promise.resolve(bytes)
+    }
+  })
+  // As read off an ESP32-C3 running MicroPython 1.29.0, which lists no partition for its files.
+  const app = [entry("nvs", 0x9000, 0x6000), entry("factory", 0x10000, 0x1f0000)]
+  const littlefs = Buffer.from("01000000f00ffff76c6974746c656673", "hex")
+  const fat = Buffer.alloc(512)
+  fat.set([0x55, 0xaa], 510)
+  const listed = [...app, entry("vfs", 0x200000, 0x200000)]
+  const files = flash(app, { 0x200000: littlefs })
+
+  const look = async (held: Partial<RomLoader>): Promise<boolean> => {
+    const r = rig("ESP32-C3", "1.29.0", held)
+    r.lists.push([bridge()])
+    let holds = false
+    await flashEsp32(r.config, bridge() as Esp32Board, async (target) => {
+      holds = await target.holdsFiles()
+    })
+    return holds
+  }
+
+  it("finds MicroPython's files, listed as a partition or not", async () => {
+    for (const held of [
+      files,
+      flash(listed, { 0x200000: littlefs }),
+      flash(listed, { 0x200000: fat }),
+      { ...files, size: async () => Promise.resolve(undefined) }
+    ]) {
+      expect(await look(held)).toBe(true)
+    }
+  })
+
+  it("finds none on a blank chip, under other firmware, or before they are formatted", async () => {
+    const full = Array.from({ length: 96 }, () => entry("app", 0x10000, 0x10000))
+    for (const held of [
+      flash([]),
+      // An Arduino sketch's partitions fill the flash, so nothing follows them.
+      flash([entry("spiffs", 0x290000, 0x170000)], { 0x290000: Buffer.from("spiffs") }),
+      flash(full),
+      flash(app),
+      flash(listed)
+    ]) {
+      expect(await look(held)).toBe(false)
+    }
+  })
+
+  it("asks once the image is ready, with the chip's ID, and restarts a board it may not erase", async () => {
+    const asked: string[] = []
+    const refuse = async ({ id }: { id: string }): Promise<void> => {
+      asked.push(id)
+      return Promise.reject(new CliError("keep it", "unavailable"))
+    }
+    const r = rig()
+    r.lists.push([bridge()])
+    await expect(flashEsp32(r.config, bridge() as Esp32Board, refuse)).rejects.toThrow("keep it")
+    await expect(
+      flashEsp32Image(r.config, bridge() as Esp32Board, whole(5), refuse)
+    ).rejects.toThrow("keep it")
+    expect(r.roms).toEqual(["connect", "restart", "close", "connect", "restart", "close"])
+    r.config.firmware.fetch = async () => Promise.reject(new Error("offline"))
+    r.config.firmware.cache_dir = join(tmpdir(), `qualithm-esp32-${randomUUID()}`)
+    await expect(flashEsp32(r.config, bridge() as Esp32Board, refuse)).rejects.toThrow()
+    expect(asked).toEqual(["441bf6f5521c", "441bf6f5521c"])
+  })
+
+  it("tells an image flash which chip it erases, and whether it holds files", async () => {
+    const r = rig("ESP32-C3", "1.29.0", files)
+    r.lists.push([bridge()])
+    let holds = false
+    await flashEsp32Image(r.config, bridge() as Esp32Board, whole(5), async (target) => {
+      holds = await target.holdsFiles()
+    })
+    expect(holds).toBe(true)
+  })
+})
+
 describe("restartEsp32Sketch", () => {
   it("touches a sketch's port, restarts the ROM and finds the sketch again", async () => {
     const r = rig("ESP32-S3")
@@ -559,6 +666,15 @@ describe("flashEsp32Image", () => {
 })
 
 describe("esptoolRom", () => {
+  it("reads the chip's ID as MicroPython spells it, and its flash", async () => {
+    const rom = esptoolRom(new FakeBoard(), {})
+    await expect(rom.id()).resolves.toBe("441bf6f5521c")
+    await expect(rom.read(1, 2)).resolves.toEqual(new Uint8Array([1, 2]))
+    await expect(rom.size()).resolves.toBeUndefined()
+    loader.size = "4MB"
+    await expect(rom.size()).resolves.toBe(0x400000)
+  })
+
   it("connects, writes the whole flash verified, clears the S3's download latch and restarts", async () => {
     loader.calls.length = 0
     loader.chip = "ESP32-S3"

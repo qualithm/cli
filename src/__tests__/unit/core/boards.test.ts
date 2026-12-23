@@ -1,13 +1,17 @@
+import { createHash } from "node:crypto"
+
 import { describe, expect, it } from "vitest"
 
+import type { BeforeErase } from "../../../board/esp32.ts"
 import { HEAP_MARKER, heapFloor, heapProbe } from "../../../board/heap.ts"
+import { CHIP_ID, PYTHON_NAME, READ_KEPT, restoreCode } from "../../../board/keep.ts"
 import type { Board } from "../../../board/pico.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
 import { DEVICE_SDK } from "../../../board/sdk.ts"
 import { PROBE } from "../../../board/sync.ts"
 import { boardOps, type DeployResult, pickRunning } from "../../../core/boards.ts"
 import { CliError } from "../../../envelope.ts"
-import { FakeBoard } from "../board/fake-board.ts"
+import { FakeBoard, type Reply } from "../board/fake-board.ts"
 
 const running = (serialNumber?: string, port = "/dev/cu.a"): Board => ({
   state: "micropython",
@@ -490,7 +494,11 @@ describe("boardOps", () => {
 
   it("flashes an ESP32 that runs another release or doesn't answer, then deploys", async () => {
     for (const reply of [{ stdout: "1.24.1\r\n" }, "silent" as const]) {
-      const board = new FakeBoard({ [RELEASE]: reply })
+      const board = new FakeBoard({
+        [RELEASE]: reply,
+        [PYTHON_NAME]: { stdout: "micropython\r\n" },
+        [READ_KEPT]: { stdout: "aa01\r\n-\r\n-\r\n" }
+      })
       const flashed: string[] = []
       const o = ops(board, [[esp]], {
         repl: { ...fast, enter_timeout_ms: 50, exec_timeout_ms: 50 },
@@ -515,6 +523,337 @@ describe("boardOps", () => {
     }
   })
 
+  // qualithm/pm#7869: a flash once wiped these, and the board had to be claimed as a new device.
+  describe("what a flash keeps", () => {
+    const line = (text: string): string => Buffer.from(text).toString("base64")
+    const setup = line('{"wifi":{"ssid":"Home"}}')
+    const credential = line('{"deviceId":"dvc_1","teamId":"tem_1"}')
+    const flashed = { port: "/dev/cu.c3", version: "1.29.0", machine: "C3" }
+    const sha = (base64: string): string =>
+      createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex")
+    const file = (base64: string): string => `${sha(base64)} ${base64}`
+    /** What a chip answers: its ID, then each kept file or `-`. */
+    const chip = (
+      id: string,
+      wifi = file(setup),
+      token = file(credential)
+    ): Record<string, Reply> => ({
+      [PYTHON_NAME]: { stdout: "micropython\r\n" },
+      [CHIP_ID]: { stdout: `${id}\r\n` },
+      [READ_KEPT]: { stdout: `${id}\r\n${wifi}\r\n${token}\r\n` }
+    })
+    const restore = {
+      setup: restoreCode({ path: "/qualithm-setup.json", base64: setup, sha256: sha(setup) }),
+      credential: restoreCode({
+        path: "/qualithm-credential.json",
+        base64: credential,
+        sha256: sha(credential)
+      })
+    }
+    const restored = [CHIP_ID, restore.setup, restore.credential]
+    const both = ["/qualithm-setup.json", "/qualithm-credential.json"]
+    const quick = {
+      repl: { ...fast, enter_timeout_ms: 50, exec_timeout_ms: 50, interrupt_retry_ms: 10 }
+    }
+    const silent = (): FakeBoard => {
+      const board = new FakeBoard()
+      board.answers = false
+      return board
+    }
+    const s3: Board = { ...running("54FC019337", "/dev/cu.c3"), family: "esp32" } as Board
+    const fails = async (work: Promise<unknown>): Promise<string> =>
+      String(await work.catch((error: unknown) => error))
+
+    type Bench = {
+      o: ReturnType<typeof boardOps>
+      /** Plugs in a board: what answers, the chip its ROM names, and whether it holds files. */
+      plug: (port: FakeBoard, id: string, holds?: boolean, as?: Board) => void
+      /** Makes the next flash fail, before the erase or after it. */
+      failNext: (when: "before" | "after") => void
+      /** Runs once the chip is erased, as the board comes back. */
+      onErase: (then: () => void) => void
+      erased: string[]
+    }
+    const bench = (first: FakeBoard, id = "aa01", board: Board = esp, holds = true): Bench => {
+      let now = { port: first, id, holds, board }
+      let fail: "before" | "after" | undefined
+      let then = (): void => undefined
+      const erased: string[] = []
+      const erase = async (beforeErase?: BeforeErase): Promise<void> => {
+        const failing = fail
+        fail = undefined
+        if (failing === "before") {
+          throw new CliError("the download failed", "unavailable")
+        }
+        const { id: chipId, holds: files } = now
+        await beforeErase?.({ id: chipId, holdsFiles: async () => Promise.resolve(files) })
+        erased.push(chipId)
+        then()
+        if (failing === "after") {
+          throw new CliError("the write failed", "unavailable")
+        }
+      }
+      return {
+        o: ops(first, [], {
+          ...quick,
+          list: async () => Promise.resolve([now.board]),
+          open: async () => Promise.resolve(now.port),
+          flash: async (_serial, beforeErase) => {
+            await erase(beforeErase)
+            return flashed
+          },
+          flashImage: async (_serial, _path, beforeErase) => {
+            await erase(beforeErase)
+            return { port: "/dev/cu.c3", chip: "ESP32-C3", bytes: 1 }
+          }
+        }),
+        plug: (port, chipId, files = true, as = now.board) => {
+          now = { port, id: chipId, holds: files, board: as }
+        },
+        failNext: (when) => {
+          fail = when
+        },
+        onErase: (next) => {
+          then = next
+        },
+        erased
+      }
+    }
+    /** Leaves `aa01`'s files held: the write fails with the flash already erased. */
+    const interrupted = async (board: Board = esp): Promise<Bench> => {
+      const b = bench(new FakeBoard(chip("aa01")), "aa01", board)
+      b.failNext("after")
+      const failed = await fails(b.o.flash(undefined))
+      expect(failed).toMatch(
+        /^CliError: the write failed\. The board's Wi-Fi details and device cred/
+      )
+      expect(failed).toContain("run `qualithm board flash` again")
+      expect(failed).not.toContain(credential)
+      expect(failed).not.toContain(setup)
+      return b
+    }
+    const empty = (id: string): FakeBoard => new FakeBoard(chip(id, "-", "-"))
+    const none = { ...flashed, kept: [] }
+    const main = [{ path: "/main.py", bytes: new Uint8Array() }]
+
+    it("puts an ESP32's Wi-Fi details and credential back, read before it's erased", async () => {
+      const before = new FakeBoard(chip("aa01"))
+      const after = new FakeBoard(chip("aa01"))
+      const b = bench(before)
+      b.onErase(() => {
+        expect(before.ran).toContain(READ_KEPT)
+        b.plug(after, "aa01")
+      })
+      expect(await b.o.flash(undefined)).toEqual({ ...flashed, kept: both })
+      expect(after.ran).toEqual(restored)
+    })
+
+    it("keeps them when a deploy flashes another release first, and probes them", async () => {
+      const board = new FakeBoard({
+        ...chip("aa01"),
+        [RELEASE]: { stdout: "1.24.1\r\n" },
+        [PROBE]: {
+          stdout:
+            '{"credential": true, "device": {"deviceId": "dvc_1", "teamId": "tem_1"}, "claimCode": false, "wifiNetwork": "Home"}\r\n'
+        }
+      })
+      const { o } = bench(board)
+      expect(await o.probe(undefined)).toEqual({
+        blank: true,
+        credential: true,
+        device: { deviceId: "dvc_1", teamId: "tem_1" },
+        claimCode: false,
+        wifiNetwork: "Home"
+      })
+      await o.deploy(undefined, main, DEVICE_SDK.version, false)
+      expect(board.ran).toEqual(expect.arrayContaining(restored))
+    })
+
+    it("erases nothing when they can't be read back whole, unless told to erase", async () => {
+      const cut = `${sha(credential)} ${credential.slice(0, 20)}`
+      for (const [board, answers, read] of [
+        [s3, false, "silent"],
+        [esp, true, "silent"],
+        [esp, true, { stderr: "OSError: 5\r\n" }],
+        [esp, true, chip("aa01", file(setup), cut)[READ_KEPT] ?? {}],
+        [esp, true, chip("", file(setup), file(credential))[READ_KEPT] ?? {}],
+        [esp, true, { stdout: `aa01\r\n${file(setup)}\r\n` }],
+        // It runs MicroPython but doesn't answer: only the ROM can tell.
+        [esp, false, "silent"]
+      ] as const) {
+        const fake = new FakeBoard({ ...chip("aa01"), [READ_KEPT]: read })
+        fake.answers = answers
+        const b = bench(fake, "aa01", board)
+        const refused = await fails(b.o.flash(undefined))
+        expect(refused).toMatch(/nothing was erased: .*--erase.* claimed as a new device/)
+        expect(refused).not.toContain(credential.slice(0, 20))
+        expect(b.erased).toEqual([])
+        expect(await b.o.flash(undefined, true)).toEqual(none)
+        expect(b.erased).toEqual(["aa01"])
+      }
+    })
+
+    it("counts only a missing file as one the board lacks", () => {
+      expect(READ_KEPT).toContain("if _e.errno != 2:\n            raise")
+    })
+
+    it("stops a board that is cut off while it prints them, and reads the rest away", async () => {
+      class Slow extends FakeBoard {
+        left = ["dG9r", "ZW4="]
+        stopped = false
+        override async write(data: Uint8Array): Promise<void> {
+          const text = Buffer.from(data).toString("latin1")
+          this.stopped ||= text === "\x03\x03"
+          return this.stopped ? Promise.resolve() : super.write(data)
+        }
+        override async read(): Promise<Uint8Array> {
+          const rest = this.stopped ? this.left.shift() : undefined
+          return rest === undefined ? super.read() : Buffer.from(rest)
+        }
+      }
+      const slow = new Slow({ ...chip("aa01"), [READ_KEPT]: "silent" })
+      await fails(bench(slow).o.flash(undefined))
+      expect(slow.left).toEqual([])
+    })
+
+    it("flashes a blank ESP32, a sketch, other firmware and one never set up", async () => {
+      const nano: Board = { ...esp, vendorId: "2341", productId: "0070" }
+      const other = new FakeBoard({
+        [PYTHON_NAME]: { stdout: "circuitpython\r\n" },
+        [READ_KEPT]: { stderr: "ImportError: no module named 'machine'\r\n" }
+      })
+      expect(await bench(silent(), "aa01", esp, false).o.flash()).toEqual(none)
+      expect(await bench(silent(), "aa01", nano, false).o.flash()).toEqual(none)
+      expect(await bench(other, "aa01", esp, false).o.flash()).toEqual(none)
+      expect(await bench(empty("aa01")).o.flash()).toEqual(none)
+      const onPico = new FakeBoard()
+      expect(await bench(onPico, "", pico).o.flash()).toEqual(flashed)
+      expect(onPico.ran).toEqual([])
+    })
+
+    it("holds them through a failure after the erase, and puts them back on the next flash", async () => {
+      // An S3's own USB names it one way while it runs MicroPython and another once erased.
+      const b = await interrupted({ ...esp, serialNumber: "441bf6f5521c0000" })
+      const blank = { ...esp, serialNumber: "44:1B:F6:F5:52:1C" } as Board
+      b.plug(silent(), "aa01", false, blank)
+      // The flash works, but the board stops answering before the files are back.
+      const failed = await fails(b.o.flash(undefined))
+      expect(failed).toMatch(/aren't all back on it yet.*run `qualithm board flash` again/)
+      expect(failed).not.toContain(credential)
+      const back = empty("aa01")
+      b.plug(back, "aa01")
+      expect(await b.o.flash(undefined)).toEqual({ ...flashed, kept: both })
+      expect(back.ran.slice(-3)).toEqual(restored)
+      // Back on the board, they are no longer held.
+      expect(await b.o.flash(undefined)).toEqual(none)
+    })
+
+    it("puts back the credential a half-finished restore left out", async () => {
+      const b = bench(
+        new FakeBoard({ ...chip("aa01"), [restore.credential]: { stderr: "OSError: 28\r\n" } })
+      )
+      expect(await fails(b.o.flash(undefined))).toContain("aren't all back")
+      const half = new FakeBoard(chip("aa01", file(setup), "-"))
+      b.plug(half, "aa01")
+      expect(await b.o.flash(undefined)).toEqual({ ...flashed, kept: both })
+      expect(half.ran).toContain(restore.credential)
+    })
+
+    it("holds nothing when the flash fails before the erase", async () => {
+      const b = bench(new FakeBoard(chip("aa01")))
+      b.failNext("before")
+      expect(await fails(b.o.flash(undefined))).toBe("CliError: the download failed")
+      b.plug(empty("aa01"), "aa01")
+      expect(await b.o.flash(undefined)).toEqual(none)
+    })
+
+    it("still won't erase files nobody read on a board whose older ones it holds", async () => {
+      const b = await interrupted()
+      b.plug(silent(), "aa01")
+      const refused = await fails(b.o.flash(undefined))
+      expect(refused).toMatch(
+        /nothing was erased\. Its Wi-Fi details and device credential are still held/
+      )
+      expect(refused).toMatch(/plug it back in and run .* again .*--erase` would throw them away/)
+      expect(b.erased).toEqual(["aa01"])
+      // Plugged back in, it answers, and they go back.
+      b.plug(empty("aa01"), "aa01")
+      expect(await b.o.flash(undefined)).toEqual({ ...flashed, kept: both })
+    })
+
+    it("never puts one board's files on another, even on the same port with no serial", async () => {
+      const bare = { ...esp } as Board
+      delete bare.serialNumber
+      const b = await interrupted(bare)
+      const other = empty("bb02")
+      b.plug(other, "bb02")
+      expect(await b.o.flash(undefined)).toEqual(none)
+      expect(other.ran).not.toContain(restore.credential)
+      b.plug(silent(), "bb02", false)
+      expect(await b.o.flash(undefined)).toEqual(none)
+      // Erasing that other board leaves the first one's files held.
+      expect(await b.o.flash(undefined, true)).toEqual(none)
+      await b.o.flashImage(undefined, "/tmp/sketch.bin")
+      b.plug(empty("aa01"), "aa01")
+      expect(await b.o.flash(undefined)).toEqual({ ...flashed, kept: both })
+    })
+
+    it("stops when the board read isn't the one about to be erased, or that came back", async () => {
+      const b = bench(new FakeBoard(chip("aa01")), "bb02")
+      expect(await fails(b.o.flash(undefined))).toMatch(
+        /another board answered.*nothing was erased/
+      )
+      expect(b.erased).toEqual([])
+      b.plug(new FakeBoard(chip("aa01")), "aa01")
+      const stranger = new FakeBoard(chip("bb02"))
+      b.onErase(() => {
+        b.plug(stranger, "bb02")
+      })
+      expect(await fails(b.o.flash(undefined))).toContain("aren't all back")
+      expect(stranger.ran).toEqual([CHIP_ID])
+    })
+
+    it("refuses to probe or deploy to a board whose files are still held, on any port", async () => {
+      const b = await interrupted()
+      const moved = { ...esp, serialNumber: undefined, port: "/dev/cu.other" } as unknown as Board
+      for (const [port, message] of [
+        [
+          new FakeBoard(chip("aa01", file(setup), "-")),
+          /interrupted: run `qualithm board flash` to/
+        ],
+        [silent(), /doesn't answer.*run `qualithm board flash` first/]
+      ] as const) {
+        b.plug(port, "aa01", true, moved)
+        expect(await fails(b.o.probe(undefined))).toMatch(message)
+        expect(await fails(b.o.deploy(undefined, main, DEVICE_SDK.version, false))).toMatch(message)
+      }
+      // Another board that answers is none of its business.
+      b.plug(empty("bb02"), "bb02")
+      expect(await fails(b.o.probe(undefined))).not.toContain("interrupted")
+    })
+
+    it("drops held files once the board has its own again", async () => {
+      const b = await interrupted()
+      b.plug(new FakeBoard({ ...chip("aa01"), [RELEASE]: { stdout: "1.29.0\r\n" } }), "aa01")
+      expect(await fails(b.o.probe(undefined))).not.toContain("interrupted")
+      b.plug(empty("aa01"), "aa01")
+      expect(await b.o.flash(undefined)).toEqual(none)
+    })
+
+    it("drops held files when the board is erased or given an image, even if that fails after", async () => {
+      for (const work of [
+        async (o: Bench["o"]) => o.flash(undefined, true),
+        async (o: Bench["o"]) => o.flashImage(undefined, "/tmp/sketch.bin")
+      ]) {
+        const b = await interrupted()
+        b.failNext("after")
+        expect(await fails(work(b.o))).toBe("CliError: the write failed")
+        b.plug(empty("aa01"), "aa01")
+        expect(await b.o.flash(undefined)).toEqual(none)
+      }
+    })
+  })
+
   it("says an ESP32 would be flashed on a dry run, and probes it as blank", async () => {
     const board = new FakeBoard({ [RELEASE]: { stdout: "1.20.0\r\n" } })
     expect(
@@ -531,7 +870,10 @@ describe("boardOps", () => {
       unchanged: 0,
       flashed: "1.29.0"
     })
-    expect(await ops(board, [[esp]]).probe(undefined)).toEqual({
+    const silent = new FakeBoard()
+    silent.answers = false
+    const repl = { ...fast, enter_timeout_ms: 50, exec_timeout_ms: 50 }
+    expect(await ops(silent, [[esp]], { repl }).probe(undefined)).toEqual({
       blank: true,
       credential: false,
       claimCode: false

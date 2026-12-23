@@ -119,6 +119,12 @@ export type RomLoader = {
    * @returns the chip's name, e.g. `ESP32-C3`
    */
   connect: () => Promise<string>
+  /** Reads the chip's own ID, as `machine.unique_id()` gives it: lowercase hex. */
+  id: () => Promise<string>
+  /** The flash's size in bytes, or undefined when the chip doesn't say. */
+  size: () => Promise<number | undefined>
+  /** Reads `size` bytes of flash at `address`. */
+  read: (address: number, size: number) => Promise<Uint8Array>
   /** Erases the flash and writes an image at address 0, verifying it. */
   write: (image: Uint8Array) => Promise<void>
   /** Restarts the chip into what it now holds. */
@@ -159,6 +165,12 @@ export function esptoolRom(port: ControlSerialPort, info: WebSerialInfo): RomLoa
       await loader.main()
       return loader.chip.CHIP_NAME
     },
+    id: async () => (await loader.chip.readMac(loader)).replaceAll(":", "").toLowerCase(),
+    size: async () => {
+      const megabytes = /^(\d+)MB$/.exec((await loader.detectFlashSize()) ?? "")?.[1]
+      return megabytes === undefined ? undefined : Number(megabytes) * 1024 * 1024
+    },
+    read: async (address, size) => loader.readFlash(address, size),
     write: async (image) =>
       loader.writeFlash({
         fileArray: [{ data: image, address: 0 }],
@@ -283,16 +295,18 @@ async function answer(config: Esp32FlashConfig, path: string): Promise<string> {
  *
  * @param config - what to reach for
  * @param board - the board
+ * @param beforeErase - called just before the erase; throwing leaves the board as it was
  * @returns the port, release and description the board came back with
  * @throws {CliError} when the chip isn't one deploy supports, the download or write fails, or
  *   the board doesn't come back running the release
  */
 export async function flashEsp32(
   config: Esp32FlashConfig,
-  board: Esp32Board
+  board: Esp32Board,
+  beforeErase?: BeforeErase
 ): Promise<FlashResult> {
   const target = await reachRom(config, board)
-  const firmware = await withRom(config, target, async (write, chip) => {
+  const firmware = await withRom(config, target, async (write, chip, rom) => {
     const build = config.builds[chip]
     if (build === undefined) {
       throw new CliError(
@@ -300,7 +314,9 @@ export async function flashEsp32(
         "usage"
       )
     }
-    await write(await loadEsp32Firmware(build, config.firmware))
+    const image = await loadEsp32Firmware(build, config.firmware)
+    await beforeErase?.({ id: await rom.id(), holdsFiles: async () => holdsFiles(rom) })
+    await write(image)
     return build
   })
   const back = await waitFor(
@@ -351,6 +367,7 @@ export type ImageFlashResult = {
  * @param config - what to reach for
  * @param board - the board
  * @param image - the image's bytes
+ * @param beforeErase - called just before the erase; throwing leaves the board as it was
  * @returns the port and chip the board came back with
  * @throws {CliError} when the chip isn't one deploy supports, the image isn't for it, or the
  *   board doesn't come back
@@ -358,11 +375,12 @@ export type ImageFlashResult = {
 export async function flashEsp32Image(
   config: Esp32FlashConfig,
   board: Esp32Board,
-  image: Uint8Array
+  image: Uint8Array,
+  beforeErase?: BeforeErase
 ): Promise<ImageFlashResult> {
   checkWholeFlash(image)
   const target = await reachRom(config, board)
-  const chip = await withRom(config, target, async (write, name) => {
+  const chip = await withRom(config, target, async (write, name, rom) => {
     const chipId = IMAGE_CHIP_IDS[name]
     if (chipId === undefined) {
       throw new CliError(
@@ -371,6 +389,7 @@ export async function flashEsp32Image(
       )
     }
     checkEspImage(image, chipId)
+    await beforeErase?.({ id: await rom.id(), holdsFiles: async () => holdsFiles(rom) })
     await write(image)
     return name
   })
@@ -405,6 +424,63 @@ export async function flashEsp32Image(
 const TOUCH_BAUD = 1200
 const PARTITION_TABLE_OFFSET = 0x8000
 const PARTITION_MAGIC = [0xaa, 0x50]
+
+const PARTITION_TABLE_BYTES = 0xc00
+const PARTITION_ENTRY_BYTES = 32
+/** The partition older MicroPython lists for its files; a newer one leaves them unlisted. */
+const FILES_PARTITION = "vfs"
+/** The filesystem's first two blocks, each of which names it. */
+const FILES_HEAD_BYTES = 0x2000
+/** What littlefs writes near the start of each of its first two blocks. */
+const LITTLEFS_NAME = "littlefs"
+const FAT_SIGNATURE_OFFSET = 510
+
+/** The chip a flash is about to erase. */
+export type EraseTarget = {
+  /** The chip's own ID, as `machine.unique_id()` gives it: lowercase hex. */
+  id: string
+  /** Whether its flash holds a MicroPython filesystem, read or not. */
+  holdsFiles: () => Promise<boolean>
+}
+
+/** Called once a flash is ready to write, just before it erases the chip; throwing stops it. */
+export type BeforeErase = (target: EraseTarget) => Promise<void>
+
+/**
+ * Whether the flash holds a MicroPython filesystem. A board can run MicroPython and not answer,
+ * so its silence alone doesn't say it is blank.
+ */
+async function holdsFiles(rom: RomLoader): Promise<boolean> {
+  const table = Buffer.from(await rom.read(PARTITION_TABLE_OFFSET, PARTITION_TABLE_BYTES))
+  const starts: number[] = []
+  let end = 0
+  for (let at = 0; at + PARTITION_ENTRY_BYTES <= table.length; at += PARTITION_ENTRY_BYTES) {
+    if (table[at] !== PARTITION_MAGIC[0] || table[at + 1] !== PARTITION_MAGIC[1]) {
+      break
+    }
+    const start = table.readUInt32LE(at + 4)
+    end = Math.max(end, start + table.readUInt32LE(at + 8))
+    if (table.toString("latin1", at + 12, at + 28).startsWith(`${FILES_PARTITION}\0`)) {
+      starts.push(start)
+    }
+  }
+  if (end === 0) {
+    return false
+  }
+  // Newer MicroPython keeps its files in whatever follows the last partition, listed nowhere.
+  starts.push(end)
+  const size = await rom.size()
+  for (const start of starts) {
+    if (size === undefined || start + FILES_HEAD_BYTES <= size) {
+      const head = Buffer.from(await rom.read(start, FILES_HEAD_BYTES))
+      const fat = head.readUInt16LE(FAT_SIGNATURE_OFFSET) === 0xaa55
+      if (fat || head.includes(LITTLEFS_NAME)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 /**
  * Checks that an image holds the whole flash, bootloader and partition table included, as one
@@ -544,7 +620,7 @@ export async function restartEsp32Sketch(
 async function withRom<T>(
   config: Esp32FlashConfig,
   target: Esp32Board,
-  work: (write: (image: Uint8Array) => Promise<void>, chip: string) => Promise<T>
+  work: (write: (image: Uint8Array) => Promise<void>, chip: string, rom: RomLoader) => Promise<T>
 ): Promise<T> {
   const info = romInfo(target)
   return withPort(config, target.port, async (port) => {
@@ -558,7 +634,7 @@ async function withRom<T>(
       }
       let result: T
       try {
-        result = await work(write, chip)
+        result = await work(write, chip, rom)
       } catch (error) {
         // A failed write leaves the board half-written in its ROM, where a retry finds it.
         if (!state.writing) {
