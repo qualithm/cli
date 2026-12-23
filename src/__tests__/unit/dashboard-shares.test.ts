@@ -77,8 +77,11 @@ async function call(
 }
 
 describe("dashboard share link tools", () => {
-  it("leave no share operation untooled", () => {
-    expect(Object.keys(UNTOOLED_OPERATIONS).filter((op) => op.includes("Share"))).toEqual([])
+  it("leave no share operation untooled but embedding's, which the client doesn't have yet", () => {
+    expect(Object.keys(UNTOOLED_OPERATIONS).filter((op) => op.includes("Share"))).toEqual([
+      "getSharedEmbed",
+      "updateDashboardShare"
+    ])
   })
 
   it("share a dashboard and return its token once", async () => {
