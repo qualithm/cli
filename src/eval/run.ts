@@ -1,4 +1,4 @@
-import type { Friction, Report, Step } from "./report.ts"
+import { CLEANUP_STEP, type Friction, type Report, type Step, TELEMETRY_STEP } from "./report.ts"
 
 /** Calls one MCP tool and returns its envelope's data. */
 export type ToolCaller = (name: string, args: Record<string, unknown>) => Promise<unknown>
@@ -44,6 +44,11 @@ class StepError extends Error {
   override readonly name = "StepError"
 }
 
+/** A reply left out something the next step needs, so an agent would have to ask a person. */
+class MissingInfo extends Error {
+  override readonly name = "MissingInfo"
+}
+
 /**
  * Runs the agent path end to end: find or create a scope, create an enrollment, claim a device,
  * publish a reading, read it back, then delete what it made. Never throws: each failure is a
@@ -76,6 +81,9 @@ export async function runEval(
       return true
     } catch (error) {
       steps.push({ name, ok: false, durationMs: now() - start, detail: reason(error) })
+      if (error instanceof MissingInfo) {
+        friction.push({ step: name, missing: error.message })
+      }
       return false
     }
   }
@@ -83,7 +91,7 @@ export async function runEval(
     try {
       await tools(tool, args)
     } catch (error) {
-      friction.push({ step: "cleanup", missing: `${tool} failed: ${reason(error)}` })
+      friction.push({ step: CLEANUP_STEP, missing: `${tool} failed: ${reason(error)}` })
     }
   }
 
@@ -112,7 +120,7 @@ export async function runEval(
         const zones = (await tools("list_zones", {})) as Zones
         const open = zones.zones?.find((z) => z.open === true)?.id
         if (open === undefined) {
-          throw new StepError("no open zone")
+          throw new MissingInfo("no open zone")
         }
         zone = open
         return `zone ${zone}`
@@ -123,7 +131,10 @@ export async function runEval(
     }
     const created = await step("create_scope", async () => {
       const scope = (await tools("create_scope", { name: "agent-eval", zone })) as { id?: string }
-      state.scopeId = scope.id ?? ""
+      if (scope.id === undefined || scope.id === "") {
+        throw new MissingInfo("create_scope returned no scope id")
+      }
+      state.scopeId = scope.id
       return `scope ${state.scopeId}`
     })
     if (!created) {
@@ -138,7 +149,7 @@ export async function runEval(
       expiresInMinutes: 15
     })) as EnrollmentCode
     if (out.code === undefined || out.code === "") {
-      throw new StepError("create_enrollment returned no claim code")
+      throw new MissingInfo("create_enrollment returned no claim code")
     }
     state.code = out.code
     state.enrollmentId = out.enrollment?.id ?? ""
@@ -165,7 +176,7 @@ export async function runEval(
     return `published ${METRIC}=${String(value)}`
   })
   if (published) {
-    await step("verify_telemetry", async () => {
+    await step(TELEMETRY_STEP, async () => {
       const deadline = now() + verifyTimeoutMs
       for (;;) {
         let lastError: unknown
