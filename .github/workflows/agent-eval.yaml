@@ -6,8 +6,8 @@
 # every time and in the issue body on failure.
 #
 # Needs the QUALITHM_EVAL_API_TOKEN repo secret (a member API token for the eval team). While it is
-# unset the eval exits 2 without running and the job stays green: a missing secret is an operational
-# precondition, not a product regression.
+# unset the eval exits 2 without running. That fails on main, where a green run has to mean the eval
+# ran, and stays green on any other branch.
 name: Agent Eval
 
 on:
@@ -47,7 +47,7 @@ jobs:
         id: eval
         env:
           QUALITHM_API_TOKEN: ${{ secrets.QUALITHM_EVAL_API_TOKEN }}
-          QUALITHM_API_URL: https://api.test.qualithm.com
+          QUALITHM_API_URL: https://api.qualithm.com
           FORCE_FAILURE: ${{ inputs.force-failure }}
         run: |
           if [ "$FORCE_FAILURE" = "true" ]; then
@@ -60,8 +60,15 @@ jobs:
           code=${PIPESTATUS[0]}
           set -e
           cat "$RUNNER_TEMP/eval-summary.txt" >> "$GITHUB_STEP_SUMMARY"
-          # Exit 2: no token, so the eval never ran and there is nothing to report.
+          # Exit 2: no token, so the eval never ran. On main that would hide a missing measurement,
+          # so it fails and files the issue; on any other branch there is nothing to report.
           if [ "$code" -eq 2 ]; then
+            if [ "$GITHUB_REF_NAME" = "main" ]; then
+              echo "The eval did not run: the QUALITHM_EVAL_API_TOKEN secret is not set on this repo." \
+                | tee "$RUNNER_TEMP/eval-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::QUALITHM_EVAL_API_TOKEN is not set; the eval did not run"
+              exit 1
+            fi
             echo "::warning::QUALITHM_EVAL_API_TOKEN is not set; the eval did not run"
             exit 0
           fi
