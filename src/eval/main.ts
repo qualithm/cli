@@ -23,7 +23,7 @@ export type EvalIo = {
 
 /**
  * Runs the agent eval against `qualithm mcp`. Exit 0 when every step passes, 1 when one fails, and
- * 2 when the token or server is missing, so the workflow can stay green without a token.
+ * 2 when the token or server is missing, so the workflow can tell a run that never started.
  *
  * @param argv - `--server <path to qualithm.js>`, `--api-url`, `--zone`, `--out`
  * @param io - output, environment and the parts tests replace

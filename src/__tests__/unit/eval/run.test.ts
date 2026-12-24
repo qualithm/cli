@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { renderReport } from "../../../eval/report.ts"
+import {
+  type Friction,
+  measure,
+  renderReport,
+  type Report,
+  type Step
+} from "../../../eval/report.ts"
 import { type DeviceDriver, runEval, type ToolCaller } from "../../../eval/run.ts"
 
 type Calls = { name: string; args: Record<string, unknown> }[]
@@ -107,10 +113,10 @@ describe("runEval", () => {
   })
 
   it("uses the configured zone without asking", async () => {
-    const t = tools({ ...HAPPY, list_scopes: {}, create_scope: {} })
+    const t = tools({ ...HAPPY, list_scopes: {}, create_scope: { id: "spc_2" } })
     const report = await runEval(t.call, device(), { ...clock(), zone: "de-fra-a" })
     expect(t.calls.some((c) => c.name === "list_zones")).toBe(false)
-    expect(report.steps[1]).toMatchObject({ name: "create_scope", ok: true, detail: "scope " })
+    expect(report.steps[1]).toMatchObject({ name: "create_scope", ok: true, detail: "scope spc_2" })
   })
 
   it.each([
@@ -226,6 +232,10 @@ describe("renderReport", () => {
       [
         "agent-eval FAIL (2026-10-27T00:00:00.000Z)",
         "",
+        "- Time to first telemetry: not reached",
+        "- Failed steps: 1",
+        "- Human decisions: 0",
+        "",
         "Steps:",
         "- [ok] list_scopes (12ms): scope spc_1",
         "- [FAIL] claim (3ms)",
@@ -244,5 +254,81 @@ describe("renderReport", () => {
     expect(renderReport({ ok: true, startedAt: "t", steps: [], friction: [] })).toContain(
       "- none\n"
     )
+  })
+})
+
+describe("measure", () => {
+  const step = (name: string, durationMs: number, ok = true): Step => ({ name, ok, durationMs })
+  const report = (steps: Step[], friction: Friction[] = []): Report => ({
+    ok: steps.every((s) => s.ok),
+    startedAt: "t",
+    steps,
+    friction
+  })
+
+  it("times the first telemetry from the first call to the read-back", () => {
+    const passed = report([
+      step("list_scopes", 477),
+      step("create_enrollment", 456),
+      step("claim", 333),
+      step("connect_publish", 828),
+      step("verify_telemetry", 4200)
+    ])
+    expect(measure(passed)).toEqual({ firstTelemetryMs: 6294, failedSteps: 0, humanDecisions: 0 })
+    expect(renderReport(passed)).toContain(
+      "\n- Time to first telemetry: 6.3 s\n- Failed steps: 0\n- Human decisions: 0\n"
+    )
+  })
+
+  it("has no time when the reading never came back", () => {
+    const failed = report([step("connect_publish", 5), step("verify_telemetry", 60_000, false)])
+    expect(measure(failed)).toMatchObject({ firstTelemetryMs: undefined, failedSteps: 1 })
+    expect(renderReport(failed)).toContain("- Time to first telemetry: not reached\n")
+  })
+
+  it("counts missing information as a human decision, but not a failed cleanup", () => {
+    const friction = [
+      { step: "claim", missing: "no surface names the claim URL" },
+      { step: "cleanup", missing: "delete_device failed" }
+    ]
+    expect(measure(report([], friction)).humanDecisions).toBe(1)
+  })
+
+  it.each([
+    ["no claim code", { create_enrollment: { enrollment: { id: "enr_1" } } }],
+    [
+      "no open zone",
+      { list_scopes: { items: [] }, list_zones: { zones: [{ id: "z", open: false }] } }
+    ],
+    [
+      "no scope id",
+      {
+        list_scopes: { items: [] },
+        list_zones: { zones: [{ id: "z", open: true }] },
+        create_scope: {}
+      }
+    ]
+  ])("counts a run that got %s as one human decision", async (_name, replies) => {
+    const { call } = tools({ ...HAPPY, ...replies })
+    expect(measure(await runEval(call, device(), clock()))).toEqual({
+      firstTelemetryMs: undefined,
+      failedSteps: 1,
+      humanDecisions: 1
+    })
+  })
+
+  it("counts a refused call as a failed step, not a human decision", async () => {
+    const { call } = tools({ ...HAPPY, list_scopes: new Error("auth: no") })
+    expect(measure(await runEval(call, device(), clock()))).toMatchObject({
+      failedSteps: 1,
+      humanDecisions: 0
+    })
+  })
+
+  it("measures what a real run reports", async () => {
+    const c = clock()
+    const { call } = tools(HAPPY)
+    const done = await runEval(call, device(), { ...c, pollIntervalMs: 1 })
+    expect(measure(done)).toEqual({ firstTelemetryMs: 0, failedSteps: 0, humanDecisions: 0 })
   })
 })
