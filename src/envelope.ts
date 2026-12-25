@@ -1,5 +1,10 @@
 import { PlatformError, type PlatformErrorCode } from "@qualithm/platform"
 
+import { cliText } from "./_hub/cli-text.ts"
+import { fillText } from "./text.ts"
+
+const { texts } = cliText["messages-commands"]
+
 /**
  * A failure's stable code. Agents branch on it, so a value never changes meaning. Each maps
  * one-to-one to an exit code.
@@ -71,7 +76,7 @@ export class DryRunError extends Error {
    * @param action - the request that was not sent
    */
   constructor(action: PlannedAction) {
-    super(`dry run: ${action.method} ${action.path}`)
+    super(fillText(texts["dry-run"], { method: action.method, path: action.path }))
     this.action = action
   }
 }

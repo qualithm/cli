@@ -4,8 +4,11 @@ import { dirname, join } from "node:path"
 
 import { DEFAULT_BASE_URL, PlatformClient, TeamsApi } from "@qualithm/platform"
 
+import { cliText } from "./_hub/cli-text.ts"
 import { LOG_IN_AGAIN } from "./auth/oauth.ts"
 import { CliError, DryRunError } from "./envelope.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** The `fetch` signature the platform client sends requests with. */
 export type FetchAPI = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
@@ -306,10 +309,7 @@ export function sessionFetch(
  *
  * @throws {CliError} `refusal`, when the token has characters no token has
  */
-function sendable(
-  authorization: string,
-  refusal = new CliError("token malformed: copy it again")
-): string {
+function sendable(authorization: string, refusal = new CliError(texts["token-malformed"])): string {
   // Only what `Headers` drops around a value: any other space is part of it.
   const trimmed = authorization.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, "")
   if (!/^[\x20-\x7e]*$/.test(trimmed)) {
@@ -415,7 +415,7 @@ export class Session {
     const { data } = await this.client.api(TeamsApi).listTeams({ limit: 2 })
     const [only, second] = data.items
     if (only === undefined || second !== undefined) {
-      throw new CliError("no single team for this credential: set --team or QUALITHM_TEAM")
+      throw new CliError(texts["no-single-team"])
     }
     this.team = only.id
     return only.id

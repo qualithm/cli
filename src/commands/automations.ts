@@ -5,8 +5,10 @@ import type {
   TeamAutomationTemplate
 } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import {
   getAutomationRun,
   listAutomationRuns,
@@ -23,6 +25,8 @@ import {
   stringOption
 } from "./command.ts"
 import { decisionLines } from "./devices.ts"
+
+const { texts } = cliText["messages-commands"]
 
 type RunWithDecisions = AutomationRun & { decisions?: Decision[] }
 
@@ -53,7 +57,7 @@ export const automationCommands: readonly Command[] = [
     tool: listAutomationRuns,
     options: { cursor: { type: "string" }, limit: { type: "string" } },
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => ({
-      automationId: requirePositional(positionals, 0, "automation id"),
+      automationId: requirePositional(positionals, 0, texts["automation-id"]),
       cursor: stringOption(values, "cursor"),
       limit: intOption(values, "limit")
     }),
@@ -63,7 +67,10 @@ export const automationCommands: readonly Command[] = [
         table([
           ["ID", "OUTCOME", "TRIGGER", "TRIGGERED"],
           ...runs.map((run) => [run.id, run.status, run.triggerType, when(run.triggeredAt)])
-        ]) + runs.map((run) => decisionLines(run, `Decided for run ${run.id}`)).join("")
+        ]) +
+        runs
+          .map((run) => decisionLines(run, fillText(texts["decided-for-run"], { id: run.id })))
+          .join("")
       )
     }
   },
@@ -72,8 +79,8 @@ export const automationCommands: readonly Command[] = [
     tool: getAutomationRun,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      automationId: requirePositional(positionals, 0, "automation id"),
-      runId: requirePositional(positionals, 1, "run id")
+      automationId: requirePositional(positionals, 0, texts["automation-id"]),
+      runId: requirePositional(positionals, 1, texts["run-id"])
     }),
     human: (data: unknown): string => {
       const run = data as RunWithDecisions
@@ -87,7 +94,7 @@ export const automationCommands: readonly Command[] = [
           ["lastError", dash(run.lastError)]
         ]) +
         stepLines(run.steps) +
-        decisionLines(run, `Decided for run ${run.id}`)
+        decisionLines(run, fillText(texts["decided-for-run"], { id: run.id }))
       )
     }
   },
@@ -98,17 +105,17 @@ export const automationCommands: readonly Command[] = [
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
       const stepIndex = intOption(values, "step")
       if (stepIndex === undefined) {
-        throw new CliError("--step is required")
+        throw new CliError(fillText(texts["argument-missing"], { argument: "--step" }))
       }
       return {
-        automationId: requirePositional(positionals, 0, "automation id"),
-        runId: requirePositional(positionals, 1, "run id"),
+        automationId: requirePositional(positionals, 0, texts["automation-id"]),
+        runId: requirePositional(positionals, 1, texts["run-id"]),
         stepIndex
       }
     },
     human: (data: unknown, input: Record<string, unknown>): string => {
       const step = data as AutomationRunStep
-      return `webhook step ${String(step.index)} of run ${String(input.runId)} sent again: ${step.outcome}\n`
+      return `${fillText(texts["webhook-step-resent"], { step: String(step.index), run: String(input.runId), outcome: step.outcome })}\n`
     }
   },
   {
@@ -116,13 +123,16 @@ export const automationCommands: readonly Command[] = [
     tool: testAutomation,
     options: { device: { type: "string" } },
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => ({
-      automationId: requirePositional(positionals, 0, "automation id"),
+      automationId: requirePositional(positionals, 0, texts["automation-id"]),
       deviceId: stringOption(values, "device")
     }),
     human: (data: unknown): string => {
       const test = data as AutomationTest
-      const reason = test.reason === undefined ? "" : `: ${test.reason.replace(/_/g, " ")}`
-      const verdict = test.matched ? "Would fire" : `Would not fire${reason}`
+      const verdict = test.matched
+        ? texts["would-fire"]
+        : test.reason === undefined
+          ? texts["would-not-fire"]
+          : fillText(texts["would-not-fire-because"], { reason: test.reason.replace(/_/g, " ") })
       const compared =
         test.compared.length === 0
           ? ""
@@ -140,7 +150,7 @@ export const automationCommands: readonly Command[] = [
         test.actions.length === 0
           ? ""
           : `\n${table([["ACTION"], ...test.actions.map((a) => [a.type])])}`
-      return `${verdict}\n${compared}${actions}${decisionLines(test, "Decided for this test")}`
+      return `${verdict}\n${compared}${actions}${decisionLines(test, texts["decided-for-test"])}`
     }
   },
   {
@@ -164,7 +174,7 @@ export const automationCommands: readonly Command[] = [
           ...(team
             ? [
                 (t.needs ?? []).join(", "),
-                t.usable === true ? String(t.devices?.length ?? 0) : "none can use it"
+                t.usable === true ? String(t.devices?.length ?? 0) : texts["template-unusable"]
               ]
             : [])
         ])
