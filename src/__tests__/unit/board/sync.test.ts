@@ -192,7 +192,7 @@ describe("collectProject", () => {
     expect(Buffer.from(files[1]?.bytes ?? []).toString()).toBe("print(1)")
   })
 
-  it.each(["lib/qualithm_device/pico.py", "lib/umqtt/simple.py", "lib/ssl.mpy"])(
+  it.each(["lib/qualithm_device/pico.py", "lib/qualithm_device/sensor.py"])(
     "refuses %s, where deploy installs the SDK",
     async (file) => {
       const dir = await mkdtemp(join(tmpdir(), "proj-"))
@@ -358,14 +358,26 @@ describe("syncWith", () => {
     expect(fs.files.has("/qualithm-credential.json")).toBe(true)
   })
 
+  it("removes the packages an earlier SDK release needed, and keeps a project's own", async () => {
+    const needed = ["/lib/ssl.mpy", "/lib/umqtt/simple.mpy"].map((path) => file(path, "m"))
+    const fs = new FakeFs()
+    await syncWith(fs, [file("/main.py", "a"), ...needed], false)
+    expect((await syncWith(fs, [file("/main.py", "a")], false)).removed.sort()).toEqual([
+      "/lib/ssl.mpy",
+      "/lib/umqtt/simple.mpy"
+    ])
+    const own = [file("/main.py", "a"), file("/lib/umqtt/robust.py", "r")]
+    await syncWith(fs, own, false)
+    expect((await syncWith(fs, own, false)).removed).toEqual([])
+  })
+
   it("clears anything in the SDK's folders that isn't the SDK, such as a shadowing .py", async () => {
     const fs = new FakeFs()
     fs.files.set("/lib/qualithm_device/pico.py", new Uint8Array([1]))
-    fs.files.set("/lib/umqtt/robust.mpy", new Uint8Array([1]))
     fs.files.set("/lib/sensor.py", new Uint8Array([1]))
     const sdk = file("/lib/qualithm_device/pico.mpy", "m")
     const result = await syncWith(fs, [file("/main.py", "a"), sdk], false)
-    expect(result.removed).toEqual(["/lib/qualithm_device/pico.py", "/lib/umqtt/robust.mpy"])
+    expect(result.removed).toEqual(["/lib/qualithm_device/pico.py"])
     expect([...fs.files.keys()].sort()).toEqual([
       MANIFEST,
       "/lib/qualithm_device/pico.mpy",
