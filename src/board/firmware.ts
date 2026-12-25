@@ -3,11 +3,10 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** A MicroPython build pinned by its checksum. */
 export type Firmware = {

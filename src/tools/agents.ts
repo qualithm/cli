@@ -1,4 +1,3 @@
-import { cliText } from "../_hub/cli-text.ts"
 import {
   type AgentHost,
   type AgentsResult,
@@ -7,10 +6,10 @@ import {
   disconnectAgents
 } from "../agents/connect.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { defineTool, dryRunInput, type Tool } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
 
 /**
  * Fails the call when any agent failed, keeping every agent's report in the envelope's `data`.

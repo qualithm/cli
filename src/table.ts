@@ -1,7 +1,6 @@
-import { cliText } from "./_hub/cli-text.ts"
-import { fillText } from "./text.ts"
+import { fillText, textsOf } from "./text.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 /**
  * Renders rows as left-aligned columns separated by two spaces, header first.
  *

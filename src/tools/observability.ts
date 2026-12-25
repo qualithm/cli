@@ -8,7 +8,10 @@ import {
 } from "@qualithm/platform"
 import { z } from "zod"
 
+import { fillText, textsOf } from "../text.ts"
 import { defineTool, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** How long `stream_events` reads when no timeout is given. */
 export const DEFAULT_STREAM_TIMEOUT_MS = 5000
@@ -94,22 +97,17 @@ export const getTelemetry = defineTool({
   mutating: false,
   operations: ["listTelemetry"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device the readings come from"),
-    metric: z.string().min(1).describe("metric name to read"),
-    from: z.iso.datetime({ offset: true }).describe("range start, RFC 3339, inclusive"),
-    to: z.iso.datetime({ offset: true }).describe("range end, RFC 3339, exclusive"),
+    deviceId: z.string().min(1).describe(inputs["get-telemetry-device-id"]),
+    metric: z.string().min(1).describe(inputs["get-telemetry-metric"]),
+    from: z.iso.datetime({ offset: true }).describe(inputs["get-telemetry-from"]),
+    to: z.iso.datetime({ offset: true }).describe(inputs["get-telemetry-to"]),
     bucketSeconds: z
       .number()
       .int()
       .min(0)
       .optional()
-      .describe("bucket width in seconds; 0 uses the server default"),
-    bucket: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("deprecated: use bucketSeconds, which this is the old name of"),
+      .describe(inputs["get-telemetry-bucket-seconds"]),
+    bucket: z.number().int().min(0).optional().describe(inputs["get-telemetry-bucket"]),
     // Lowercased before the enum check, so `AVG` reads as `avg` and anything else is refused here.
     agg: z
       .string()
@@ -117,14 +115,11 @@ export const getTelemetry = defineTool({
       .pipe(z.enum(ListTelemetryAggEnum))
       .optional()
       .describe(
-        `bucket aggregate, one of ${Object.values(ListTelemetryAggEnum).join(", ")}; default avg`
+        fillText(inputs["get-telemetry-agg"], {
+          aggregates: Object.values(ListTelemetryAggEnum).join(", ")
+        })
       ),
-    fillLocf: z
-      .boolean()
-      .optional()
-      .describe(
-        "fill empty buckets: count and sum with 0, delta and rate with null, the rest with the last value before them"
-      )
+    fillLocf: z.boolean().optional().describe(inputs["get-telemetry-fill-locf"])
   },
   run: async (session, input) => {
     const { deviceId, metric, from, to, agg, fillLocf } = input
@@ -150,18 +145,8 @@ export const streamEvents = defineTool({
   mutating: false,
   operations: ["streamEvents"],
   input: {
-    limit: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("maximum number of events to read; 0 reads a single event"),
-    timeoutMs: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("give up after this many milliseconds; 0 uses a 5s default")
+    limit: z.number().int().min(0).optional().describe(inputs["stream-events-limit"]),
+    timeoutMs: z.number().int().min(0).optional().describe(inputs["stream-events-timeout-ms"])
   },
   run: async (session, input) => {
     const limit = input.limit === undefined || input.limit === 0 ? 1 : input.limit

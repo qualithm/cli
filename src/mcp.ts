@@ -2,14 +2,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js"
 import { z } from "zod"
 
-import { cliText } from "./_hub/cli-text.ts"
 import { CliError, failure, type Result, success } from "./envelope.ts"
 import type { Session } from "./platform.ts"
-import { fillText } from "./text.ts"
+import { fillText, textsOf } from "./text.ts"
 import { TOOLS } from "./tools/index.ts"
 import type { Tool } from "./tools/tool.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** Builds the platform session one call runs on. */
 export type SessionFactory = (dryRun: boolean) => Session

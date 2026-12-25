@@ -1,7 +1,10 @@
 import { EnrollmentsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists the team's one-time claim codes. */
 export const listEnrollments = defineTool({
@@ -22,14 +25,14 @@ export const createEnrollment = defineTool({
   mutating: true,
   operations: ["createEnrollment"],
   input: {
-    scopeId: z.string().min(1).describe("id of the scope the device joins"),
-    label: z.string().optional().describe("human-readable label for the claim code"),
+    scopeId: z.string().min(1).describe(inputs["create-enrollment-scope-id"]),
+    label: z.string().optional().describe(inputs["create-enrollment-label"]),
     expiresInMinutes: z
       .number()
       .int()
       .positive()
       .optional()
-      .describe("lifetime in minutes; the server default is 1440"),
+      .describe(inputs["create-enrollment-expires-in-minutes"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -54,7 +57,7 @@ export const revokeEnrollment = defineTool({
   mutating: true,
   operations: ["deleteEnrollment"],
   input: {
-    enrollmentId: z.string().min(1).describe("id of the claim code to revoke"),
+    enrollmentId: z.string().min(1).describe(inputs["revoke-enrollment-enrollment-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {

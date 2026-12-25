@@ -4,10 +4,10 @@ import { cliText } from "../_hub/cli-text.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
 import { currentTarget, MAIN_PACKAGE, type Target } from "../release/packages.ts"
 import { type RegistryFetch, upgrade, type UpgradeIo } from "../release/upgrade.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { VERSION } from "../version.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** Where `qualithm upgrade` writes and what it acts on; tests pass their own. */
 export type UpgradeCommandIo = {

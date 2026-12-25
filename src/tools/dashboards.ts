@@ -1,12 +1,14 @@
 import { DashboardsApi, GetSharedDashboardTelemetryWindowEnum } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { dashboardWidgets } from "./definition.ts"
 import { DEFAULT_STREAM_TIMEOUT_MS, readEvents } from "./observability.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 
-const dashboardId = (what: string): z.ZodString =>
-  z.string().min(1).describe(`id of the dashboard ${what}`)
+const inputs = textsOf("messages-tool-inputs")
+
+const dashboardId = (description: string): z.ZodString => z.string().min(1).describe(description)
 
 // The SDK's models check each widget's fields; the platform validates their values.
 const widgets = (
@@ -37,13 +39,9 @@ export const createDashboard = defineTool({
   mutating: true,
   operations: ["createDashboard"],
   input: {
-    name: z.string().min(1).describe("dashboard name"),
-    scopeId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("id of the scope to bind the dashboard to; omit for team-wide"),
-    payload: widgets("ordered widget array; omit for an empty dashboard"),
+    name: z.string().min(1).describe(inputs["create-dashboard-name"]),
+    scopeId: z.string().min(1).optional().describe(inputs["create-dashboard-scope-id"]),
+    payload: widgets(inputs["create-dashboard-payload"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -66,7 +64,7 @@ export const getDashboard = defineTool({
   name: "get_dashboard",
   mutating: false,
   operations: ["getDashboard"],
-  input: { dashboardId: dashboardId("to fetch") },
+  input: { dashboardId: dashboardId(inputs["get-dashboard-dashboard-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -82,10 +80,10 @@ export const updateDashboard = defineTool({
   mutating: true,
   operations: ["updateDashboard"],
   input: {
-    dashboardId: dashboardId("to update"),
-    name: z.string().min(1).optional().describe("new dashboard name"),
-    scopeId: z.string().min(1).optional().describe("new scope id to bind the dashboard to"),
-    payload: widgets("new ordered widget array"),
+    dashboardId: dashboardId(inputs["update-dashboard-dashboard-id"]),
+    name: z.string().min(1).optional().describe(inputs["update-dashboard-name"]),
+    scopeId: z.string().min(1).optional().describe(inputs["update-dashboard-scope-id"]),
+    payload: widgets(inputs["update-dashboard-payload"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -109,7 +107,7 @@ export const deleteDashboard = defineTool({
   name: "delete_dashboard",
   mutating: true,
   operations: ["deleteDashboard"],
-  input: { dashboardId: dashboardId("to delete"), ...dryRunInput },
+  input: { dashboardId: dashboardId(inputs["delete-dashboard-dashboard-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client
@@ -137,7 +135,7 @@ export const shareDashboard = defineTool({
   name: "share_dashboard",
   mutating: true,
   operations: ["createDashboardShare"],
-  input: { dashboardId: dashboardId("to share"), ...dryRunInput },
+  input: { dashboardId: dashboardId(inputs["share-dashboard-dashboard-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -164,12 +162,8 @@ export const setDashboardEmbedSites = defineTool({
   mutating: true,
   operations: ["updateDashboardShare"],
   input: {
-    dashboardId: dashboardId("whose share link to change"),
-    sites: z
-      .array(z.string().min(1))
-      .describe(
-        "each site's exact address, such as https://www.example.com, with no path or wildcard; http only for localhost"
-      ),
+    dashboardId: dashboardId(inputs["set-dashboard-embed-sites-dashboard-id"]),
+    sites: z.array(z.string().min(1)).describe(inputs["set-dashboard-embed-sites-sites"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -188,7 +182,7 @@ export const getDashboardShare = defineTool({
   name: "get_dashboard_share",
   mutating: false,
   operations: ["getDashboardShare"],
-  input: { dashboardId: dashboardId("whose share link to read") },
+  input: { dashboardId: dashboardId(inputs["get-dashboard-share-dashboard-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -203,7 +197,7 @@ export const unshareDashboard = defineTool({
   name: "unshare_dashboard",
   mutating: true,
   operations: ["deleteDashboardShare"],
-  input: { dashboardId: dashboardId("to stop sharing"), ...dryRunInput },
+  input: { dashboardId: dashboardId(inputs["unshare-dashboard-dashboard-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client
@@ -214,7 +208,7 @@ export const unshareDashboard = defineTool({
 })
 
 const shareToken = {
-  token: z.string().min(1).describe("the share link's token, as share_dashboard returned it")
+  token: z.string().min(1).describe(inputs["share-token-token"])
 }
 
 /**
@@ -275,11 +269,11 @@ export const getSharedDashboardTelemetry = defineTool({
   operations: ["getSharedDashboardTelemetry"],
   input: {
     ...shareToken,
-    deviceId: z.string().min(1).describe("a device the dashboard shows"),
-    metric: z.string().min(1).describe("a metric the dashboard reads from that device"),
+    deviceId: z.string().min(1).describe(inputs["get-shared-dashboard-telemetry-device-id"]),
+    metric: z.string().min(1).describe(inputs["get-shared-dashboard-telemetry-metric"]),
     window: z
       .enum(Object.values(GetSharedDashboardTelemetryWindowEnum) as [string, ...string[]])
-      .describe("how far back to read: 1h, 24h, 7d or 30d")
+      .describe(inputs["get-shared-dashboard-telemetry-window"])
   },
   run: async (session, input) => {
     const { data } = await session.client.api(DashboardsApi).getSharedDashboardTelemetry(
@@ -315,18 +309,8 @@ export const streamSharedDashboardEvents = defineTool({
   operations: ["streamSharedDashboardEvents"],
   input: {
     ...shareToken,
-    limit: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("maximum number of events to read; 0 reads a single event"),
-    timeoutMs: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("give up after this many milliseconds; 0 uses a 5s default")
+    limit: z.number().int().min(0).optional().describe(inputs["stream-events-limit"]),
+    timeoutMs: z.number().int().min(0).optional().describe(inputs["stream-events-timeout-ms"])
   },
   run: async (session, input) => {
     const limit = input.limit === undefined || input.limit === 0 ? 1 : input.limit

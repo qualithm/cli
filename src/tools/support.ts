@@ -4,8 +4,11 @@ import { SupportApi } from "@qualithm/platform"
 import { z } from "zod"
 
 import type { Session } from "../platform.ts"
+import { textsOf } from "../text.ts"
 import { VERSION } from "../version.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** What a ticket is about, as the API names it. */
 export const TICKET_CATEGORIES = [
@@ -151,8 +154,8 @@ export function ticketDiagnostics(
 
 const diagnosticText = z.string().min(1).max(200)
 const diagnosticList = z.array(diagnosticText).max(MAX_DIAGNOSTIC_ITEMS)
-const ticketId = z.string().min(1).describe("id of the ticket")
-const knownProblemId = z.string().min(1).describe("id of the known problem")
+const ticketId = z.string().min(1).describe(inputs["ticket-id"])
+const knownProblemId = z.string().min(1).describe(inputs["known-problem-id"])
 const message = z.string().min(1).max(10_000)
 
 /** Opens a support ticket with diagnostics attached. */
@@ -161,27 +164,17 @@ export const openSupportTicket = defineTool({
   mutating: true,
   operations: ["openSupportTicket"],
   input: {
-    subject: z.string().min(1).max(200).describe("one line on what fails"),
-    message: message.describe("what you did, what happened and what you expected"),
-    category: z.enum(TICKET_CATEGORIES).optional().describe("what it is about; other when absent"),
-    severity: z
-      .enum(TICKET_SEVERITIES)
+    subject: z.string().min(1).max(200).describe(inputs["open-support-ticket-subject"]),
+    message: message.describe(inputs["open-support-ticket-message"]),
+    category: z.enum(TICKET_CATEGORIES).optional().describe(inputs["open-support-ticket-category"]),
+    severity: z.enum(TICKET_SEVERITIES).optional().describe(inputs["open-support-ticket-severity"]),
+    errorCodes: diagnosticList.optional().describe(inputs["open-support-ticket-error-codes"]),
+    requestIds: diagnosticList.optional().describe(inputs["open-support-ticket-request-ids"]),
+    sdkVersion: diagnosticText.optional().describe(inputs["open-support-ticket-sdk-version"]),
+    firmwareVersion: diagnosticText
       .optional()
-      .describe("how bad it is; question when absent. Known error codes set it instead"),
-    errorCodes: diagnosticList
-      .optional()
-      .describe("API error codes you hit, most recent first, before the recent failures"),
-    requestIds: diagnosticList.optional().describe("request IDs of the failed requests"),
-    sdkVersion: diagnosticText
-      .optional()
-      .describe("the SDK and version your code runs; this server's version when absent"),
-    firmwareVersion: diagnosticText.optional().describe("the device's firmware version"),
-    attachRecent: z
-      .boolean()
-      .optional()
-      .describe(
-        "attach the recent failures; true when absent. False for a ticket they have nothing to do with"
-      ),
+      .describe(inputs["open-support-ticket-firmware-version"]),
+    attachRecent: z.boolean().optional().describe(inputs["open-support-ticket-attach-recent"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -223,10 +216,7 @@ export const listSupportTickets = defineTool({
   mutating: false,
   operations: ["listSupportTickets"],
   input: {
-    status: z
-      .enum(TICKET_STATUSES)
-      .optional()
-      .describe("only tickets in this status; pending waits on you"),
+    status: z.enum(TICKET_STATUSES).optional().describe(inputs["list-support-tickets-status"]),
     ...pageInput
   },
   run: async (session, input) =>
@@ -260,7 +250,11 @@ export const replySupportTicket = defineTool({
   name: "reply_support_ticket",
   mutating: true,
   operations: ["addSupportTicketMessage"],
-  input: { ticketId, message: message.describe("the reply"), ...dryRunInput },
+  input: {
+    ticketId,
+    message: message.describe(inputs["reply-support-ticket-message"]),
+    ...dryRunInput
+  },
   run: async (session, input) =>
     data(
       await support(session).addSupportTicketMessageRaw({
@@ -295,13 +289,13 @@ export const listKnownProblems = defineTool({
   input: {
     errorCode: z
       .string()
-      .regex(/^[a-z][a-z0-9_]{0,63}$/, "error code is lowercase snake_case")
+      .regex(/^[a-z][a-z0-9_]{0,63}$/, inputs["error-code-invalid"])
       .optional()
-      .describe("only known problems that explain this API error code"),
+      .describe(inputs["list-known-problems-error-code"]),
     status: z
       .enum(KNOWN_PROBLEM_STATUSES)
       .optional()
-      .describe("open, or resolved once the fix is deployed"),
+      .describe(inputs["list-known-problems-status"]),
     ...pageInput
   },
   run: async (session, input) =>

@@ -1,9 +1,8 @@
 import type { CreatedDashboardShare, DashboardPage, DashboardShare } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   listDashboards,
   setDashboardEmbedSites,
@@ -18,7 +17,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 function sitesInput({ values, positionals }: ParsedArgs): Record<string, unknown> {
   const dashboardId = requirePositional(positionals, 0, texts["dashboard-id"])

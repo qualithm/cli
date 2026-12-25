@@ -1,7 +1,10 @@
 import { CapabilitiesApi, CommandsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists command deliveries for a device. */
 export const listDeviceCommands = defineTool({
@@ -9,7 +12,7 @@ export const listDeviceCommands = defineTool({
   mutating: false,
   operations: ["listDeviceCommands"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device to list commands for"),
+    deviceId: z.string().min(1).describe(inputs["list-device-commands-device-id"]),
     ...pageInput
   },
   run: async (session, input) => {
@@ -25,8 +28,8 @@ export const getDeviceCommand = defineTool({
   mutating: false,
   operations: ["getDeviceCommand"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device the command was sent to"),
-    commandId: z.string().min(1).describe("id of the command, as send_device_command returned it")
+    deviceId: z.string().min(1).describe(inputs["get-device-command-device-id"]),
+    commandId: z.string().min(1).describe(inputs["get-device-command-command-id"])
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
@@ -43,13 +46,10 @@ export const sendDeviceCommand = defineTool({
   mutating: true,
   operations: ["createDeviceCommand"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device to command"),
-    capability: z.string().min(1).describe("key of the declared capability to invoke"),
-    value: z
-      .unknown()
-      .optional()
-      .describe("command value; required for every commandable capability type except trigger"),
-    dedupKey: z.string().min(1).describe("caller-owned idempotency key for the command"),
+    deviceId: z.string().min(1).describe(inputs["send-device-command-device-id"]),
+    capability: z.string().min(1).describe(inputs["send-device-command-capability"]),
+    value: z.unknown().optional().describe(inputs["send-device-command-value"]),
+    dedupKey: z.string().min(1).describe(inputs["send-device-command-dedup-key"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -73,7 +73,7 @@ export const getDeviceCapabilities = defineTool({
   name: "get_device_capabilities",
   mutating: false,
   operations: ["listDeviceCapabilities"],
-  input: { deviceId: z.string().min(1).describe("id of the device to list capabilities for") },
+  input: { deviceId: z.string().min(1).describe(inputs["get-device-capabilities-device-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client

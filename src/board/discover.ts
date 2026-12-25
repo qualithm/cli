@@ -3,11 +3,10 @@ import { readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** A USB serial port the OS reports, with the USB identity of the device behind it. */
 export type SerialInfo = {

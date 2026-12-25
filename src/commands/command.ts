@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import type { Tool } from "../tools/tool.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** A flag a command adds to the common ones; values are parsed as strings or booleans. */
 export type OptionSpec = { type: "string" | "boolean" }

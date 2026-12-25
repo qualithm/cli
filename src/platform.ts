@@ -4,11 +4,11 @@ import { dirname, join } from "node:path"
 
 import { DEFAULT_BASE_URL, PlatformClient, TeamsApi } from "@qualithm/platform"
 
-import { cliText } from "./_hub/cli-text.ts"
 import { LOG_IN_AGAIN } from "./auth/oauth.ts"
 import { CliError, DryRunError } from "./envelope.ts"
+import { textsOf } from "./text.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** The `fetch` signature the platform client sends requests with. */
 export type FetchAPI = (input: string | URL | Request, init?: RequestInit) => Promise<Response>

@@ -19,9 +19,9 @@ import {
 import type { CredentialStore } from "../auth/store.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
 import type { FetchAPI, Session } from "../platform.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** What `qualithm login`, `logout` and `whoami` reach for; tests pass their own. */
 export type AuthIo = {

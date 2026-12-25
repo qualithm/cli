@@ -1,12 +1,11 @@
 import { chmod } from "node:fs/promises"
 import { join } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** A host a virtual device runs on, as the runtime's release names it. */
 export type RuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-arm64" | "linux-x64"

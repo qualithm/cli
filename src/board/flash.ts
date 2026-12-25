@@ -1,9 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { sameSerial } from "./discover.ts"
 import {
   type BeforeErase,
@@ -27,7 +26,7 @@ import { type Board, enterBootsel, listBoards, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import type { ControlSerialPort, SerialPort } from "./serial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** What flashing reaches for; the real machine by default. */
 export type FlashConfig = {

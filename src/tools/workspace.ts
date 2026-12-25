@@ -7,11 +7,12 @@ import {
 } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
 const capabilityTypes = Object.values(ListCapabilitiesTypeEnum) as [
   ListCapabilitiesTypeEnum,
@@ -37,12 +38,9 @@ export const listCapabilities = defineTool({
   operations: ["listCapabilities"],
   input: {
     ...pageInput,
-    type: z
-      .enum(capabilityTypes)
-      .optional()
-      .describe("filter by capability type: onoff, range, enum, trigger, or sensor"),
-    tag: z.string().min(1).optional().describe("filter by capability tag"),
-    key: z.string().min(1).optional().describe("filter by capability key")
+    type: z.enum(capabilityTypes).optional().describe(inputs["list-capabilities-type"]),
+    tag: z.string().min(1).optional().describe(inputs["list-capabilities-tag"]),
+    key: z.string().min(1).optional().describe(inputs["list-capabilities-key"])
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
@@ -59,17 +57,9 @@ export const updateCapability = defineTool({
   mutating: true,
   operations: ["updateCapability"],
   input: {
-    capabilityId: z.string().min(1).describe("id of the capability to update"),
-    name: z
-      .string()
-      .min(1)
-      .nullable()
-      .optional()
-      .describe("new display name; null clears it, so the capability shows its key"),
-    tags: z
-      .array(z.string().min(1))
-      .optional()
-      .describe("the capability's tags, replacing the current set; [] clears them"),
+    capabilityId: z.string().min(1).describe(inputs["update-capability-capability-id"]),
+    name: z.string().min(1).nullable().optional().describe(inputs["update-capability-name"]),
+    tags: z.array(z.string().min(1)).optional().describe(inputs["update-capability-tags"]),
     ...dryRunInput
   },
   run: async (session, input) => {

@@ -13,7 +13,7 @@ import { VIRTUAL_PREFIX } from "../core/virtual.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "../envelope.ts"
 import { callTool, type SessionFactory } from "../mcp.ts"
 import { dash, table } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { boardTools, type ConsoleReply, type ReportedBoard, tail } from "../tools/boards.ts"
 import { type Ask, type Provisioned, terminalWifi, type WifiLookup } from "../tools/provision.ts"
 import type { Decision } from "../tools/receipt.ts"
@@ -21,7 +21,7 @@ import { terminalAsk } from "./ask.ts"
 import { intOption, stringOption } from "./command.ts"
 import { decisionLines } from "./devices.ts"
 
-const { texts } = cliText["messages-board-commands"]
+const texts = textsOf("messages-board-commands")
 
 /** Where `qualithm board` writes and what it talks to; tests pass their own. */
 export type BoardIo = {

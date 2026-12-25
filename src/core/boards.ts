@@ -1,4 +1,3 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "../board/discover.ts"
 import {
   type BeforeErase,
@@ -40,10 +39,10 @@ import {
   type SyncResult
 } from "../board/sync.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { type LogPage, released, Taps } from "./taps.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /** A board the core acted on. */
 export type BoardRef = { port: string; serialNumber?: string }

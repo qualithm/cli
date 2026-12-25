@@ -1,11 +1,10 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { sameSerial } from "../board/discover.ts"
 import type { Board } from "../board/pico.ts"
 import type { SerialPort } from "../board/serial.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /** A piece of a board's output, numbered in the order it arrived. */
 export type LogChunk = { seq: number; at_ms: number; text: string }

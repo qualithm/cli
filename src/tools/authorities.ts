@@ -1,7 +1,10 @@
 import { AuthoritiesApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists the team's device certificate authorities. */
 export const listAuthorities = defineTool({
@@ -22,11 +25,8 @@ export const createAuthority = defineTool({
   mutating: true,
   operations: ["createAuthority"],
   input: {
-    name: z.string().min(1).describe("human-readable authority name"),
-    kind: z
-      .enum(["platform"])
-      .default("platform")
-      .describe("platform, the only kind: Qualithm generates the authority and holds its key"),
+    name: z.string().min(1).describe(inputs["create-authority-name"]),
+    kind: z.enum(["platform"]).default("platform").describe(inputs["create-authority-kind"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -45,7 +45,7 @@ export const revokeAuthority = defineTool({
   mutating: true,
   operations: ["deleteAuthority"],
   input: {
-    authorityId: z.string().min(1).describe("id of the authority to revoke"),
+    authorityId: z.string().min(1).describe(inputs["revoke-authority-authority-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
