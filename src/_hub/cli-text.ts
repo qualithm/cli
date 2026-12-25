@@ -495,8 +495,7 @@ export const cliText = {
       "create-automation-payload":
         "automation document: trigger plus ordered condition/action chain; exclusive with template",
       "create-automation-scope-id": "id of the scope to bind the automation to; omit for team-wide",
-      "create-automation-template":
-        "id of the catalogue template to expand; exclusive with payload",
+      "create-automation-template": "id of the catalog template to expand; exclusive with payload",
       "create-automation-trigger-secret-automation-id":
         "id of the automation to create a trigger secret for",
       "create-credential-device-id": "id of the device to create a credential for",
@@ -570,7 +569,7 @@ export const cliText = {
       "known-problem-id": "id of the known problem",
       "list-automation-runs-automation-id": "id of the automation to list runs for",
       "list-automation-templates-device-id":
-        "id of a device whose declared capabilities filter the catalogue; omit for the team's",
+        "id of a device whose declared capabilities filter the catalog; omit for the team's",
       "list-capabilities-key": "filter by capability key",
       "list-capabilities-tag": "filter by capability tag",
       "list-capabilities-type": "filter by capability type: onoff, range, enum, trigger, or sensor",
@@ -643,7 +642,7 @@ export const cliText = {
       "test-automation-payload": "the draft's trigger+chain document; exclusive with template",
       "test-automation-scope-id": "the draft's scope id; omit for team-wide",
       "test-automation-template":
-        "id of the catalogue template the draft expands; exclusive with payload",
+        "id of the catalog template the draft expands; exclusive with payload",
       "ticket-id": "id of the ticket",
       "timeout-input-timeout-seconds":
         "how long to wait before failing with code timeout; default 300",
@@ -776,7 +775,7 @@ export const cliText = {
     perspectives: ["product", "marketing"],
     texts: {
       create_automation:
-        "Create an automation from a full trigger+chain payload, or from a catalogue template with slot values.",
+        "Create an automation from a full trigger+chain payload, or from a catalog template with slot values.",
       create_automation_trigger_secret:
         "Create a webhook trigger secret for an automation. The URL and secret are returned once.",
       delete_automation: "Delete an automation by id.",
@@ -785,7 +784,7 @@ export const cliText = {
         "Fetch one run of an automation by id, with its outcome and each step's: pending until the chain has run. A failed webhook step can be sent again with redeliver_webhook.",
       list_automation_runs: "List execution summaries for an automation.",
       list_automation_templates:
-        "List the automation template catalogue. Without deviceId, the team's whole catalogue: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
+        "List the automation template catalog. Without deviceId, the team's whole catalog: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
       list_automations: "List automations for the token's team.",
       redeliver_webhook:
         "Send a run's failed webhook step again, with the same body and idempotency key, to the step's current URL. The step is pending until the delivery settles; read it with get_automation_run. A failed delivery can be sent again for 7 days.",
