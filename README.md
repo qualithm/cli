@@ -139,19 +139,21 @@ qualithm agents connect
 
 This registers `qualithm mcp` with every agent installed on this computer:
 
-| Agent             | Where the entry goes                                       |
-| ----------------- | ---------------------------------------------------------- |
-| Claude desktop    | `claude_desktop_config.json`                               |
-| Claude Code       | `claude mcp add --scope user`                              |
-| Codex CLI and app | `codex mcp add`, or `~/.codex/config.toml` without the CLI |
-| VS Code (Copilot) | the user `mcp.json`, beside VS Code's `settings.json`      |
-| Cursor            | `~/.cursor/mcp.json`                                       |
-| Antigravity       | `~/.gemini/config/mcp_config.json`                         |
-| Gemini CLI        | `~/.gemini/settings.json`                                  |
-| Kiro              | `~/.kiro/settings/mcp.json`                                |
-| Kimi Code CLI     | `~/.kimi-code/mcp.json`                                    |
-| Copilot CLI       | `~/.copilot/mcp-config.json`                               |
-| Zed               | `context_servers` in Zed's `settings.json`, comments kept  |
+| Agent                         | Where the entry goes                                       |
+| ----------------------------- | ---------------------------------------------------------- |
+| Claude desktop                | `claude_desktop_config.json`                               |
+| Claude Code                   | `claude mcp add --scope user`                              |
+| ChatGPT desktop and Codex CLI | `codex mcp add`, or `~/.codex/config.toml` without the CLI |
+| VS Code (Copilot)             | the user `mcp.json`, beside VS Code's `settings.json`      |
+| Grok Build (formerly Cursor)  | `~/.cursor/mcp.json`                                       |
+| Antigravity and its CLI       | `~/.gemini/config/mcp_config.json`                         |
+| Kiro                          | `~/.kiro/settings/mcp.json`                                |
+| Kimi Code CLI                 | `~/.kimi-code/mcp.json`                                    |
+| Copilot CLI                   | `~/.copilot/mcp-config.json`                               |
+| Zed                           | `context_servers` in Zed's `settings.json`, comments kept  |
+
+ChatGPT desktop is found on macOS. An older ChatGPT app doesn't read that file, so it is reported as
+not installed: update it, then run this again.
 
 Each gets one MCP server named `qualithm` that starts this `qualithm` by its absolute path. No token
 is written to any config: the server uses your `qualithm login` sign-in. Running it again changes
