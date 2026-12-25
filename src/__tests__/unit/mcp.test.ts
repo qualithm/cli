@@ -94,6 +94,19 @@ describe("tool registry conformance", () => {
       destructiveHint: false,
       idempotentHint: true
     })
+    // Sharing again replaces the live link, and neither tool can bring the old one back.
+    expect(byName.get("share_dashboard")).toMatchObject({
+      destructiveHint: true,
+      idempotentHint: false
+    })
+    expect(byName.get("unshare_dashboard")).toMatchObject({
+      destructiveHint: true,
+      idempotentHint: true
+    })
+    expect(byName.get("set_dashboard_embed_sites")).toMatchObject({
+      destructiveHint: false,
+      idempotentHint: true
+    })
     expect(byName.get("connect_agents")).toMatchObject({ idempotentHint: true })
     expect(byName.get("close_support_ticket")).toMatchObject({ idempotentHint: true })
     expect(byName.get("subscribe_known_problem")).toMatchObject({ idempotentHint: true })
@@ -174,7 +187,7 @@ describe("a team's spent write cap", () => {
     const res = await client.callTool({ name: "revoke_api_token", arguments: { tokenId: "tok_1" } })
     expect(res.isError).toBe(true)
     expect(res.content).toEqual([
-      { type: "text", text: "rate_limited: team write rate exceeded: retry after 3s" }
+      { type: "text", text: "team_write_limited: team write rate exceeded: retry after 3s" }
     ])
   })
 })

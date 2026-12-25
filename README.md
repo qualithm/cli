@@ -131,6 +131,30 @@ qualithm board reconnect --serial <serial-number>
 `qualithm board list` shows each board's serial number. An agent does the same through the
 `release_board` and `reconnect_board` tools.
 
+### Share a dashboard and embed it in your site
+
+Create a share link, then name every site that may show it. Browsers refuse the embed on any other
+site:
+
+```bash
+qualithm dashboard list
+qualithm dashboard share <dashboard-id>    # prints the link and the embed code, once
+qualithm dashboard embed <dashboard-id> --site https://www.example.com
+```
+
+`--site` takes several sites separated by commas, and replaces the whole list. Each one is an exact
+address, with no path or wildcard. Sharing again replaces the link: the old link and its embed code
+stop working, and the sites stay.
+
+```bash
+qualithm dashboard embed <dashboard-id> --clear    # no site can embed it; the link still works
+qualithm dashboard unshare <dashboard-id>          # end the link and every embed
+```
+
+An agent does the same through the `share_dashboard`, `set_dashboard_embed_sites` and
+`unshare_dashboard` tools. [Embed a dashboard](https://docs.qualithm.com/embed-dashboards) has the
+plan embedding needs, and what to check when a dashboard doesn't appear.
+
 ### Connect your agent
 
 ```bash
