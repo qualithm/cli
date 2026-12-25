@@ -1,5 +1,9 @@
+import { cliText } from "../_hub/cli-text.ts"
+import { fillText } from "../text.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { ProjectFile } from "./sync.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** One file of the device SDK, pinned by its checksum. */
 export type SdkFile = {
@@ -94,12 +98,16 @@ export async function loadSdk(
   sdk: Sdk = DEVICE_SDK,
   config: FirmwareConfig = defaultFirmwareConfig
 ): Promise<ProjectFile[]> {
-  const label = `Qualithm Device SDK ${sdk.version}`
   return Promise.all(
     sdk.files.map(async (file) => ({
       path: file.path,
       bytes: await loadPinned(
-        { label: `${label} (${file.path})`, url: file.url, sha256: file.sha256, ext: ".mpy" },
+        {
+          label: fillText(texts["sdk-file"], { version: sdk.version, path: file.path }),
+          url: file.url,
+          sha256: file.sha256,
+          ext: ".mpy"
+        },
         config
       )
     }))

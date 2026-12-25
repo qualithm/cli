@@ -1,7 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { sameSerial } from "./discover.ts"
 import {
   type BeforeErase,
@@ -24,6 +26,8 @@ import {
 import { type Board, enterBootsel, listBoards, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import type { ControlSerialPort, SerialPort } from "./serial.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** What flashing reaches for; the real machine by default. */
 export type FlashConfig = {
@@ -76,7 +80,7 @@ export async function copyToDrive(drive: string, bytes: Uint8Array): Promise<voi
       return
     }
     const reason = error instanceof Error ? error.message : String(error)
-    throw new CliError(`copy MicroPython onto ${drive}: ${reason}`, "error")
+    throw new CliError(fillText(texts["copy-failed"], { drive, reason }), "error")
   }
 }
 
@@ -123,7 +127,10 @@ export function pickBoard(boards: Board[], serialNumber: string | undefined): Bo
       (b) => b.serialNumber !== undefined && sameSerial(b.serialNumber, serialNumber)
     )
     if (board === undefined) {
-      throw new CliError(`no board with serial number ${serialNumber} is plugged in`, "not_found")
+      throw new CliError(
+        fillText(texts["board-not-plugged-in"], { serial: serialNumber }),
+        "not_found"
+      )
     }
     return board
   }
@@ -134,16 +141,10 @@ export function pickBoard(boards: Board[], serialNumber: string | undefined): Bo
   }
   const [only, ...others] = boards
   if (only === undefined) {
-    throw new CliError(
-      "no board found: plug in an ESP32, or a Pico 2 W holding BOOTSEL if it has never been flashed",
-      "not_found"
-    )
+    throw new CliError(texts["no-board"], "not_found")
   }
   if (others.length > 0) {
-    throw new CliError(
-      `${String(boards.length)} boards are plugged in: name one by its serial number`,
-      "usage"
-    )
+    throw new CliError(fillText(texts["several-boards"], { count: String(boards.length) }), "usage")
   }
   return only
 }
@@ -197,7 +198,7 @@ export async function flashMicroPython(
   const board = pickBoard(boards, serialNumber)
   if (isEsp32(board)) {
     if (config.esp32 === undefined) {
-      throw new CliError("flashing an ESP32 isn't set up here", "error")
+      throw new CliError(texts["esp32-flash-missing"], "error")
     }
     return flashEsp32(config.esp32, board, beforeErase)
   }
@@ -209,8 +210,7 @@ export async function flashMicroPython(
     serial = board.serialNumber
     await withPort(config, board.port, async (port) => enterBootsel(port, config.repl))
     // On macOS the drive can fail to mount until the board is plugged in again.
-    const late =
-      "the board restarted into BOOTSEL but no drive appeared: unplug it, plug it back in, and flash again"
+    const late = texts["no-bootsel-drive"]
     drive = await waitFor(config, late, (boards) => {
       const found = boards.find(
         (b) =>
@@ -229,17 +229,14 @@ export async function flashMicroPython(
     boards.flatMap((b) => (b.state === "micropython" && b !== board ? [b.port] : []))
   )
   await config.copy(drive, bytes)
-  const back = await waitFor(
-    config,
-    "the board didn't restart running MicroPython in time",
-    (boards) =>
-      boards.find(
-        (b): b is Running =>
-          b.state === "micropython" &&
-          (serial === undefined
-            ? !before.has(b.port)
-            : b.serialNumber !== undefined && sameSerial(b.serialNumber, serial))
-      )
+  const back = await waitFor(config, texts["not-running-micropython"], (boards) =>
+    boards.find(
+      (b): b is Running =>
+        b.state === "micropython" &&
+        (serial === undefined
+          ? !before.has(b.port)
+          : b.serialNumber !== undefined && sameSerial(b.serialNumber, serial))
+    )
   )
   const reply = await withPort(config, back.port, async (port) =>
     runCode(port, "import os\nu = os.uname()\nprint(u.release)\nprint(u.machine)", config.repl)
@@ -247,7 +244,7 @@ export async function flashMicroPython(
   const [version = "", machine = ""] = reply.trim().split(/\r?\n/)
   if (version !== firmware.version) {
     throw new CliError(
-      `the board runs MicroPython ${version} after flashing, not ${firmware.version}`,
+      fillText(texts["wrong-micropython"], { found: version, wanted: firmware.version }),
       "error"
     )
   }
@@ -279,17 +276,17 @@ export async function flashImage(
 ): Promise<ImageFlashResult> {
   const board = pickBoard(await config.list(), serialNumber)
   if (!isEsp32(board)) {
-    throw new CliError("only an ESP32 takes an image: a Pico takes MicroPython", "usage")
+    throw new CliError(texts["image-needs-esp32"], "usage")
   }
   if (config.esp32 === undefined) {
-    throw new CliError("flashing an ESP32 isn't set up here", "error")
+    throw new CliError(texts["esp32-flash-missing"], "error")
   }
   let image: Uint8Array
   try {
     image = new Uint8Array(await (config.read ?? readFile)(path))
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    throw new CliError(`read ${path}: ${reason}`, "usage")
+    throw new CliError(fillText(texts["read-image-failed"], { path, reason }), "usage")
   }
   return flashEsp32Image(config.esp32, board, image, beforeErase)
 }
@@ -309,10 +306,10 @@ export async function restartSketch(
 ): Promise<SketchRestart> {
   const board = pickBoard(await config.list(), serialNumber)
   if (!isEsp32(board)) {
-    throw new CliError("only an ESP32 runs an Arduino sketch here", "usage")
+    throw new CliError(texts["sketch-needs-esp32"], "usage")
   }
   if (config.esp32 === undefined) {
-    throw new CliError("restarting an ESP32 sketch isn't set up here", "error")
+    throw new CliError(texts["sketch-restart-missing"], "error")
   }
   return restartEsp32Sketch(config.esp32, board)
 }

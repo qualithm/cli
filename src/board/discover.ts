@@ -3,7 +3,11 @@ import { readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** A USB serial port the OS reports, with the USB identity of the device behind it. */
 export type SerialInfo = {
@@ -215,9 +219,9 @@ export async function listSerialPorts(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    throw new CliError(`list serial ports: ${reason}`, "error")
+    throw new CliError(fillText(texts["list-ports-failed"], { reason }), "error")
   }
-  throw new CliError(`listing boards isn't supported on ${host.platform}`, "error")
+  throw new CliError(fillText(texts["list-unsupported"], { platform: host.platform }), "error")
 }
 
 /** Espressif's USB vendor ID. */
