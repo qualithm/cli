@@ -60,6 +60,7 @@
     "test": "vitest run src/__tests__/unit",
     "test:coverage": "vitest run --coverage",
     "test:coverage:unit": "vitest run --coverage src/__tests__/unit",
+    "test:integration:ci": "bash scripts/test-snap-store.sh",
     "test:unit": "vitest run src/__tests__/unit",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.node.json --noEmit",

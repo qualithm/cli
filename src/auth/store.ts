@@ -30,6 +30,8 @@ export type CredentialStore = {
 /** What the secret store runs on; the real OS by default. */
 export type SecretHost = {
   platform: NodeJS.Platform
+  /** Whether this CLI runs inside its own snap, where only the secret portal is in reach. */
+  ownSnap?: boolean
   /**
    * Runs a command, writing `input` to its stdin, and returns its stdout. Rejects with the
    * process's exit `code` (a number, or `ENOENT` when the command is missing).
@@ -37,14 +39,32 @@ export type SecretHost = {
   run: (command: string, args: readonly string[], input?: string) => Promise<string>
 }
 
+/** The name of the snap that carries this CLI. */
+const SNAP = "qualithm"
+
+/**
+ * The environment `secret-tool` runs in. With `SNAP_NAME` set, libsecret leaves the Secret Service
+ * for a file it encrypts with a key from the desktop's secret portal: right inside this CLI's own
+ * snap. A terminal that belongs to another snap sets the name too, and there it would hide the
+ * sign-in the CLI saved everywhere else.
+ *
+ * @param env - the CLI's environment
+ * @returns the same, without another snap's name
+ */
+export function secretEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { SNAP_NAME, ...rest } = env
+  return SNAP_NAME === SNAP ? env : rest
+}
+
 export const defaultSecretHost: SecretHost = {
   platform: process.platform,
+  ownSnap: process.env.SNAP_NAME === SNAP,
   run: async (command, args, input) =>
     new Promise<string>((resolve, reject) => {
       const child = execFile(
         command,
         [...args],
-        { maxBuffer: 1024 * 1024, windowsHide: true },
+        { env: secretEnv(process.env), maxBuffer: 1024 * 1024, windowsHide: true },
         (error, stdout) => {
           if (error === null) {
             resolve(stdout)
@@ -159,7 +179,10 @@ function macStore(host: SecretHost): CredentialStore {
   }
 }
 
-/** Linux: the Secret Service, through libsecret's `secret-tool`, which reads the secret on stdin. */
+/**
+ * Linux: the Secret Service, through libsecret's `secret-tool`, which reads the secret on stdin. In
+ * this CLI's own snap, `secret-tool` keeps an encrypted file in the snap's data folder instead.
+ */
 function linuxStore(host: SecretHost): CredentialStore {
   const attributes = (origin: string): string[] => ["service", SERVICE, "account", origin]
   return {
@@ -184,6 +207,9 @@ function linuxStore(host: SecretHost): CredentialStore {
       } catch (error) {
         if (exitOf(error) === "ENOENT") {
           throw new CliError(texts["secret-tool-missing"], "error")
+        }
+        if (host.ownSnap === true) {
+          throw new CliError(texts["secret-portal-unavailable"], "error")
         }
         throw unwritable(error)
       }
