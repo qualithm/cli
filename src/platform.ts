@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 
 import { DEFAULT_BASE_URL, PlatformClient, TeamsApi } from "@qualithm/platform"
 
+import { LOG_IN_AGAIN } from "./auth/oauth.ts"
 import { CliError, DryRunError } from "./envelope.ts"
 
 /** The `fetch` signature the platform client sends requests with. */
@@ -299,28 +300,69 @@ export function sessionFetch(
   }
 }
 
+/**
+ * An `Authorization` value a request can carry. Checked first, since Node's `fetch` quotes a value
+ * it refuses in its error, token and all.
+ *
+ * @throws {CliError} `refusal`, when the token has characters no token has
+ */
+function sendable(
+  authorization: string,
+  refusal = new CliError("token malformed: copy it again")
+): string {
+  // Only what `Headers` drops around a value: any other space is part of it.
+  const trimmed = authorization.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, "")
+  if (!/^[\x20-\x7e]*$/.test(trimmed)) {
+    throw refusal
+  }
+  return trimmed
+}
+
+/** The client's token while a stored sign-in authorizes each request. */
+const STAND_IN_TOKEN = "stored-sign-in"
+
+/** The headers a call was given, with its authorization checked. */
+function givenHeaders(given: RequestInit["headers"]): Headers {
+  if (given === undefined || given instanceof Headers) {
+    return new Headers(given)
+  }
+  const entries: [string, string][] = []
+  for (const [name, value] of Symbol.iterator in given ? given : Object.entries(given)) {
+    const text = String(value)
+    entries.push([name, name.toLowerCase() === "authorization" ? sendable(text) : text])
+  }
+  return new Headers(entries)
+}
+
+/** The header for a stored sign-in's token. */
+function signedInAs(token: string): string {
+  return sendable(`Bearer ${token}`, new CliError(LOG_IN_AGAIN, "auth"))
+}
+
 function sendAuthorized(
   base: FetchAPI,
   config: Pick<SessionConfig, "userAgent" | "credential">
 ): FetchAPI {
   return async (input, init) => {
-    const headers = new Headers(init?.headers)
+    const headers = givenHeaders(init?.headers)
     if (config.userAgent !== undefined) {
       headers.set("User-Agent", config.userAgent)
     }
     const { credential } = config
-    // A share link's token authorizes its own reads; the session's token must not replace it.
-    if (credential === undefined || headers.get("Authorization")?.startsWith("Share ") === true) {
+    const given = headers.get("Authorization")
+    // A share link's token or a trigger's secret authorizes its own call; the session's token must
+    // not replace it.
+    if (credential === undefined || (given !== null && given !== `Bearer ${STAND_IN_TOKEN}`)) {
       return base(input, { ...init, headers })
     }
     const token = await credential.accessToken()
-    headers.set("Authorization", `Bearer ${token}`)
+    headers.set("Authorization", signedInAs(token))
     const response = await base(input, { ...init, headers })
     if (response.status !== 401) {
       return response
     }
     // Revoked early or lapsed in flight: refresh once, then let a second refusal through.
-    headers.set("Authorization", `Bearer ${await credential.accessToken(token)}`)
+    headers.set("Authorization", signedInAs(await credential.accessToken(token)))
     return base(input, { ...init, headers })
   }
 }
@@ -348,7 +390,7 @@ export class Session {
     const signedIn = config.token === undefined && credential !== undefined
     this.client = new PlatformClient({
       // A stored sign-in's token is set per request by `sessionFetch`; the client needs a stand-in.
-      ...(signedIn ? { token: "stored-sign-in" } : {}),
+      ...(signedIn ? { token: STAND_IN_TOKEN } : {}),
       ...(config.token === undefined ? {} : { token: config.token }),
       ...(config.baseUrl === undefined ? {} : { baseUrl: config.baseUrl }),
       fetch: sessionFetch(base, { ...(signedIn ? config : rest), failures: this.failures })
