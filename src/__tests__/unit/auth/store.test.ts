@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { keychainStore, type SecretHost, type StoredLogin } from "../../../auth/store.ts"
+import { keychainStore, secretEnv, type SecretHost, type StoredLogin } from "../../../auth/store.ts"
 
 const ORIGIN = "https://api.example.com"
 const LOGIN: StoredLogin = {
@@ -126,6 +126,21 @@ describe("keychainStore on Linux", () => {
     await expect(keychainStore(host("linux", () => ({ code: 3 }))).clear(ORIGIN)).rejects.toThrow(
       "could not clear"
     )
+  })
+})
+
+describe("keychainStore in the CLI's own snap", () => {
+  it("says what the desktop needs when the sign-in can't be encrypted", async () => {
+    const snap = keychainStore({ ...host("linux", () => ({ code: 1 })), ownSnap: true })
+    await expect(snap.write(ORIGIN, LOGIN)).rejects.toThrow(
+      "the desktop's secret portal gave no key to encrypt the sign-in with: install xdg-desktop-portal and gnome-keyring, then log in to the desktop again, or set QUALITHM_API_TOKEN"
+    )
+  })
+
+  it("passes on the snap's name only when the snap is its own", () => {
+    const own = { HOME: "/home/ada", SNAP_NAME: "qualithm" }
+    expect(secretEnv(own)).toEqual(own)
+    expect(secretEnv({ HOME: "/home/ada", SNAP_NAME: "code" })).toEqual({ HOME: "/home/ada" })
   })
 })
 

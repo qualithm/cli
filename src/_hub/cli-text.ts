@@ -76,6 +76,8 @@ export const cliText = {
       "page-signed-in-body": "The Qualithm CLI is signed in. You can close this tab.",
       "page-signed-in-title": "Signed in",
       "pkce-unsupported": "the sign-in server does not support PKCE with S256",
+      "secret-portal-unavailable":
+        "the desktop's secret portal gave no key to encrypt the sign-in with: install xdg-desktop-portal and gnome-keyring, then log in to the desktop again, or set QUALITHM_API_TOKEN",
       "secret-tool-missing":
         "this computer has no keychain the CLI can use: install secret-tool (libsecret), or set QUALITHM_API_TOKEN",
       "server-unreachable": "could not reach the sign-in server: {reason}",
