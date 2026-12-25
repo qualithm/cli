@@ -2,6 +2,7 @@ import { mkdir, open, rm, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import type { FetchAPI } from "../platform.ts"
 import { type AuthServer, discover, LOG_IN_AGAIN, refresh } from "./oauth.ts"
@@ -16,7 +17,7 @@ const LOCK_STALE_MS = 30 * 1000
 const LOCK_WAIT_MS = 15 * 1000
 
 /** The message when there is neither a token nor a sign-in. */
-export const NOT_LOGGED_IN = "not logged in: run qualithm login, or set QUALITHM_API_TOKEN"
+export const NOT_LOGGED_IN = cliText["messages-auth"].texts["not-logged-in"]
 
 /**
  * A lock file under `~/.qualithm`, so two processes never present the same refresh token: the
