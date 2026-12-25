@@ -1,5 +1,7 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { canOpenSerial } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import type { BoardOps } from "./boards.ts"
 import {
   API_VERSION,
@@ -11,6 +13,8 @@ import {
   MAX_LIMIT,
   parseRequest
 } from "./protocol.ts"
+
+const { texts } = cliText["messages-core"]
 
 /**
  * Answers socket requests. Verbs that open a board run one at a time, so a flash never
@@ -58,7 +62,7 @@ export class Core {
     if (request.api !== API_VERSION && request.verb !== "shutdown") {
       return fail(
         "api_mismatch",
-        `the core speaks api ${String(API_VERSION)}, the request api ${String(request.api)}`
+        fillText(texts["api-mismatch"], { core: String(API_VERSION), request: String(request.api) })
       )
     }
     try {

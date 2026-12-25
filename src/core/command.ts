@@ -13,6 +13,8 @@ import { type CoreServer, defaultServeConfig, type ServeConfig, serveCore } from
 import { corePath } from "./socket.ts"
 import { defaultVirtualOps, routedOps } from "./virtual.ts"
 
+const { texts } = cliText["messages-core"]
+
 /** Where `qualithm core` writes and what it reaches for; tests pass their own. */
 export type CoreIo = {
   stdout: (text: string) => void
@@ -30,7 +32,7 @@ function print(io: CoreIo, json: boolean, result: Result, human: string): number
   if (json) {
     io.stdout(`${JSON.stringify(result)}\n`)
   } else if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "core request failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["core-request-failed"]}\n`)
   } else {
     io.stdout(human)
   }
@@ -57,7 +59,7 @@ async function runForeground(io: CoreIo, path: string, json: boolean): Promise<n
   }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
-  io.stderr(`qualithm: core ${VERSION} listening on ${path}\n`)
+  io.stderr(`qualithm: ${fillText(texts["core-listening"], { version: VERSION, path })}\n`)
   io.onListening?.(running)
   await running.closed
   // Release the boards' ports, or their reads keep this process (and the ports) alive.
@@ -110,7 +112,7 @@ export async function runCore(args: readonly string[], io: CoreIo): Promise<numb
     return stop(io, path, json)
   }
   io.stderr(
-    `qualithm: ${verb === undefined ? "core needs a verb" : `unknown command "core ${verb}"`}\n\n${CORE_USAGE}`
+    `qualithm: ${verb === undefined ? texts["core-verb-missing"] : fillText(texts["core-verb-unknown"], { verb })}\n\n${CORE_USAGE}`
   )
   return EXIT_CODES.usage
 }
@@ -120,14 +122,14 @@ async function status(io: CoreIo, path: string, json: boolean): Promise<number> 
     return print(
       io,
       json,
-      failure(new CliError(`no core is running on ${path}`, "unavailable")),
+      failure(new CliError(fillText(texts["no-core-on-path"], { path }), "unavailable")),
       ""
     )
   }
   try {
     const hello = (await sendCore(path, { verb: "hello" })) as Hello
-    const limit = hello.serial === false ? ", which can't open boards' serial ports" : ""
-    const human = `core ${hello.version} (pid ${String(hello.pid)}) on ${path}${limit}\n`
+    const line = texts[hello.serial === false ? "core-status-no-serial" : "core-status"]
+    const human = `${fillText(line, { version: hello.version, pid: hello.pid, path })}\n`
     return print(io, json, success({ ...hello, path }), human)
   } catch (error) {
     return print(io, json, failure(error), "")
@@ -136,11 +138,11 @@ async function status(io: CoreIo, path: string, json: boolean): Promise<number> 
 
 async function stop(io: CoreIo, path: string, json: boolean): Promise<number> {
   if (!(await coreAnswers(path))) {
-    return print(io, json, success({ stopped: false, path }), "no core is running\n")
+    return print(io, json, success({ stopped: false, path }), `${texts["no-core"]}\n`)
   }
   try {
     await sendCore(path, { verb: "shutdown" })
-    return print(io, json, success({ stopped: true, path }), "core stopped\n")
+    return print(io, json, success({ stopped: true, path }), `${texts["core-stopped"]}\n`)
   } catch (error) {
     return print(io, json, failure(error), "")
   }
