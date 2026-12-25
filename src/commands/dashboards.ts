@@ -1,7 +1,9 @@
 import type { CreatedDashboardShare, DashboardPage, DashboardShare } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import {
   listDashboards,
   setDashboardEmbedSites,
@@ -16,17 +18,19 @@ import {
   stringOption
 } from "./command.ts"
 
+const { texts } = cliText["messages-commands"]
+
 function sitesInput({ values, positionals }: ParsedArgs): Record<string, unknown> {
-  const dashboardId = requirePositional(positionals, 0, "dashboard id")
+  const dashboardId = requirePositional(positionals, 0, texts["dashboard-id"])
   const sites = (stringOption(values, "site") ?? "")
     .split(",")
     .map((site) => site.trim())
     .filter((site) => site !== "")
   if (values.clear === true && sites.length > 0) {
-    throw new CliError("--site and --clear can't be used together")
+    throw new CliError(fillText(texts["flags-conflict"], { first: "--site", second: "--clear" }))
   }
   if (values.clear !== true && sites.length === 0) {
-    throw new CliError("--site is required: name every site to allow, or use --clear to allow none")
+    throw new CliError(texts["site-missing"])
   }
   return { dashboardId, sites }
 }
@@ -55,16 +59,16 @@ export const dashboardCommands: readonly Command[] = [
     tool: shareDashboard,
     options: {},
     toInput: ({ positionals }) => ({
-      dashboardId: requirePositional(positionals, 0, "dashboard id")
+      dashboardId: requirePositional(positionals, 0, texts["dashboard-id"])
     }),
     human: (data: unknown): string => {
       const share = data as CreatedDashboardShare & { url?: string; embedCode?: string }
-      return `share link created for dashboard ${share.dashboardId}\n${
+      return `${fillText(texts["share-created"], { id: share.dashboardId })}\n${
         share.url === undefined || share.embedCode === undefined
-          ? `token (shown once): ${share.token}\n`
-          : `link (shown once): ${share.url}\n` +
-            `embed code (shown once): ${share.embedCode}\n` +
-            `to embed it: qualithm dashboard embed ${share.dashboardId} --site https://www.example.com\n`
+          ? `${fillText(texts["share-token"], { token: share.token })}\n`
+          : `${fillText(texts["share-link"], { url: share.url })}\n` +
+            `${fillText(texts["share-embed-code"], { code: share.embedCode })}\n` +
+            `${fillText(texts["share-how-to-embed"], { id: share.dashboardId })}\n`
       }`
     }
   },
@@ -76,8 +80,8 @@ export const dashboardCommands: readonly Command[] = [
     human: (data: unknown): string => {
       const { dashboardId, embedOrigins } = data as DashboardShare
       return embedOrigins.length === 0
-        ? `no site can embed dashboard ${dashboardId}; its share link still works\n`
-        : `dashboard ${dashboardId} can be embedded on ${embedOrigins.join(", ")}\n`
+        ? `${fillText(texts["embedding-ended"], { id: dashboardId })}\n`
+        : `${fillText(texts["embedding-allowed"], { id: dashboardId, sites: embedOrigins.join(", ") })}\n`
     }
   },
   {
@@ -85,9 +89,9 @@ export const dashboardCommands: readonly Command[] = [
     tool: unshareDashboard,
     options: {},
     toInput: ({ positionals }) => ({
-      dashboardId: requirePositional(positionals, 0, "dashboard id")
+      dashboardId: requirePositional(positionals, 0, texts["dashboard-id"])
     }),
     human: (_data, input) =>
-      `share link of dashboard ${String(input.dashboardId)} revoked, and every embed with it\n`
+      `${fillText(texts["share-revoked"], { id: String(input.dashboardId) })}\n`
   }
 ]

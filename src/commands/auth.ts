@@ -21,6 +21,8 @@ import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from ".
 import type { FetchAPI, Session } from "../platform.ts"
 import { fillText } from "../text.ts"
 
+const { texts } = cliText["messages-commands"]
+
 /** What `qualithm login`, `logout` and `whoami` reach for; tests pass their own. */
 export type AuthIo = {
   stdout: (text: string) => void
@@ -120,7 +122,7 @@ async function identify(session: Session, ceiling?: string, member = false): Pro
   const { data } = await session.client.api(TeamsApi).listTeams({ limit: 2 })
   const [team, second] = data.items
   if (team === undefined || second !== undefined) {
-    throw new CliError("no single team for this credential: set --team or QUALITHM_TEAM", "api")
+    throw new CliError(texts["no-single-team"], "api")
   }
   const role =
     ceiling === undefined || ceiling === "" ? team.memberRole : lower(team.memberRole, ceiling)
@@ -138,7 +140,7 @@ async function login(
 ): Promise<Result> {
   const role = typeof values.role === "string" ? values.role : undefined
   if (role !== undefined && !(ROLES as readonly string[]).includes(role)) {
-    throw new CliError(`--role must be one of ${ROLES.join(", ")}`)
+    throw new CliError(fillText(texts["role-invalid"], { roles: ROLES.join(", ") }))
   }
   const api = io.api(values)
   const server = await discover(api, io.fetch)
@@ -169,8 +171,8 @@ async function login(
       (await (io.openBrowser ?? (async (u: string) => openBrowser(u)))(url).catch(() => false))
     io.stderr(
       opened
-        ? `Approve the Qualithm CLI in your browser. If it didn't open, go to:\n  ${url}\n`
-        : `Open this link to approve the Qualithm CLI:\n  ${url}\n`
+        ? `${fillText(texts["browser-opened"], { url })}\n`
+        : `${fillText(texts["open-sign-in-link"], { url })}\n`
     )
     const code = await loopback.code
     const signedIn = await exchangeCode(
@@ -188,7 +190,7 @@ async function login(
     const who = await identify(io.newSession(values, true), signedIn.scope, true)
     const override = io.override(values)
     if (override !== undefined) {
-      io.stderr(`${override} is set, and takes precedence over this sign-in until you unset it\n`)
+      io.stderr(`${fillText(texts["sign-in-overridden"], { variable: override })}\n`)
     }
     return success({ api, ...who, ...(override === undefined ? {} : { overriddenBy: override }) })
   } finally {
@@ -233,13 +235,22 @@ async function whoami(
 function human(verb: string, data: Record<string, unknown>): string {
   const who = data as Partial<Identity> & { api: string; loggedOut?: boolean; credential?: string }
   if (verb === "logout") {
-    return who.loggedOut === true ? `logged out of ${who.api}\n` : `not logged in to ${who.api}\n`
+    return who.loggedOut === true
+      ? `${fillText(texts["logged-out"], { api: who.api })}\n`
+      : `${fillText(texts["was-not-logged-in"], { api: who.api })}\n`
   }
-  const team = `team ${who.team?.name ?? ""} (${who.team?.id ?? ""}) as ${who.role ?? ""}`
-  const line = who.member === undefined ? team : `${who.member.email} in ${team}`
+  const team = fillText(texts["team-and-role"], {
+    name: who.team?.name ?? "",
+    id: who.team?.id ?? "",
+    role: who.role ?? ""
+  })
+  const line =
+    who.member === undefined
+      ? team
+      : fillText(texts["member-in-team"], { email: who.member.email, team })
   return verb === "login"
-    ? `logged in: ${line}\n`
-    : `${line} on ${who.api}, with ${who.credential === "login" ? "your sign-in" : (who.credential ?? "")}\n`
+    ? `${fillText(texts["logged-in"], { who: line })}\n`
+    : `${fillText(texts.whoami, { who: line, api: who.api, credential: who.credential === "login" ? texts["your-sign-in"] : (who.credential ?? "") })}\n`
 }
 
 /**
@@ -276,9 +287,11 @@ export async function runAuth(
   if (values.json === true) {
     io.stdout(`${JSON.stringify(result)}\n`)
   } else if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "request failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["request-failed"]}\n`)
   } else if (result.dryRun === true && result.action !== undefined) {
-    io.stdout(`dry-run: would ${result.action.method} ${result.action.path}\n`)
+    io.stdout(
+      `${fillText(texts["dry-run-request"], { method: result.action.method, path: result.action.path })}\n`
+    )
   } else {
     io.stdout(human(verb, result.data as Record<string, unknown>))
   }

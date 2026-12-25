@@ -2,10 +2,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js"
 import { z } from "zod"
 
+import { cliText } from "./_hub/cli-text.ts"
 import { CliError, failure, type Result, success } from "./envelope.ts"
 import type { Session } from "./platform.ts"
+import { fillText } from "./text.ts"
 import { TOOLS } from "./tools/index.ts"
 import type { Tool } from "./tools/tool.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** Builds the platform session one call runs on. */
 export type SessionFactory = (dryRun: boolean) => Session
@@ -45,7 +49,7 @@ export async function callTool(
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
     const field = issue?.path.join(".") ?? ""
-    const detail = (issue?.message ?? "invalid input").toLowerCase()
+    const detail = (issue?.message ?? texts["invalid-input"]).toLowerCase()
     return failure(new CliError(field === "" ? detail : `${field}: ${detail}`))
   }
   const input = parsed.data as Record<string, unknown>
@@ -70,7 +74,7 @@ export async function callTool(
 export function toCallToolResult(result: Result): CallToolResult {
   const text = result.ok
     ? JSON.stringify(result)
-    : `${result.code ?? "error"}: ${result.message ?? "request failed"}`
+    : `${result.code ?? "error"}: ${result.message ?? texts["request-failed"]}`
   return {
     content: [{ type: "text", text }],
     structuredContent: result,
@@ -80,10 +84,10 @@ export function toCallToolResult(result: Result): CallToolResult {
 
 /** What `initialize` tells an agent about every tool. */
 export const SERVER_INSTRUCTIONS = [
-  "Every tool returns one result envelope: {ok, code?, message?, dryRun?, data?}. Branch on ok and code, never on message.",
-  "A tool that changes something takes dryRun: pass dryRun: true to see the planned change without making it, then call again without it.",
-  "A list whose data has unavailableZones is incomplete: the platform got no answer from those zones, so their items are missing. Say so, and call again to see them.",
-  "Read-only tools are annotated readOnlyHint; tools that delete, revoke or overwrite are annotated destructiveHint."
+  fillText(texts["mcp-envelope"], { envelope: "{ok, code?, message?, dryRun?, data?}" }),
+  texts["mcp-dry-run"],
+  texts["mcp-unavailable-zones"],
+  texts["mcp-hints"]
 ].join(" ")
 
 // Mutations that remove or overwrite something a repeat call can't bring back.

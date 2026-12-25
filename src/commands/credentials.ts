@@ -1,8 +1,10 @@
 import type { CredentialPage, CredentialSecret, IssuedCertificate } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import {
   createCredential,
   issueCert,
@@ -12,13 +14,18 @@ import {
 } from "../tools/credentials.ts"
 import { type Command, intOption, type ParsedArgs, readFileArg, stringOption } from "./command.ts"
 
+const { texts } = cliText["messages-commands"]
+
 const RFC_3339 = z.iso.datetime({ offset: true })
 
-function requireOption(values: ParsedArgs["values"], ...names: string[]): string[] {
-  const found = names.map((name) => stringOption(values, name))
+function requireOption(values: ParsedArgs["values"], name: string, other?: string): string[] {
+  const names = other === undefined ? [name] : [name, other]
+  const found = names.map((flag) => stringOption(values, flag))
   if (found.some((value) => value === undefined)) {
     throw new CliError(
-      `${names.map((name) => `--${name}`).join(" and ")} ${names.length > 1 ? "are" : "is"} required`
+      other === undefined
+        ? fillText(texts["argument-missing"], { argument: `--${name}` })
+        : fillText(texts["arguments-missing"], { first: `--${name}`, second: `--${other}` })
     )
   }
   return found as string[]
@@ -27,7 +34,7 @@ function requireOption(values: ParsedArgs["values"], ...names: string[]): string
 function expiresAtOption(values: ParsedArgs["values"]): string | undefined {
   const value = stringOption(values, "expires-at")
   if (value !== undefined && !RFC_3339.safeParse(value).success) {
-    throw new CliError("--expires-at must be an RFC 3339 time, like 2026-12-31T00:00:00Z")
+    throw new CliError(texts["expires-at-invalid"])
   }
   return value
 }
@@ -71,8 +78,8 @@ export const credentialCommands: readonly Command[] = [
     human: (data: unknown): string => {
       const { credential, secret } = data as CredentialSecret
       return (
-        `credential ${credential.id} created for device ${credential.deviceId}\n` +
-        `secret (shown once): ${secret}\n`
+        `${fillText(texts["credential-created"], { id: credential.id, device: credential.deviceId })}\n` +
+        `${fillText(texts["secret-shown-once"], { secret })}\n`
       )
     }
   },
@@ -97,8 +104,8 @@ export const credentialCommands: readonly Command[] = [
     human: (data: unknown): string => {
       const issued = data as IssuedCertificate
       return (
-        `certificate ${issued.credential.id} issued for device ${issued.credential.deviceId}\n` +
-        `fingerprint: ${dash(issued.credential.certFingerprint)}\n${
+        `${fillText(texts["certificate-issued"], { id: issued.credential.id, device: issued.credential.deviceId })}\n` +
+        `${fillText(texts.fingerprint, { fingerprint: dash(issued.credential.certFingerprint) })}\n${
           issued.certificatePem
         }${issued.caCertificatePem}`
       )
@@ -125,8 +132,8 @@ export const credentialCommands: readonly Command[] = [
     human: (data: unknown): string => {
       const { credential, secret } = data as CredentialSecret
       return (
-        `credential rotated: ${dash(credential.rotatedFrom)} -> ${credential.id}\n` +
-        `secret (shown once): ${secret}\n`
+        `${fillText(texts["credential-rotated"], { from: dash(credential.rotatedFrom), to: credential.id })}\n` +
+        `${fillText(texts["secret-shown-once"], { secret })}\n`
       )
     }
   },
@@ -139,6 +146,7 @@ export const credentialCommands: readonly Command[] = [
       const [deviceId, credentialId] = requireOption(values, "device", "credential")
       return { deviceId, credentialId }
     },
-    human: (_data, input) => `credential ${String(input.credentialId)} revoked\n`
+    human: (_data, input) =>
+      `${fillText(texts["credential-revoked"], { id: String(input.credentialId) })}\n`
   }
 ]

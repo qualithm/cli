@@ -1,5 +1,7 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import {
   closeSupportTicket,
   type CursorPage,
@@ -22,6 +24,8 @@ import {
   stringOption
 } from "./command.ts"
 
+const { texts } = cliText["messages-commands"]
+
 const PAGE_OPTIONS = { cursor: { type: "string" }, limit: { type: "string" } } as const
 
 function listOption(values: ParsedArgs["values"], name: string): string[] | undefined {
@@ -36,7 +40,7 @@ function listOption(values: ParsedArgs["values"], name: string): string[] | unde
 function requireOption(values: ParsedArgs["values"], name: string): string {
   const value = stringOption(values, name)
   if (value === undefined) {
-    throw new CliError(`--${name} is required`)
+    throw new CliError(fillText(texts["argument-missing"], { argument: `--${name}` }))
   }
   return value
 }
@@ -44,9 +48,16 @@ function requireOption(values: ParsedArgs["values"], name: string): string {
 function thread(data: unknown): string {
   const { ticket, messages } = data as SupportTicketThread
   const head = [
-    `ticket ${ticket.id}: ${ticket.subject}`,
-    `status ${ticket.status}, severity ${ticket.severity}, category ${ticket.category}, plan ${ticket.planTier}`,
-    ...(ticket.knownProblemId === null ? [] : [`known problem ${ticket.knownProblemId}`])
+    fillText(texts["ticket-title"], { id: ticket.id, subject: ticket.subject }),
+    fillText(texts["ticket-details"], {
+      status: ticket.status,
+      severity: ticket.severity,
+      category: ticket.category,
+      plan: ticket.planTier
+    }),
+    ...(ticket.knownProblemId === null
+      ? []
+      : [fillText(texts["ticket-known-problem"], { id: ticket.knownProblemId })])
   ]
   const body = messages.map((m) => `\n${when(m.createdAt)} ${m.authorKind}\n${m.body}\n`)
   return `${head.join("\n")}\n${body.join("")}`
@@ -83,8 +94,8 @@ export const supportCommands: readonly Command[] = [
     human: (data: unknown): string => {
       const { ticket, joined } = data as { ticket: SupportTicket; joined: boolean }
       return joined
-        ? `ticket ${ticket.id} already reports this failure: your message joined it as a +1\n`
-        : `ticket ${ticket.id} opened, severity ${ticket.severity}\n`
+        ? `${fillText(texts["ticket-joined"], { id: ticket.id })}\n`
+        : `${fillText(texts["ticket-opened"], { id: ticket.id, severity: ticket.severity })}\n`
     }
   },
   {
@@ -117,7 +128,9 @@ export const supportCommands: readonly Command[] = [
     aliases: ["get"],
     tool: getSupportTicket,
     options: {},
-    toInput: ({ positionals }) => ({ ticketId: requirePositional(positionals, 0, "ticket id") }),
+    toInput: ({ positionals }) => ({
+      ticketId: requirePositional(positionals, 0, texts["ticket-id"])
+    }),
     human: thread
   },
   {
@@ -125,7 +138,7 @@ export const supportCommands: readonly Command[] = [
     tool: replySupportTicket,
     options: { message: { type: "string" } },
     toInput: ({ values, positionals }) => ({
-      ticketId: requirePositional(positionals, 0, "ticket id"),
+      ticketId: requirePositional(positionals, 0, texts["ticket-id"]),
       message: requireOption(values, "message")
     }),
     human: thread
@@ -134,8 +147,10 @@ export const supportCommands: readonly Command[] = [
     path: ["support", "close"],
     tool: closeSupportTicket,
     options: {},
-    toInput: ({ positionals }) => ({ ticketId: requirePositional(positionals, 0, "ticket id") }),
-    human: (_data, input) => `ticket ${String(input.ticketId)} closed\n`
+    toInput: ({ positionals }) => ({
+      ticketId: requirePositional(positionals, 0, texts["ticket-id"])
+    }),
+    human: (_data, input) => `${fillText(texts["ticket-closed"], { id: String(input.ticketId) })}\n`
   },
   {
     path: ["support", "known"],
@@ -152,8 +167,8 @@ export const supportCommands: readonly Command[] = [
       const code = typeof input.errorCode === "string" ? input.errorCode : undefined
       if (page.items.length === 0) {
         return code === undefined
-          ? "no known problems\n"
-          : `no known problem explains ${code}: open a ticket with qualithm support open --error-code ${code}\n`
+          ? `${texts["no-known-problems"]}\n`
+          : `${fillText(texts["no-known-problem-for-code"], { code })}\n`
       }
       const rows = table([
         ["ID", "STATUS", "ERROR CODES", "TITLE"],
@@ -162,11 +177,14 @@ export const supportCommands: readonly Command[] = [
       const open = page.items.filter((k) => k.status === "open")
       const workarounds = open
         .filter((k) => k.workaround !== null)
-        .map((k) => `\n${k.id} workaround: ${String(k.workaround)}\n`)
+        .map(
+          (k) =>
+            `\n${fillText(texts["problem-workaround"], { id: k.id, workaround: String(k.workaround) })}\n`
+        )
       const plusOne =
         open.length === 0
           ? ""
-          : `\nsubscribe instead of opening a ticket; it counts as your +1: qualithm support subscribe ${open[0]?.id ?? ""}\n`
+          : `\n${fillText(texts["subscribe-instead"], { id: open[0]?.id ?? "" })}\n`
       return rows + workarounds.join("") + plusOne
     }
   },
@@ -175,18 +193,18 @@ export const supportCommands: readonly Command[] = [
     tool: subscribeKnownProblem,
     options: {},
     toInput: ({ positionals }) => ({
-      knownProblemId: requirePositional(positionals, 0, "known problem id")
+      knownProblemId: requirePositional(positionals, 0, texts["known-problem-id"])
     }),
-    human: (_data, input) =>
-      `subscribed to ${String(input.knownProblemId)}: you get an email when the fix is deployed\n`
+    human: (_data, input) => `${fillText(texts.subscribed, { id: String(input.knownProblemId) })}\n`
   },
   {
     path: ["support", "unsubscribe"],
     tool: unsubscribeKnownProblem,
     options: {},
     toInput: ({ positionals }) => ({
-      knownProblemId: requirePositional(positionals, 0, "known problem id")
+      knownProblemId: requirePositional(positionals, 0, texts["known-problem-id"])
     }),
-    human: (_data, input) => `unsubscribed from ${String(input.knownProblemId)}\n`
+    human: (_data, input) =>
+      `${fillText(texts.unsubscribed, { id: String(input.knownProblemId) })}\n`
   }
 ]

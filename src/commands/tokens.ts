@@ -1,8 +1,12 @@
 import type { ApiTokenPage } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import { listApiTokens, revokeApiToken } from "../tools/tokens.ts"
 import { type Command, intOption, requirePositional, stringOption } from "./command.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** `qualithm token …`: list and revoke member API tokens. */
 export const tokenCommands: readonly Command[] = [
@@ -22,7 +26,7 @@ export const tokenCommands: readonly Command[] = [
         ...page.items.map((t) => [
           t.id,
           dash(t.name),
-          t.role ?? "your role",
+          t.role ?? texts["your-role"],
           t.status,
           when(t.expiresAt),
           when(t.lastUsedAt)
@@ -35,12 +39,15 @@ export const tokenCommands: readonly Command[] = [
     aliases: ["delete", "rm"],
     tool: revokeApiToken,
     options: {},
-    toInput: ({ positionals }) => ({ tokenId: requirePositional(positionals, 0, "token id") }),
-    human: (_data, input) => `api token ${String(input.tokenId)} revoked\n`
+    toInput: ({ positionals }) => ({
+      tokenId: requirePositional(positionals, 0, texts["token-id"])
+    }),
+    human: (_data, input) =>
+      `${fillText(texts["api-token-revoked"], { id: String(input.tokenId) })}\n`
   },
   {
     path: ["token", "create"],
     aliases: ["new"],
-    refuse: "create API tokens in the app, on your team page"
+    refuse: texts["create-tokens-in-app"]
   }
 ]

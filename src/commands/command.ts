@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import type { Tool } from "../tools/tool.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** A flag a command adds to the common ones; values are parsed as strings or booleans. */
 export type OptionSpec = { type: "string" | "boolean" }
@@ -58,7 +62,7 @@ export function intOption(values: ParsedArgs["values"], name: string): number | 
   }
   const value = Number(raw)
   if (typeof raw !== "string" || !Number.isInteger(value)) {
-    throw new CliError(`--${name} must be a whole number`)
+    throw new CliError(fillText(texts["whole-number-needed"], { flag: `--${name}` }))
   }
   return value
 }
@@ -91,7 +95,7 @@ export function requirePositional(
 ): string {
   const value = positionals[index]
   if (value === undefined || value === "") {
-    throw new CliError(`${label} is required`)
+    throw new CliError(fillText(texts["argument-missing"], { argument: label }))
   }
   return value
 }
@@ -109,6 +113,6 @@ export function readFileArg(path: string, what: string): string {
     return readFileSync(path, "utf8")
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    throw new CliError(`read ${what}: ${reason}`, "error")
+    throw new CliError(fillText(texts["read-failed"], { what, reason }), "error")
   }
 }

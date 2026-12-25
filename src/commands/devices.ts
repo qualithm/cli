@@ -7,8 +7,10 @@ import type {
   DeviceStatePage
 } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import { getDeviceCommand } from "../tools/device-commands.ts"
 import {
   createDevice,
@@ -28,6 +30,8 @@ import {
   stringOption
 } from "./command.ts"
 
+const { texts } = cliText["messages-commands"]
+
 /**
  * A receipt as plain lines: one per decision with its value and docs page, or nothing when there
  * is none.
@@ -38,7 +42,7 @@ import {
  */
 export function decisionLines(
   holder: { decisions?: readonly Decision[] },
-  heading = "Decided at claim"
+  heading: string = texts["decided-at-claim"]
 ): string {
   const decisions = holder.decisions ?? []
   if (decisions.length === 0) {
@@ -50,20 +54,20 @@ export function decisionLines(
 /** How each check is named, and the one thing that makes a failing one pass, as the app says it. */
 export const DEVICE_CHECKS: Record<DeviceCheck["id"], { label: string; fix: string }> = {
   "credential-certificate": {
-    label: "Certificate credential",
-    fix: "Connect the device with a certificate, then revoke its tokens."
+    label: texts["check-certificate"],
+    fix: texts["fix-certificate"]
   },
   "key-protected": {
-    label: "Protected key",
-    fix: "Provision the device so its key is generated in protected hardware."
+    label: texts["check-protected-key"],
+    fix: texts["fix-protected-key"]
   },
   "firmware-signed": {
-    label: "Signed firmware",
-    fix: "Provision the device so it runs signed firmware."
+    label: texts["check-signed-firmware"],
+    fix: texts["fix-signed-firmware"]
   },
   "credential-current": {
-    label: "Expiring credential",
-    fix: "Revoke each credential that never expires."
+    label: texts["check-expiring-credential"],
+    fix: texts["fix-expiring-credential"]
   }
 }
 
@@ -91,14 +95,13 @@ export function levelLines(device: Pick<Device, "level" | "checks">): string {
     const evidence = `${check.evidence.charAt(0).toUpperCase()}${check.evidence.slice(1)}.`
     return [label, check.pass ? "pass" : "fail", check.pass ? evidence : `${evidence} ${fix}`]
   })
-  const hint =
-    device.level === "production" ? "" : "A device reaches production when every check passes.\n"
-  return `\nLevel: ${levelName(device.level)}\n${hint}${lines.length > 0 ? table(lines) : ""}`
+  const hint = device.level === "production" ? "" : `${texts["production-needs-checks"]}\n`
+  return `\n${fillText(texts["device-level"], { level: levelName(device.level) })}\n${hint}${lines.length > 0 ? table(lines) : ""}`
 }
 
 function parkedOption(values: ParsedArgs["values"]): boolean | undefined {
   if (values.park === true && values.unpark === true) {
-    throw new CliError("--park and --unpark can't be used together")
+    throw new CliError(fillText(texts["flags-conflict"], { first: "--park", second: "--unpark" }))
   }
   return values.park === true ? true : values.unpark === true ? false : undefined
 }
@@ -160,12 +163,12 @@ export const deviceCommands: readonly Command[] = [
     tool: waitForDevice,
     options: { timeout: { type: "string" } },
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => ({
-      deviceId: requirePositional(positionals, 0, "device id"),
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
       timeoutSeconds: intOption(values, "timeout")
     }),
     human: (data: unknown): string => {
       const state = data as DeviceState
-      return `device ${state.deviceId} is online, last seen ${when(state.lastSeenAt)}\n`
+      return `${fillText(texts["device-online"], { id: state.deviceId, time: when(state.lastSeenAt) })}\n`
     }
   },
   {
@@ -174,7 +177,7 @@ export const deviceCommands: readonly Command[] = [
     tool: getDevice,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      deviceId: requirePositional(positionals, 0, "device id")
+      deviceId: requirePositional(positionals, 0, texts["device-id"])
     }),
     human: (data: unknown): string => {
       const device = data as Device & { decisions?: Decision[] }
@@ -197,8 +200,8 @@ export const deviceCommands: readonly Command[] = [
     tool: getDeviceCommand,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      deviceId: requirePositional(positionals, 0, "device id"),
-      commandId: requirePositional(positionals, 1, "command id")
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
+      commandId: requirePositional(positionals, 1, texts["command-id"])
     }),
     human: (data: unknown): string => {
       const command = data as DeviceCommand
@@ -223,13 +226,13 @@ export const deviceCommands: readonly Command[] = [
     toInput: ({ values }: ParsedArgs): Record<string, unknown> => {
       const scopeId = stringOption(values, "scope")
       if (scopeId === undefined) {
-        throw new CliError("--scope is required")
+        throw new CliError(fillText(texts["argument-missing"], { argument: "--scope" }))
       }
       return { scopeId }
     },
     human: (data: unknown): string => {
       const device = data as Device
-      return `device ${device.id} (${device.name}) created in scope ${device.scopeId}\n`
+      return `${fillText(texts["device-created"], { id: device.id, name: device.name, scope: device.scopeId })}\n`
     }
   },
   {
@@ -243,7 +246,7 @@ export const deviceCommands: readonly Command[] = [
       unpark: { type: "boolean" }
     },
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
-      const deviceId = requirePositional(positionals, 0, "device id")
+      const deviceId = requirePositional(positionals, 0, texts["device-id"])
       const input = {
         deviceId,
         name: stringOption(values, "name"),
@@ -251,11 +254,12 @@ export const deviceCommands: readonly Command[] = [
         parked: parkedOption(values)
       }
       if (input.name === undefined && input.scopeId === undefined && input.parked === undefined) {
-        throw new CliError("set --name, --scope, --park or --unpark")
+        throw new CliError(texts["device-change-missing"])
       }
       return input
     },
-    human: (_data, input) => `device ${String(input.deviceId)} updated\n`
+    human: (_data, input) =>
+      `${fillText(texts["device-updated"], { id: String(input.deviceId) })}\n`
   },
   {
     path: ["device", "delete"],
@@ -263,8 +267,9 @@ export const deviceCommands: readonly Command[] = [
     tool: deleteDevice,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      deviceId: requirePositional(positionals, 0, "device id")
+      deviceId: requirePositional(positionals, 0, texts["device-id"])
     }),
-    human: (_data, input) => `device ${String(input.deviceId)} deleted\n`
+    human: (_data, input) =>
+      `${fillText(texts["device-deleted"], { id: String(input.deviceId) })}\n`
   }
 ]

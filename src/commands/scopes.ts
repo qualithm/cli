@@ -1,7 +1,9 @@
 import type { Scope, ScopePage } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
+import { fillText } from "../text.ts"
 import { createScope, deleteScope, getScope, listScopes, updateScope } from "../tools/scopes.ts"
 import {
   type Command,
@@ -10,6 +12,8 @@ import {
   requirePositional,
   stringOption
 } from "./command.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** `qualithm scope …`: list, inspect, create, rename and delete scopes. */
 export const scopeCommands: readonly Command[] = [
@@ -47,7 +51,7 @@ export const scopeCommands: readonly Command[] = [
     tool: getScope,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      scopeId: requirePositional(positionals, 0, "scope id")
+      scopeId: requirePositional(positionals, 0, texts["scope-id"])
     }),
     human: (data: unknown): string => {
       const scope = data as Scope
@@ -69,18 +73,18 @@ export const scopeCommands: readonly Command[] = [
     toInput: ({ values }: ParsedArgs): Record<string, unknown> => {
       const name = stringOption(values, "name")
       if (name === undefined) {
-        throw new CliError("--name is required")
+        throw new CliError(fillText(texts["argument-missing"], { argument: "--name" }))
       }
       const zone = stringOption(values, "zone")
       const parentId = stringOption(values, "parent")
       if ((zone === undefined) === (parentId === undefined)) {
-        throw new CliError("set --zone for a top-level scope or --parent for a child scope")
+        throw new CliError(texts["scope-parent-missing"])
       }
       return { name, zone, parentId }
     },
     human: (data: unknown): string => {
       const scope = data as Scope
-      return `scope ${scope.id} (${scope.name}) created in zone ${scope.zone}\n`
+      return `${fillText(texts["scope-created"], { id: scope.id, name: scope.name, zone: scope.zone })}\n`
     }
   },
   {
@@ -89,14 +93,15 @@ export const scopeCommands: readonly Command[] = [
     tool: updateScope,
     options: { name: { type: "string" } },
     toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
-      const scopeId = requirePositional(positionals, 0, "scope id")
+      const scopeId = requirePositional(positionals, 0, texts["scope-id"])
       const name = stringOption(values, "name")
       if (name === undefined) {
-        throw new CliError("--name is required")
+        throw new CliError(fillText(texts["argument-missing"], { argument: "--name" }))
       }
       return { scopeId, name }
     },
-    human: (_data, input) => `scope ${String(input.scopeId)} renamed to ${String(input.name)}\n`
+    human: (_data, input) =>
+      `${fillText(texts["scope-renamed"], { id: String(input.scopeId), name: String(input.name) })}\n`
   },
   {
     path: ["scope", "delete"],
@@ -104,8 +109,8 @@ export const scopeCommands: readonly Command[] = [
     tool: deleteScope,
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
-      scopeId: requirePositional(positionals, 0, "scope id")
+      scopeId: requirePositional(positionals, 0, texts["scope-id"])
     }),
-    human: (_data, input) => `scope ${String(input.scopeId)} deleted\n`
+    human: (_data, input) => `${fillText(texts["scope-deleted"], { id: String(input.scopeId) })}\n`
   }
 ]
