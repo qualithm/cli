@@ -8,8 +8,12 @@ import { existsSync } from "node:fs"
 import { chmod, rename, rm, writeFile } from "node:fs/promises"
 import { gunzipSync } from "node:zlib"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { binaryName, MAIN_PACKAGE, platformPackage, type Target } from "./packages.ts"
+
+const { texts } = cliText["messages-release"]
 
 /** The registry every channel reads. */
 export const NPM_REGISTRY = "https://registry.npmjs.org"
@@ -35,13 +39,19 @@ async function getJson(fetch: RegistryFetch, url: string): Promise<unknown> {
   try {
     response = await fetch(url)
   } catch (error) {
-    throw new CliError(`npm registry unreachable: ${String(error)}`, "unavailable")
+    throw new CliError(
+      fillText(texts["registry-unreachable"], { reason: String(error) }),
+      "unavailable"
+    )
   }
   if (response.status === 404) {
-    throw new CliError(`no such release on the npm registry: ${url}`, "not_found")
+    throw new CliError(fillText(texts["release-not-found"], { url }), "not_found")
   }
   if (!response.ok) {
-    throw new CliError(`npm registry answered ${String(response.status)}: ${url}`, "unavailable")
+    throw new CliError(
+      fillText(texts["registry-refused"], { status: String(response.status), url }),
+      "unavailable"
+    )
   }
   return response.json()
 }
@@ -64,7 +74,10 @@ export async function resolveVersion(
     version?: unknown
   }
   if (typeof body.version !== "string") {
-    throw new CliError(`the npm registry named no version for ${MAIN_PACKAGE}@${wanted}`, "api")
+    throw new CliError(
+      fillText(texts["version-missing"], { package: MAIN_PACKAGE, version: wanted }),
+      "api"
+    )
   }
   return body.version
 }
@@ -92,10 +105,7 @@ export async function platformRelease(
   const tarball = body.dist?.tarball
   const integrity = body.dist?.integrity
   if (typeof tarball !== "string" || typeof integrity !== "string") {
-    throw new CliError(
-      `the npm registry gave no tarball or integrity for ${name}@${version}`,
-      "api"
-    )
+    throw new CliError(fillText(texts["tarball-missing"], { package: name, version }), "api")
   }
   return { version, tarball, integrity }
 }
@@ -149,7 +159,7 @@ export function extractFile(tgz: Uint8Array, path: string): Uint8Array {
     }
     offset = body + Math.ceil(size / 512) * 512
   }
-  throw new CliError(`the release's tarball has no ${path}`, "api")
+  throw new CliError(fillText(texts["tarball-incomplete"], { path }), "api")
 }
 
 /** What an upgrade did, or would do. */
@@ -238,14 +248,17 @@ export async function upgrade(
   try {
     response = await io.fetch(release.tarball)
   } catch (error) {
-    throw new CliError(`download failed: ${String(error)}`, "unavailable")
+    throw new CliError(fillText(texts["download-failed"], { reason: String(error) }), "unavailable")
   }
   if (!response.ok) {
-    throw new CliError(`download answered ${String(response.status)}`, "unavailable")
+    throw new CliError(
+      fillText(texts["download-refused"], { status: String(response.status) }),
+      "unavailable"
+    )
   }
   const tgz = new Uint8Array(await response.arrayBuffer())
   if (!verifyIntegrity(tgz, release.integrity)) {
-    throw new CliError(`the download of ${to} doesn't match the registry's sha512`, "error")
+    throw new CliError(fillText(texts["download-corrupt"], { version: to }), "error")
   }
   const binary = extractFile(tgz, `package/bin/${binaryName(io.target)}`)
   await (io.install ?? installBinary)(io.executable, binary, io.target)

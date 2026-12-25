@@ -19,6 +19,11 @@ import {
   type ParseError
 } from "jsonc-parser"
 
+import { cliText } from "../_hub/cli-text.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-agents"]
+
 /** The name every agent knows the qualithm MCP server by. */
 export const SERVER_NAME = "qualithm"
 
@@ -517,7 +522,10 @@ function jsonAgent(
       ...base,
       status: "failed",
       config,
-      error: `${NAMES[spec.agent].toLowerCase()} config ${config} isn't plain JSON, so it was left alone: remove any comments or trailing commas, or fix it, then run this again`
+      error: fillText(texts["config-not-json"], {
+        agent: NAMES[spec.agent].toLowerCase(),
+        path: config
+      })
     }
   }
   const servers = (doc[spec.key] as Record<string, unknown> | undefined) ?? {}
@@ -621,7 +629,7 @@ function zedAgent(
       ...base,
       status: "failed",
       config,
-      error: `zed settings ${config} can't be read as JSON with comments, so it was left alone: fix it, then run this again`
+      error: fillText(texts["zed-settings-unreadable"], { path: config })
     }
   }
   const { text } = settings
@@ -724,6 +732,7 @@ async function cliAgent(
       const { code, stderr, stdout } = await host.exec(bin, args)
       if (code !== 0) {
         const said = (stderr.trim() || stdout.trim()).split("\n")[0] ?? ""
+        const command = `${spec.bin} ${args.slice(0, 2).join(" ")}`
         return {
           ...base,
           status: "failed",
@@ -731,7 +740,10 @@ async function cliAgent(
           ...change,
           after: before,
           commands,
-          error: `${spec.bin} ${args.slice(0, 2).join(" ")} exited ${String(code)}${said === "" ? "" : `: ${said}`}`
+          error:
+            said === ""
+              ? fillText(texts["agent-command-failed"], { command, code })
+              : fillText(texts["agent-command-failed-saying"], { command, code, output: said })
         }
       }
     }

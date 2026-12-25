@@ -114,6 +114,7 @@ export function parseRequest(line: string): CoreRequest {
     const issue = parsed.error.issues[0]
     const where =
       issue === undefined || issue.path.length === 0 ? "" : ` at ${issue.path.join(".")}`
+    // Part of the protocol, so it stays in code: a client from another version matches these words.
     throw new BadRequestError(`bad request${where}: ${issue?.message ?? "invalid"}`)
   }
   return parsed.data

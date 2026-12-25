@@ -1,7 +1,11 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { sameSerial } from "../board/discover.ts"
 import type { Board } from "../board/pico.ts"
 import type { SerialPort } from "../board/serial.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-core"]
 
 /** A piece of a board's output, numbered in the order it arrived. */
 export type LogChunk = { seq: number; at_ms: number; text: string }
@@ -121,7 +125,7 @@ export class Taps {
     const buffer = await this.#attach(serialNumber, true)
     // A tap that ended between attaching and writing means the board just went away.
     if (buffer.tap === undefined) {
-      throw new CliError("the board went away: plug it back in and try again", "unavailable")
+      throw new CliError(texts["board-gone"], "unavailable")
     }
     await buffer.tap.port.write(new TextEncoder().encode(data))
     return boardRef(buffer)
@@ -276,7 +280,7 @@ function matches(board: Running, serialNumber: string): boolean {
  * @returns the error a verb on a released board fails with
  */
 export function released(serialNumber: string): CliError {
-  return new CliError(`board ${serialNumber} is released: reconnect it first`, "conflict")
+  return new CliError(fillText(texts["board-released"], { serial: serialNumber }), "conflict")
 }
 
 function boardRef(buffer: Buffer): LogPage["board"] {
@@ -288,5 +292,5 @@ function boardRef(buffer: Buffer): LogPage["board"] {
 }
 
 function busy(): CliError {
-  return new CliError("the board is busy with a flash, reset or run: try again", "conflict")
+  return new CliError(texts["board-busy"], "conflict")
 }
