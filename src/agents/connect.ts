@@ -19,10 +19,9 @@ import {
   type ParseError
 } from "jsonc-parser"
 
-import { cliText } from "../_hub/cli-text.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-agents"]
+const texts = textsOf("messages-agents")
 
 /** The name every agent knows the qualithm MCP server by. */
 export const SERVER_NAME = "qualithm"

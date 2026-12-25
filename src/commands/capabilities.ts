@@ -1,10 +1,9 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { updateCapability } from "../tools/workspace.ts"
 import { type Command, type ParsedArgs, requirePositional, stringOption } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm capability …`: rename and retag device capabilities; `--tags` takes a comma-separated list. */
 export const capabilityCommands: readonly Command[] = [

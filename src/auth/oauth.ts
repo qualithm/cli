@@ -2,10 +2,9 @@ import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import type { FetchAPI } from "../platform.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import type { StoredLogin } from "./store.ts"
 
 /** The CLI's client ID: a client ID metadata document platform ships with. */
@@ -25,7 +24,7 @@ export type AuthServer = {
 /** How long a sign-in waits for the browser before giving up. */
 export const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 
-const { texts } = cliText["messages-auth"]
+const texts = textsOf("messages-auth")
 
 const LOG_IN_AGAIN = texts["sign-in-expired"]
 

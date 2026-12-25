@@ -1,9 +1,8 @@
 import type { Authority, AuthorityPage } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { createAuthority, listAuthorities, revokeAuthority } from "../tools/authorities.ts"
 import {
   type Command,
@@ -13,7 +12,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm authority …`: list, register and revoke device certificate authorities. */
 export const authorityCommands: readonly Command[] = [

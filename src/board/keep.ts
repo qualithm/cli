@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { runCode } from "./pico.ts"
 import type { RawReplConfig } from "./raw-repl.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 const SETUP = "/qualithm-setup.json"
 const CREDENTIAL = "/qualithm-credential.json"

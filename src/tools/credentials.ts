@@ -1,22 +1,21 @@
 import { CredentialsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput } from "./tool.ts"
 
-const deviceId = (what: string): z.ZodString =>
-  z.string().min(1).describe(`id of the device ${what}`)
+const inputs = textsOf("messages-tool-inputs")
 
-const expiresAt = z.iso
-  .datetime({ offset: true })
-  .optional()
-  .describe("optional expiry time in the future, RFC 3339")
+const deviceId = (description: string): z.ZodString => z.string().min(1).describe(description)
+
+const expiresAt = z.iso.datetime({ offset: true }).optional().describe(inputs["expires-at"])
 
 /** Lists one device's credentials: tokens and certificates. */
 export const listCredentials = defineTool({
   name: "list_credentials",
   mutating: false,
   operations: ["listDeviceCredentials"],
-  input: { deviceId: deviceId("whose credentials to list") },
+  input: { deviceId: deviceId(inputs["list-credentials-device-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -32,8 +31,8 @@ export const createCredential = defineTool({
   mutating: true,
   operations: ["createDeviceCredential"],
   input: {
-    deviceId: deviceId("to create a credential for"),
-    label: z.string().optional().describe("human-readable credential label"),
+    deviceId: deviceId(inputs["create-credential-device-id"]),
+    label: z.string().optional().describe(inputs["human-readable-credential-label"]),
     expiresAt,
     ...dryRunInput
   },
@@ -57,15 +56,15 @@ export const issueCert = defineTool({
   mutating: true,
   operations: ["createDeviceCertificate"],
   input: {
-    deviceId: deviceId("to issue a certificate for"),
-    csrPem: z.string().min(1).describe("PEM-encoded certificate signing request"),
-    label: z.string().optional().describe("human-readable credential label"),
+    deviceId: deviceId(inputs["issue-cert-device-id"]),
+    csrPem: z.string().min(1).describe(inputs["issue-cert-csr-pem"]),
+    label: z.string().optional().describe(inputs["human-readable-credential-label"]),
     expiresInDays: z
       .number()
       .int()
       .positive()
       .optional()
-      .describe("certificate lifetime in days; the server default is 30"),
+      .describe(inputs["issue-cert-expires-in-days"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -89,10 +88,10 @@ export const rotateCredential = defineTool({
   mutating: true,
   operations: ["rotateDeviceCredential"],
   input: {
-    deviceId: deviceId("that owns the credential"),
-    credentialId: z.string().min(1).describe("id of the credential to rotate"),
+    deviceId: deviceId(inputs["id-of-the-device-that-owns-the-credential"]),
+    credentialId: z.string().min(1).describe(inputs["rotate-credential-credential-id"]),
     expiresAt,
-    revoke: z.boolean().optional().describe("revoke the old credential immediately after rotating"),
+    revoke: z.boolean().optional().describe(inputs["rotate-credential-revoke"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -115,8 +114,8 @@ export const revokeCredential = defineTool({
   mutating: true,
   operations: ["deleteDeviceCredential"],
   input: {
-    deviceId: deviceId("that owns the credential"),
-    credentialId: z.string().min(1).describe("id of the credential to revoke"),
+    deviceId: deviceId(inputs["id-of-the-device-that-owns-the-credential"]),
+    credentialId: z.string().min(1).describe(inputs["revoke-credential-credential-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {

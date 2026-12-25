@@ -3,11 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /** The line a client sends first, asking the core to prove it holds the user's key. */
 export type AuthHello = { auth: "hello"; nonce: string }

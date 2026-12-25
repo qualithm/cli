@@ -1,11 +1,12 @@
 import { ScopesApi, ZoneId } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
 const zone = z.enum(Object.values(ZoneId) as [ZoneId, ...ZoneId[]])
 
@@ -15,8 +16,8 @@ export const listScopes = defineTool({
   mutating: false,
   operations: ["listScopes"],
   input: {
-    zone: zone.optional().describe("only the scopes in this device zone"),
-    parentId: z.string().min(1).optional().describe("only the scopes directly under this scope"),
+    zone: zone.optional().describe(inputs["list-scopes-zone"]),
+    parentId: z.string().min(1).optional().describe(inputs["list-scopes-parent-id"]),
     ...pageInput
   },
   run: async (session, input) => {
@@ -31,7 +32,7 @@ export const getScope = defineTool({
   name: "get_scope",
   mutating: false,
   operations: ["getScope"],
-  input: { scopeId: z.string().min(1).describe("id of the scope to fetch") },
+  input: { scopeId: z.string().min(1).describe(inputs["get-scope-scope-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -47,9 +48,9 @@ export const createScope = defineTool({
   mutating: true,
   operations: ["createScope"],
   input: {
-    name: z.string().min(1).describe("scope name, up to 64 characters"),
-    zone: zone.optional().describe("device zone for a top-level scope; omit with parentId"),
-    parentId: z.string().min(1).optional().describe("id of the parent scope; omit with zone"),
+    name: z.string().min(1).describe(inputs["create-scope-name"]),
+    zone: zone.optional().describe(inputs["create-scope-zone"]),
+    parentId: z.string().min(1).optional().describe(inputs["create-scope-parent-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -76,8 +77,8 @@ export const updateScope = defineTool({
   mutating: true,
   operations: ["updateScope"],
   input: {
-    scopeId: z.string().min(1).describe("id of the scope to rename"),
-    name: z.string().min(1).describe("new scope name"),
+    scopeId: z.string().min(1).describe(inputs["update-scope-scope-id"]),
+    name: z.string().min(1).describe(inputs["update-scope-name"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -96,7 +97,7 @@ export const deleteScope = defineTool({
   name: "delete_scope",
   mutating: true,
   operations: ["deleteScope"],
-  input: { scopeId: z.string().min(1).describe("id of the scope to delete"), ...dryRunInput },
+  input: { scopeId: z.string().min(1).describe(inputs["delete-scope-scope-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client.api(ScopesApi).deleteScope({ teamId, scopeId: input.scopeId })

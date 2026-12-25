@@ -1,10 +1,9 @@
 import { closeSync, constants, openSync, readSync, writeSync } from "node:fs"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** An open USB serial port. Reads never block the event loop. */
 export type SerialPort = {

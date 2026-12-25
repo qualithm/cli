@@ -1,13 +1,12 @@
 import { EnrollmentsApi, ScopesApi } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import type { Setup } from "../board/sync.ts"
 import { knownNetworks, savedPassphrase, type WifiDetails, type WifiHost } from "../board/wifi.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
 
 /**
  * Finds the Wi-Fi details for a board: the named network, or the likeliest one, and its

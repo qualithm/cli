@@ -4,15 +4,14 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { loadRuntime } from "../board/runtime.ts"
 import { credentialOwner, type Setup } from "../board/sync.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import type { BoardOps, BoardRef, DeployResult, ProbeResult } from "./boards.ts"
 import type { LogChunk, LogPage } from "./taps.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /** The serial-number prefix that names a virtual device rather than a board. */
 export const VIRTUAL_PREFIX = "virtual:"

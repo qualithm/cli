@@ -1,7 +1,6 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { canOpenSerial } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import type { BoardOps } from "./boards.ts"
 import {
   API_VERSION,
@@ -14,7 +13,7 @@ import {
   parseRequest
 } from "./protocol.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /**
  * Answers socket requests. Verbs that open a board run one at a time, so a flash never

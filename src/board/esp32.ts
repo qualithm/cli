@@ -2,9 +2,8 @@ import { createHash } from "node:crypto"
 
 import { ESPLoader, Transport } from "esptool-js"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { isArduinoSketchPort, sameSerial } from "./discover.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { FlashResult } from "./flash.ts"
@@ -13,7 +12,7 @@ import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import { type ControlSerialPort, PortClosedError } from "./serial.ts"
 import { type WebSerialInfo, WebSerialPort } from "./webserial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** The ESP32 chips deploy flashes, as esptool names them. */
 export type Esp32Chip = "ESP32-S3" | "ESP32-C3" | "ESP32-C6"

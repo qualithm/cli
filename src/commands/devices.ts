@@ -7,10 +7,9 @@ import type {
   DeviceStatePage
 } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { getDeviceCommand } from "../tools/device-commands.ts"
 import {
   createDevice,
@@ -30,7 +29,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /**
  * A receipt as plain lines: one per decision with its value and docs page, or nothing when there

@@ -3,7 +3,6 @@ import { resolve } from "node:path"
 import { DevicesApi, PlatformError } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
 import { pickBoard } from "../board/flash.ts"
 import { DEVICE_SDK, loadDeviceSdk, type LoadedSdk } from "../board/sdk.ts"
@@ -16,7 +15,7 @@ import type { LogPage } from "../core/taps.ts"
 import { virtualSerial } from "../core/virtual.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   keychainWifi,
   makeSetup,
@@ -29,18 +28,15 @@ import {
 import { boardDecisions } from "./receipt.ts"
 import { defineTool, dryRunInput, type Tool } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
 const serialNumber = {
-  serialNumber: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("the board's USB serial number, needed when more than one board is plugged in")
+  serialNumber: z.string().min(1).optional().describe(inputs["serial-number"])
 }
 
 const namedBoard = {
-  serialNumber: z.string().min(1).describe("the board's USB serial number")
+  serialNumber: z.string().min(1).describe(inputs["named-board-serial-number"])
 }
 
 /** How the board tools find what a new board needs. */
@@ -219,19 +215,8 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
       local: true,
       input: {
         ...serialNumber,
-        image: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "a whole-flash ESP32 image on this computer to write at address 0, in place of MicroPython"
-          ),
-        erase: z
-          .boolean()
-          .optional()
-          .describe(
-            "also erase an ESP32's Wi-Fi details and device credential, as before giving it away"
-          ),
+        image: z.string().min(1).optional().describe(inputs["flash-board-image"]),
+        erase: z.boolean().optional().describe(inputs["flash-board-erase"]),
         ...dryRunInput
       },
       run: async (_session, input) => {
@@ -280,26 +265,11 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
       operations: ["createEnrollment", "getDevice", "listScopes"],
       local: true,
       input: {
-        dir: z.string().min(1).describe("the project folder on this computer"),
+        dir: z.string().min(1).describe(inputs["deploy-project-dir"]),
         ...serialNumber,
-        scopeId: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("the scope a new board joins; needed only when the team has several"),
-        wifiNetwork: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "the Wi-Fi network a new board joins; defaults to this computer's likeliest. The passphrase is read from this computer's keychain, never passed here"
-          ),
-        virtual: z
-          .boolean()
-          .optional()
-          .describe(
-            "run the project on this computer as a virtual device rather than on a board; it counts as a device"
-          ),
+        scopeId: z.string().min(1).optional().describe(inputs["deploy-project-scope-id"]),
+        wifiNetwork: z.string().min(1).optional().describe(inputs["deploy-project-wifi-network"]),
+        virtual: z.boolean().optional().describe(inputs["deploy-project-virtual"]),
         ...dryRunInput
       },
       run: async (session, input) => {
@@ -378,19 +348,14 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
       local: true,
       input: {
         ...serialNumber,
-        after: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe("read output after this sequence number; 0 reads all that is kept"),
+        after: z.number().int().min(0).optional().describe(inputs["board-logs-after"]),
         waitMs: z
           .number()
           .int()
           .min(0)
           .max(MAX_WAIT_MS)
           .optional()
-          .describe("how long to wait for output when none is new")
+          .describe(inputs["board-logs-wait-ms"])
       },
       run: async (_session, input) =>
         logs(client, input.serialNumber, input.after ?? 0, input.waitMs ?? 0)
@@ -402,14 +367,14 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
       local: true,
       input: {
         ...serialNumber,
-        input: z.string().min(1).describe("the line to type, e.g. `print(1 + 1)`"),
+        input: z.string().min(1).describe(inputs["board-console-input"]),
         waitMs: z
           .number()
           .int()
           .min(1)
           .max(MAX_WAIT_MS)
           .optional()
-          .describe("how long to collect output; defaults to one second"),
+          .describe(inputs["board-console-wait-ms"]),
         ...dryRunInput
       },
       run: async (_session, input) => {
