@@ -403,19 +403,30 @@ describe("qualithm logout", () => {
     expect(c.store.entries.has(API)).toBe(true)
   })
 
-  it("keeps the sign-in when the server can't revoke it", async () => {
-    const { fake, c } = await loggedIn()
-    const failing = fake.fetch
-    c.io.fetch = async (input, init) =>
-      (typeof input === "string" ? input : "").endsWith("/oauth/revoke")
-        ? new Response(null, { status: 503 })
-        : failing(input, init)
-    expect(await run(["logout"], c.io)).toBe(8)
-    expect(c.err()).toMatch(
-      /\nqualithm: the sign-in server answered 503: nothing was changed, try again\n$/
-    )
-    expect(c.store.entries.has(API)).toBe(true)
-  })
+  it.each([
+    [503, "backend_unavailable"],
+    [500, "outcome_unknown"]
+  ])(
+    "keeps the sign-in when revoking it answers %i, and never says nothing changed",
+    async (status, code) => {
+      const { fake, c } = await loggedIn()
+      const failing = fake.fetch
+      c.io.fetch = async (input, init) =>
+        (typeof input === "string" ? input : "").endsWith("/oauth/revoke")
+          ? Response.json({ code, message: "failed" }, { status })
+          : failing(input, init)
+      expect(await run(["logout"], c.io)).not.toBe(0)
+      expect(c.err()).toContain(
+        `\nqualithm: the sign-in server answered ${String(status)}: your sign-in is still saved here, run qualithm logout again\n`
+      )
+      expect(c.err()).not.toContain("nothing was changed")
+      expect(c.store.entries.has(API)).toBe(true)
+
+      c.io.fetch = failing
+      expect(await run(["logout"], c.io)).toBe(0)
+      expect(c.store.entries.has(API)).toBe(false)
+    }
+  )
 
   it("does nothing when not logged in", async () => {
     const c = authCapture(fakeAuth())
@@ -460,7 +471,7 @@ describe("oauth requests", () => {
     const reply = (status: number, body?: unknown) => async (): Promise<Response> =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }))
     await expect(refresh(server, "x", reply(500))).rejects.toThrow(
-      "the sign-in server answered 500: try again"
+      "the sign-in server answered 500: try again, or run qualithm login"
     )
     await expect(refresh(server, "x", reply(503))).rejects.toMatchObject({ code: "unavailable" })
     await expect(refresh(server, "x", reply(200, {}))).rejects.toThrow(
