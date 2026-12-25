@@ -2,11 +2,15 @@ import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { heapProbe, type HeapReading, parseHeapProbe, topLevelImports } from "./heap.ts"
 import { defaultRawReplConfig, RawRepl, type RawReplConfig } from "./raw-repl.ts"
 import { DEVICE_SDK, FROZEN_SDK_PROBE, isSdkPath, SDK_DIRS, SDK_PACKAGE_DIR } from "./sdk.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** One file of a project, at its path on the board. */
 export type ProjectFile = {
@@ -102,7 +106,7 @@ export async function collectProject(dir: string): Promise<ProjectFile[]> {
       entries = await readdir(at, { withFileTypes: true })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      throw new CliError(`read the project folder ${dir}: ${reason}`, "not_found")
+      throw new CliError(fillText(texts["project-unreadable"], { path: dir, reason }), "not_found")
     }
     for (const entry of entries) {
       if (entry.name.startsWith(".") || SKIPPED_DIRS.has(entry.name)) {
@@ -120,20 +124,14 @@ export async function collectProject(dir: string): Promise<ProjectFile[]> {
   await walk(dir)
   const reserved = files.find((f) => (RESERVED as readonly string[]).includes(f.path))
   if (reserved !== undefined) {
-    throw new CliError(
-      `the project has ${reserved.path}, which the device SDK owns on the board: rename it`,
-      "usage"
-    )
+    throw new CliError(fillText(texts["project-file-reserved"], { path: reserved.path }), "usage")
   }
   const sdk = files.find((f) => isSdkPath(f.path))
   if (sdk !== undefined) {
-    throw new CliError(
-      `the project has ${sdk.path}, where deploy installs the device SDK: rename it`,
-      "usage"
-    )
+    throw new CliError(fillText(texts["project-file-in-sdk-folder"], { path: sdk.path }), "usage")
   }
   if (files.length === 0) {
-    throw new CliError(`the project folder ${dir} has no files to deploy`, "usage")
+    throw new CliError(fillText(texts["project-empty"], { path: dir }), "usage")
   }
   return files.sort((a, b) => a.path.localeCompare(b.path))
 }
@@ -224,9 +222,9 @@ async function run(repl: Repl, code: string): Promise<string> {
   if (stderr.trim() !== "") {
     const last = stderr.trim().split("\n").at(-1)?.trim() ?? stderr.trim()
     if (/ENOSPC|Errno 28\b/.test(last)) {
-      throw new CliError("the board's filesystem is full: deploy fewer or smaller files", "error")
+      throw new CliError(texts["board-full"], "error")
     }
-    throw new CliError(`the board raised ${last}`, "error")
+    throw new CliError(fillText(texts["board-raised"], { error: last }), "error")
   }
   return stdout
 }
@@ -290,10 +288,7 @@ export function withoutFrozenSdk(
     return files
   }
   if (frozen !== version) {
-    throw new CliError(
-      `the board's firmware has the device SDK ${frozen} built in, not ${version}: run \`qualithm board flash\` to update it, then deploy again`,
-      "error"
-    )
+    throw new CliError(fillText(texts["sdk-built-in"], { found: frozen, wanted: version }), "error")
   }
   return files.filter((f) => !f.path.startsWith(`${SDK_PACKAGE_DIR}/`))
 }

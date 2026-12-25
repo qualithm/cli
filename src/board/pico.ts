@@ -1,4 +1,6 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { type BootselDrive, findBootselDrives } from "./bootsel.ts"
 import {
   defaultDiscoverHost,
@@ -9,6 +11,8 @@ import {
 } from "./discover.ts"
 import { defaultRawReplConfig, RawRepl, type RawReplConfig } from "./raw-repl.ts"
 import type { SerialPort } from "./serial.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** Raspberry Pi's USB vendor ID. */
 export const RPI_VENDOR_ID = "2e8a"
@@ -118,7 +122,7 @@ export async function runCode(
   const { stdout, stderr } = await withRepl(port, config, async (repl) => repl.exec(code))
   if (stderr.trim() !== "") {
     const last = stderr.trim().split("\n").at(-1)?.trim() ?? stderr.trim()
-    throw new CliError(`the board raised ${last}`, "error")
+    throw new CliError(fillText(texts["board-raised"], { error: last }), "error")
   }
   return stdout
 }

@@ -1,6 +1,10 @@
 import { closeSync, constants, openSync, readSync, writeSync } from "node:fs"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** An open USB serial port. Reads never block the event loop. */
 export type SerialPort = {
@@ -135,19 +139,16 @@ function errnoCode(error: unknown): string | undefined {
 function openFailure(path: string, error: unknown): CliError {
   const code = errnoCode(error)
   if (code === "ENOENT") {
-    return new CliError(`no serial port at ${path}`, "not_found")
+    return new CliError(fillText(texts["port-not-found"], { path }), "not_found")
   }
   if (code === "EBUSY") {
-    return new CliError(`serial port ${path} is in use`, "unavailable")
+    return new CliError(fillText(texts["port-in-use"], { path }), "unavailable")
   }
   if (code === "EACCES") {
-    return new CliError(
-      `permission denied opening ${path}: add your user to the group that owns it, then sign in again`,
-      "error"
-    )
+    return new CliError(fillText(texts["port-denied"], { path }), "error")
   }
   const reason = error instanceof Error ? error.message : String(error)
-  return new CliError(`open ${path}: ${reason}`, "error")
+  return new CliError(fillText(texts["port-open-failed"], { path, reason }), "error")
 }
 
 /** The board behind an open port went away, by unplugging or restarting. */
@@ -156,7 +157,7 @@ export class PortClosedError extends CliError {
    * @param path - the port that closed
    */
   constructor(path: string) {
-    super(`the board on ${path} disconnected`, "unavailable")
+    super(fillText(texts["board-disconnected"], { path }), "unavailable")
   }
 }
 
@@ -191,7 +192,7 @@ export function openPosix(
   const termios = new Uint8Array(TERMIOS_BYTES)
   if (libc.tcgetattr(fd, ptr(termios)) !== 0) {
     fs.close(fd)
-    throw new CliError(`${path} is not a serial port`, "error")
+    throw new CliError(fillText(texts["not-a-port"], { path }), "error")
   }
   libc.cfmakeraw(ptr(termios))
   const lines = POSIX_LINES[libc.platform]
@@ -201,7 +202,7 @@ export function openPosix(
     libc.tcsetattr(fd, TCSANOW, ptr(termios)) !== 0
   ) {
     fs.close(fd)
-    throw new CliError(`configure serial port ${path}`, "error")
+    throw new CliError(fillText(texts["port-configure-failed"], { path }), "error")
   }
   let open = true
   const chunk = new Uint8Array(READ_CHUNK_BYTES)
@@ -234,7 +235,10 @@ export function openPosix(
         libc.cfsetspeed(ptr(termios), speed) !== 0 ||
         libc.tcsetattr(fd, TCSANOW, ptr(termios)) !== 0
       ) {
-        throw new CliError(`set ${path} to ${String(baud)} baud`, "error")
+        throw new CliError(
+          fillText(texts["port-speed-failed"], { path, baud: String(baud) }),
+          "error"
+        )
       }
       return Promise.resolve()
     },
@@ -342,19 +346,19 @@ export function openWindows(
   if (handle === INVALID_HANDLE) {
     const code = kernel32.getLastError()
     if (code === ERROR_FILE_NOT_FOUND) {
-      throw new CliError(`no serial port at ${path}`, "not_found")
+      throw new CliError(fillText(texts["port-not-found"], { path }), "not_found")
     }
     if (code === ERROR_ACCESS_DENIED) {
-      throw new CliError(`serial port ${path} is in use`, "unavailable")
+      throw new CliError(fillText(texts["port-in-use"], { path }), "unavailable")
     }
-    throw new CliError(`open ${path}: windows error ${String(code)}`, "error")
+    throw new CliError(fillText(texts["port-windows-error"], { path, code: String(code) }), "error")
   }
   const dcb = new Uint8Array(DCB_BYTES)
   const view = new DataView(dcb.buffer)
   view.setUint32(0, DCB_BYTES, true)
   if (kernel32.getCommState(handle, ptr(dcb)) === 0) {
     kernel32.closeHandle(handle)
-    throw new CliError(`${path} is not a serial port`, "error")
+    throw new CliError(fillText(texts["not-a-port"], { path }), "error")
   }
   view.setUint32(4, BAUD_RATE, true)
   view.setUint32(8, DCB_FLAGS, true)
@@ -371,7 +375,7 @@ export function openWindows(
     kernel32.setCommTimeouts(handle, ptr(timeouts)) === 0
   ) {
     kernel32.closeHandle(handle)
-    throw new CliError(`configure serial port ${path}`, "error")
+    throw new CliError(fillText(texts["port-configure-failed"], { path }), "error")
   }
   let open = true
   const chunk = new Uint8Array(READ_CHUNK_BYTES)
@@ -397,7 +401,10 @@ export function openWindows(
     setBaudRate: async (baud) => {
       view.setUint32(4, baud, true)
       if (kernel32.setCommState(handle, ptr(dcb)) === 0) {
-        throw new CliError(`set ${path} to ${String(baud)} baud`, "error")
+        throw new CliError(
+          fillText(texts["port-speed-failed"], { path, baud: String(baud) }),
+          "error"
+        )
       }
       return Promise.resolve()
     },
