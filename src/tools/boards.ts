@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import { DevicesApi, PlatformError } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { MICROPYTHON_PICO_2_W } from "../board/firmware.ts"
 import { pickBoard } from "../board/flash.ts"
 import { DEVICE_SDK, loadDeviceSdk, type LoadedSdk } from "../board/sdk.ts"
@@ -15,6 +16,7 @@ import type { LogPage } from "../core/taps.ts"
 import { virtualSerial } from "../core/virtual.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
+import { fillText } from "../text.ts"
 import {
   keychainWifi,
   makeSetup,
@@ -26,6 +28,8 @@ import {
 } from "./provision.ts"
 import { boardDecisions } from "./receipt.ts"
 import { defineTool, dryRunInput, type Tool } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 const serialNumber = {
   serialNumber: z
@@ -55,10 +59,7 @@ function claimNeedsPlatform(error: unknown): unknown {
     return error
   }
   const reason = error instanceof Error ? error.message : String(error)
-  return new CliError(
-    `the board isn't claimed yet, and claiming it needs the platform: ${reason}`,
-    "auth"
-  )
+  return new CliError(fillText(texts["claim-needs-platform"], { reason }), "auth")
 }
 
 /**
@@ -306,10 +307,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
         const files = await collectProject(dir)
         const virtual = input.virtual === true
         if (virtual && (input.serialNumber !== undefined || input.wifiNetwork !== undefined)) {
-          throw new CliError(
-            "a virtual device takes no serial number or Wi-Fi: it is named after its folder and uses this computer's network",
-            "usage"
-          )
+          throw new CliError(texts["virtual-device-options"], "usage")
         }
         const serial = virtual ? virtualSerial(dir) : input.serialNumber
         const target = serial === undefined ? {} : { serialNumber: serial }

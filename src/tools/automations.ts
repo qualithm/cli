@@ -1,9 +1,12 @@
 import { AutomationsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { automationPayload } from "./definition.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 const automationId = (what: string): z.ZodString =>
   z.string().min(1).describe(`id of the automation ${what}`)
@@ -41,7 +44,7 @@ const params = (description: string): z.ZodOptional<z.ZodRecord<z.ZodString, z.Z
  */
 function exclusive(input: { payload?: unknown; template?: string }): void {
   if (input.payload !== undefined && input.template !== undefined) {
-    throw new CliError("payload and template are mutually exclusive")
+    throw new CliError(texts["payload-and-template"])
   }
 }
 
@@ -84,7 +87,7 @@ export const createAutomation = defineTool({
   run: async (session, input) => {
     exclusive(input)
     if (input.payload === undefined && input.template === undefined) {
-      throw new CliError("one of payload or template is required")
+      throw new CliError(texts["payload-or-template-missing"])
     }
     const payload = input.payload === undefined ? undefined : automationPayload(input.payload)
     const teamId = await session.teamId()
@@ -319,16 +322,14 @@ export const testAutomation = defineTool({
     exclusive(input)
     const draft = [input.name, input.scopeId, input.payload, input.template, input.params]
     if (input.automationId !== undefined && draft.some((field) => field !== undefined)) {
-      throw new CliError(
-        "a saved automation is tested as saved: drop name, scopeId, payload, template and params, or drop automationId to test a draft"
-      )
+      throw new CliError(texts["saved-automation-with-draft"])
     }
     if (
       input.automationId === undefined &&
       input.payload === undefined &&
       input.template === undefined
     ) {
-      throw new CliError("one of automationId, payload or template is required")
+      throw new CliError(texts["automation-to-test-missing"])
     }
     const reading = {
       ...(input.deviceId === undefined ? {} : { deviceId: input.deviceId }),
