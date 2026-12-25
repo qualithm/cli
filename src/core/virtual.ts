@@ -4,11 +4,15 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { loadRuntime } from "../board/runtime.ts"
 import { credentialOwner, type Setup } from "../board/sync.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import type { BoardOps, BoardRef, DeployResult, ProbeResult } from "./boards.ts"
 import type { LogChunk, LogPage } from "./taps.ts"
+
+const { texts } = cliText["messages-core"]
 
 /** The serial-number prefix that names a virtual device rather than a board. */
 export const VIRTUAL_PREFIX = "virtual:"
@@ -137,13 +141,8 @@ async function readManifest(dir: string): Promise<string[]> {
   }
 }
 
-async function unsupported(what: string): Promise<never> {
-  return Promise.reject(
-    new CliError(
-      `a virtual device has no ${what}: deploy to it, read its logs or reset it`,
-      "usage"
-    )
-  )
+async function unsupported(message: string): Promise<never> {
+  return Promise.reject(new CliError(message, "usage"))
 }
 
 /**
@@ -159,7 +158,10 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
   const nameOf = (serialNumber: string | undefined): string => {
     const name = serialNumber?.slice(VIRTUAL_PREFIX.length) ?? ""
     if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-      throw new CliError(`no virtual device named ${serialNumber ?? "-"}`, "not_found")
+      throw new CliError(
+        fillText(texts["virtual-unknown"], { name: serialNumber ?? "-" }),
+        "not_found"
+      )
     }
     return name
   }
@@ -207,7 +209,11 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
     d.process = running
     d.exited = new Promise((resolve) => {
       running.onExit((code) => {
-        append(d, `\n[stopped${code === null ? "" : `, exit code ${String(code)}`}]\n`)
+        const line =
+          code === null
+            ? texts["virtual-stopped"]
+            : fillText(texts["virtual-stopped-with-code"], { code })
+        append(d, `\n${line}\n`)
         if (d.process === running) {
           d.process = undefined
         }
@@ -222,7 +228,7 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
   const deployed = async (d: Device): Promise<void> => {
     if ((await readOrUndefined(join(d.dir, "main.py"))) === undefined) {
       throw new CliError(
-        `${d.serialNumber} isn't deployed yet: run qualithm deploy --virtual in its project folder`,
+        fillText(texts["virtual-not-deployed"], { device: d.serialNumber }),
         "not_found"
       )
     }
@@ -230,12 +236,12 @@ export function virtualOps(deps: VirtualDeps): BoardOps {
 
   return {
     list: async () => Promise.resolve([]),
-    flash: async () => unsupported("firmware to flash"),
-    flashImage: async () => unsupported("firmware to flash"),
-    run: async () => unsupported("prompt to run code at"),
-    write: async () => unsupported("console"),
-    release: async () => unsupported("port to release"),
-    reconnect: async () => unsupported("port to reconnect"),
+    flash: async () => unsupported(texts["virtual-no-firmware"]),
+    flashImage: async () => unsupported(texts["virtual-no-firmware"]),
+    run: async () => unsupported(texts["virtual-no-prompt"]),
+    write: async () => unsupported(texts["virtual-no-console"]),
+    release: async () => unsupported(texts["virtual-no-port-to-release"]),
+    reconnect: async () => unsupported(texts["virtual-no-port-to-reconnect"]),
     probe: async (serialNumber): Promise<ProbeResult> => {
       const d = device(serialNumber)
       const credential = await readOrUndefined(join(d.dir, CREDENTIAL))

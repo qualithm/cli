@@ -2,10 +2,14 @@ import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs"
 import { createServer, type Server, type Socket } from "node:net"
 import { dirname } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { type AuthProof, coreKeyPath, ensureKey, proveCore, readKey } from "./auth.ts"
 import { coreAnswers } from "./client.ts"
 import type { Core } from "./core.ts"
+
+const { texts } = cliText["messages-core"]
 
 /** How the server watches its socket. */
 export type ServeConfig = {
@@ -131,7 +135,7 @@ export async function serveCore(
       throw error
     }
     if (await coreAnswers(path)) {
-      throw new CliError(`a core is already running on ${path}`, "conflict")
+      throw new CliError(fillText(texts["core-already-running"], { path }), "conflict")
     }
     if (!posix) {
       throw error

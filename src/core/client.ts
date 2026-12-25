@@ -3,8 +3,10 @@ import { closeSync, mkdirSync, openSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { canOpenSerial, NO_SERIAL } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import {
   type AuthHello,
   coreKeyPath,
@@ -22,7 +24,7 @@ import {
 } from "./protocol.ts"
 import { coreLogPath, corePath } from "./socket.ts"
 
-const STALE = "run `qualithm core stop`, then try again"
+const { texts } = cliText["messages-core"]
 
 /**
  * The running core is from another qualithm version, so it refuses every request until it's
@@ -30,7 +32,7 @@ const STALE = "run `qualithm core stop`, then try again"
  */
 export class StaleCoreError extends CliError {
   constructor() {
-    super(`the running core is from another qualithm version: ${STALE}`, "conflict")
+    super(texts["core-stale"], "conflict")
   }
 }
 
@@ -205,9 +207,7 @@ async function exchange(
           value = JSON.parse(text)
         } catch {
           settle(() => {
-            reject(
-              new CliError(`the qualithm core sent a reply that isn't json: ${STALE}`, "error")
-            )
+            reject(new CliError(texts["core-reply-not-json"], "error"))
           })
           return
         }
@@ -226,14 +226,17 @@ async function exchange(
     })
     socket.on("error", (error) => {
       settle(() => {
-        reject(new CliError(`no core answers on ${path}: ${error.message}`, "unavailable"))
+        reject(
+          new CliError(
+            fillText(texts["core-unreachable"], { path, reason: error.message }),
+            "unavailable"
+          )
+        )
       })
     })
     socket.on("close", () => {
       settle(() => {
-        reject(
-          new CliError("the qualithm core closed the connection before replying", "unavailable")
-        )
+        reject(new CliError(texts["core-closed-early"], "unavailable"))
       })
     })
   })
@@ -276,7 +279,7 @@ async function settles(path: string, answers: boolean, config: EnsureConfig): Pr
   while ((await coreAnswers(path)) !== answers) {
     if (Date.now() >= deadline) {
       throw new CliError(
-        `the qualithm core didn't ${answers ? "start" : "stop"} on ${path} in time`,
+        fillText(texts[answers ? "core-start-timeout" : "core-stop-timeout"], { path }),
         "unavailable"
       )
     }
