@@ -73,6 +73,6 @@ export const TOOLS: readonly Tool[] = [
  * tool now calls.
  */
 export const UNTOOLED_OPERATIONS: Readonly<Record<string, string>> = {
-  getSharedEmbed: "qualithm/pm#6490",
-  updateDashboardShare: "qualithm/pm#6490"
+  // The app's server reads it to decide who may frame an embed; no builder calls it.
+  getSharedEmbed: "qualithm/pm#7996"
 }

@@ -15,6 +15,7 @@ import { type BoardIo, runBoard } from "./commands/boards.ts"
 import { capabilityCommands } from "./commands/capabilities.ts"
 import type { Command, ToolCommand } from "./commands/command.ts"
 import { credentialCommands } from "./commands/credentials.ts"
+import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
 import { invoiceCommands } from "./commands/invoices.ts"
@@ -66,6 +67,7 @@ export const COMMANDS: readonly Command[] = [
   ...automationCommands,
   ...capabilityCommands,
   ...credentialCommands,
+  ...dashboardCommands,
   ...deviceCommands,
   ...enrollmentCommands,
   ...invoiceCommands,
@@ -80,6 +82,7 @@ const RESOURCE_ALIASES: Readonly<Record<string, string>> = {
   automations: "automation",
   capabilities: "capability",
   credentials: "credential",
+  dashboards: "dashboard",
   devices: "device",
   enrollments: "enrollment",
   invoices: "invoice",
@@ -123,6 +126,8 @@ Resources and verbs:
   automation runs <id> | run <id> <run-id> | redeliver <id> <run-id> --step <n>
              test <id> [--device <id>] | templates [--device <id>]
   credential list | create | cert | rotate | revoke
+  dashboard  list | share <id> | unshare <id>
+             embed <id> --site a,b | embed <id> --clear
   device     list | get <id> | state | wait <id> | create | update <id> | delete <id>
              command <id> <command-id>
   enrollment list | create | revoke <id> | wait <id>
@@ -143,6 +148,7 @@ Examples:
   qualithm device list --json
   qualithm credential create --device dvc_defraa_123 --json
   qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run
+  qualithm dashboard embed dsh_defraa_123 --site https://www.example.com
   qualithm authority create --name fleet --dry-run
   qualithm apply fleet.yaml --dry-run
   qualithm support known zone_closed

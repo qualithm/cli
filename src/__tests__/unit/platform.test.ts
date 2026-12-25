@@ -95,8 +95,10 @@ describe("a malformed token", () => {
       const { fetch, requests } = fakePlatform()
       const base = { fetch, team: "team_1" }
       const session = new Session({ ...base, token: "qm_tok_x" })
-      await refused(token, async () =>
-        new Session({ ...base, token }).client.api(TeamsApi).listTeams()
+      await refused(
+        token,
+        async () => new Session({ ...base, token }).client.api(TeamsApi).listTeams(),
+        { ok: false, code: "usage", message: "api token malformed: copy it again" }
       )
       await refused(token, async () => triggerAutomation.run(session, { secret: token }))
       await refused(token, async () => getSharedDashboard.run(session, { token }))
