@@ -2,8 +2,10 @@ import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import type { FetchAPI } from "../platform.ts"
+import { fillText } from "../text.ts"
 import type { StoredLogin } from "./store.ts"
 
 /** The CLI's client ID: a client ID metadata document platform ships with. */
@@ -23,7 +25,9 @@ export type AuthServer = {
 /** How long a sign-in waits for the browser before giving up. */
 export const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 
-const LOG_IN_AGAIN = "your sign-in has expired or was revoked: run qualithm login"
+const { texts } = cliText["messages-auth"]
+
+const LOG_IN_AGAIN = texts["sign-in-expired"]
 
 const base64url = (bytes: Buffer): string => bytes.toString("base64url")
 
@@ -49,20 +53,23 @@ export function newState(): string {
 
 function unreachable(error: unknown): CliError {
   const message = error instanceof Error ? error.message : String(error)
-  return new CliError(`could not reach the sign-in server: ${message.toLowerCase()}`, "error")
+  return new CliError(
+    fillText(texts["server-unreachable"], { reason: message.toLowerCase() }),
+    "error"
+  )
 }
 
 const endpoint = (value: unknown, origin: string, name: string): string => {
   if (typeof value !== "string") {
-    throw new CliError(`the sign-in server lists no ${name}`, "api")
+    throw new CliError(fillText(texts["endpoint-missing"], { endpoint: name }), "api")
   }
   const url = new URL(value)
   // Only the person's browser may leave the API's origin: tokens go to the issuer alone.
   if (name !== "authorization_endpoint" && url.origin !== origin) {
-    throw new CliError(`the sign-in server's ${name} is not on ${origin}`, "api")
+    throw new CliError(fillText(texts["endpoint-off-origin"], { endpoint: name, origin }), "api")
   }
   if (url.protocol !== "https:" && !isLocal(url)) {
-    throw new CliError(`the sign-in server's ${name} is not https`, "api")
+    throw new CliError(fillText(texts["endpoint-not-https"], { endpoint: name }), "api")
   }
   return url.toString()
 }
@@ -91,17 +98,17 @@ export async function discover(api: string, fetch: FetchAPI): Promise<AuthServer
   }
   if (!response.ok) {
     throw new CliError(
-      `${api} does not offer sign-in (status ${String(response.status)}): set QUALITHM_API_TOKEN instead`,
+      fillText(texts["sign-in-not-offered"], { api, status: response.status }),
       response.status === 404 ? "not_found" : "api"
     )
   }
   const metadata = (await response.json()) as Record<string, unknown>
   if (metadata.issuer !== api) {
-    throw new CliError(`the sign-in server names another issuer than ${api}`, "api")
+    throw new CliError(fillText(texts["issuer-mismatch"], { api }), "api")
   }
   const methods = metadata.code_challenge_methods_supported
   if (Array.isArray(methods) && !methods.includes("S256")) {
-    throw new CliError("the sign-in server does not support PKCE with S256", "api")
+    throw new CliError(texts["pkce-unsupported"], "api")
   }
   return {
     issuer: api,
@@ -161,9 +168,9 @@ const PAGE = (title: string, body: string): string =>
   `<body><h1>${title}</h1><p>${body}</p></body></html>`
 
 const FALLBACK: Record<SignInResult, string> = {
-  "signed-in": PAGE("Signed in", "The Qualithm CLI is signed in. You can close this tab."),
-  declined: PAGE("Sign-in declined", "The Qualithm CLI did not sign in. Return to your terminal."),
-  failed: PAGE("Not signed in", "The Qualithm CLI did not sign in. Return to your terminal.")
+  "signed-in": PAGE(texts["page-signed-in-title"], texts["page-signed-in-body"]),
+  declined: PAGE(texts["page-declined-title"], texts["page-not-signed-in-body"]),
+  failed: PAGE(texts["page-failed-title"], texts["page-not-signed-in-body"])
 }
 
 /**
@@ -233,9 +240,7 @@ export async function listen(
   })
   const { port } = server.address() as AddressInfo
   const timer = setTimeout(() => {
-    settle?.reject(
-      new CliError("no answer from the browser in time: run qualithm login again", "error")
-    )
+    settle?.reject(new CliError(texts["browser-timeout"], "error"))
   }, timeoutMs)
   const close = (): void => {
     clearTimeout(timer)
@@ -253,14 +258,14 @@ function callbackOutcome(
   if (params.get("state") !== expected.state) {
     return {
       ok: false,
-      error: new CliError("the sign-in answer did not match this login", "auth"),
+      error: new CliError(texts["answer-mismatch"], "auth"),
       result: "failed"
     }
   }
   if (params.get("iss") !== expected.issuer) {
     return {
       ok: false,
-      error: new CliError("the sign-in answer came from another server than the API", "auth"),
+      error: new CliError(texts["answer-from-other-server"], "auth"),
       result: "failed"
     }
   }
@@ -268,7 +273,7 @@ function callbackOutcome(
   if (error === "access_denied") {
     return {
       ok: false,
-      error: new CliError("sign-in was declined in the browser", "auth"),
+      error: new CliError(texts["sign-in-declined"], "auth"),
       result: "declined"
     }
   }
@@ -276,7 +281,12 @@ function callbackOutcome(
   if (error !== null || code === null || code === "") {
     return {
       ok: false,
-      error: new CliError(`sign-in failed: ${error ?? "no code returned"}`, "auth"),
+      error: new CliError(
+        error === null
+          ? texts["no-code-returned"]
+          : fillText(texts["sign-in-failed"], { reason: error }),
+        "auth"
+      ),
       result: "failed"
     }
   }
@@ -307,14 +317,14 @@ async function tokenRequest(
   }
   if (!response.ok) {
     throw new CliError(
-      `the sign-in server answered ${String(response.status)}: try again, or run qualithm login`,
+      fillText(texts["token-request-refused"], { status: response.status }),
       response.status === 503 ? "unavailable" : "api"
     )
   }
   const body = (await response.json()) as Record<string, unknown>
   const { access_token: access, refresh_token: refresh, expires_in: expiresIn, scope } = body
   if (typeof access !== "string" || typeof refresh !== "string") {
-    throw new CliError("the sign-in server returned no tokens", "api")
+    throw new CliError(texts["no-tokens-returned"], "api")
   }
   return {
     accessToken: access,
@@ -400,7 +410,7 @@ export async function revoke(server: AuthServer, token: string, fetch: FetchAPI)
   if (!response.ok) {
     // The server may have revoked it all the same; only the copy saved here is sure.
     throw new CliError(
-      `the sign-in server answered ${String(response.status)}: your sign-in is still saved here, run qualithm logout again`,
+      fillText(texts["sign-out-unconfirmed"], { status: response.status }),
       response.status === 503 ? "unavailable" : "api"
     )
   }

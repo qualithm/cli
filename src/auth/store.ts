@@ -1,6 +1,10 @@
 import { execFile } from "node:child_process"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-auth"]
 
 /** A sign-in as the CLI keeps it: never written to a file, a log or the envelope. */
 export type StoredLogin = {
@@ -102,21 +106,23 @@ function serialize(login: StoredLogin): string {
 /** An origin is only ever a URL origin; refusing anything else keeps it safe inside a command. */
 function checkedOrigin(origin: string): string {
   if (!/^https?:\/\/[A-Za-z0-9.\-[\]:]+$/.test(origin)) {
-    throw new CliError(`not an API origin: ${origin}`)
+    throw new CliError(fillText(texts["not-an-api-origin"], { origin }))
   }
   return origin
 }
 
 const keychainError =
-  (verb: string) =>
+  (failed: "keychain-read-failed" | "keychain-save-failed" | "keychain-clear-failed") =>
   (error: unknown): CliError =>
     new CliError(
-      `could not ${verb} the sign-in ${verb === "save" ? "to" : "from"} this computer's keychain: ${String(error instanceof Error ? error.message : error).toLowerCase()}`,
+      fillText(texts[failed], {
+        reason: String(error instanceof Error ? error.message : error).toLowerCase()
+      }),
       "error"
     )
-const unreadable = keychainError("read")
-const unwritable = keychainError("save")
-const uncleared = keychainError("clear")
+const unreadable = keychainError("keychain-read-failed")
+const unwritable = keychainError("keychain-save-failed")
+const uncleared = keychainError("keychain-clear-failed")
 
 /** macOS: the login keychain, through `security`. Writes go over stdin, never argv. */
 function macStore(host: SecretHost): CredentialStore {
@@ -178,10 +184,7 @@ function linuxStore(host: SecretHost): CredentialStore {
         )
       } catch (error) {
         if (exitOf(error) === "ENOENT") {
-          throw new CliError(
-            "this computer has no keychain the CLI can use: install secret-tool (libsecret), or set QUALITHM_API_TOKEN",
-            "error"
-          )
+          throw new CliError(texts["secret-tool-missing"], "error")
         }
         throw unwritable(error)
       }
@@ -325,13 +328,7 @@ export function keychainStore(host: SecretHost = defaultSecretHost): CredentialS
     case "netbsd":
       return {
         read: async () => Promise.resolve(undefined),
-        write: async () =>
-          Promise.reject(
-            new CliError(
-              "this computer has no keychain the CLI can use: set QUALITHM_API_TOKEN",
-              "error"
-            )
-          ),
+        write: async () => Promise.reject(new CliError(texts["no-keychain"], "error")),
         clear: async () => Promise.resolve()
       }
   }
