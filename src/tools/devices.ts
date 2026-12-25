@@ -1,8 +1,11 @@
 import { DevicesApi, ScopesApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 /** Lists the team's devices, optionally only one scope's and the scopes under it. */
 export const listDevices = defineTool({
@@ -84,7 +87,7 @@ export const updateDevice = defineTool({
   run: async (session, input) => {
     const { deviceId, name, scopeId, parked } = input
     if (name === undefined && scopeId === undefined && parked === undefined) {
-      throw new CliError("set name, scopeId or parked")
+      throw new CliError(texts["device-change-missing"])
     }
     const teamId = await session.teamId()
     await session.client.api(DevicesApi).updateDevice({

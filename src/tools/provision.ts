@@ -1,9 +1,13 @@
 import { EnrollmentsApi, ScopesApi } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import type { Setup } from "../board/sync.ts"
 import { knownNetworks, savedPassphrase, type WifiDetails, type WifiHost } from "../board/wifi.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-tools"]
 
 /**
  * Finds the Wi-Fi details for a board: the named network, or the likeliest one, and its
@@ -17,10 +21,6 @@ export type WifiLookup = {
   networks?: (host?: WifiHost) => Promise<string[]>
   passphrase?: (ssid: string, host?: WifiHost) => Promise<string | undefined>
 }
-
-/** The step a person runs when an agent's deploy can't find the Wi-Fi details itself. */
-const IN_A_TERMINAL =
-  "run `qualithm deploy` once in a terminal, which can ask for them; later deploys keep them"
 
 /**
  * The likeliest network: the one named, else the first the OS knows.
@@ -39,10 +39,7 @@ export async function pickNetwork(
   }
   const [first] = await (lookup.networks ?? knownNetworks)(lookup.host)
   if (first === undefined) {
-    throw new CliError(
-      `this computer knows no Wi-Fi network for the board: ${IN_A_TERMINAL}`,
-      "not_found"
-    )
+    throw new CliError(texts["no-known-wifi"], "not_found")
   }
   return first
 }
@@ -58,10 +55,7 @@ export function keychainWifi(lookup: WifiLookup = {}): WifiResolver {
     const ssid = await pickNetwork(network, lookup)
     const passphrase = await (lookup.passphrase ?? savedPassphrase)(ssid, lookup.host)
     if (passphrase === undefined) {
-      throw new CliError(
-        `this computer's keychain has no passphrase for the Wi-Fi network ${ssid}: ${IN_A_TERMINAL}`,
-        "not_found"
-      )
+      throw new CliError(fillText(texts["no-wifi-passphrase"], { ssid }), "not_found")
     }
     return { ssid, passphrase }
   }
@@ -89,14 +83,17 @@ export function terminalWifi(ask: Ask, lookup: WifiLookup = {}): WifiResolver {
     if (ssid === undefined) {
       const [first = ""] = await (lookup.networks ?? knownNetworks)(lookup.host)
       ssid = (
-        await ask.line(`Wi-Fi network for the board${first === "" ? "" : ` [${first}]`}: `, first)
+        await ask.line(
+          first === "" ? texts["ask-wifi"] : fillText(texts["ask-wifi-suggested"], { ssid: first }),
+          first
+        )
       ).trim()
     }
     if (ssid === "") {
-      throw new CliError("the board needs a Wi-Fi network to join", "usage")
+      throw new CliError(texts["wifi-missing"], "usage")
     }
     const saved = await (lookup.passphrase ?? savedPassphrase)(ssid, lookup.host)
-    const passphrase = saved ?? (await ask.secret(`Passphrase for ${ssid}: `))
+    const passphrase = saved ?? (await ask.secret(fillText(texts["ask-passphrase"], { ssid })))
     return { ssid, passphrase }
   }
 }
@@ -126,17 +123,11 @@ export async function pickScope(session: Session, scopeId: string | undefined): 
   const { data } = await session.client.api(ScopesApi).listScopes({ teamId, limit: 100 })
   const [only, ...others] = data.items
   if (only === undefined) {
-    throw new CliError(
-      "your team has no scope for the board yet: create one in the app, then deploy",
-      "not_found"
-    )
+    throw new CliError(texts["no-scope"], "not_found")
   }
   if (others.length > 0) {
     const names = data.items.map((s) => `${s.name} (${s.id})`).join(", ")
-    throw new CliError(
-      `your team has several scopes: name one with --scope, from ${names}`,
-      "usage"
-    )
+    throw new CliError(fillText(texts["several-scopes"], { scopes: names }), "usage")
   }
   return only.id
 }
