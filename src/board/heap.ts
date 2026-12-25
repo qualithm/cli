@@ -1,3 +1,7 @@
+import { cliText } from "../_hub/cli-text.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-board"]
 /** The Python heap a program holds once `main.py`'s imports have run, on one board. */
 export type HeapReading = {
   /** Bytes in use after the imports and a garbage collection. */
@@ -49,13 +53,13 @@ export function heapWarning(reading: HeapReading): DeployWarning | undefined {
   if (floor === undefined || reading.in_use_bytes <= floor) {
     return undefined
   }
-  const kb = (bytes: number): string => `${String(Math.round(bytes / 1024))} KB`
+  const kb = (bytes: number): number => Math.round(bytes / 1024)
   return {
     code: "tls_memory_low",
-    message:
-      `the program holds ${kb(reading.in_use_bytes)} of Python heap after its imports, more than ` +
-      `the ${kb(floor)} that leaves room for TLS on this board, so it may fail to connect: ` +
-      "make the code smaller, or use an AtomS3 Lite or NanoC6",
+    message: fillText(texts["tls-memory-low"], {
+      used: kb(reading.in_use_bytes),
+      limit: kb(floor)
+    }),
     in_use_bytes: reading.in_use_bytes,
     floor_bytes: floor
   }

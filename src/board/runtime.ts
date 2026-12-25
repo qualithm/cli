@@ -1,8 +1,12 @@
 import { chmod } from "node:fs/promises"
 import { join } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** A host a virtual device runs on, as the runtime's release names it. */
 export type RuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-arm64" | "linux-x64"
@@ -43,11 +47,8 @@ export function runtimeTarget(
   const os = platform === "darwin" || platform === "linux" ? platform : undefined
   const cpu = arch === "arm64" ? "arm64" : arch === "x64" ? "x64" : undefined
   if (os === undefined || cpu === undefined) {
-    const hint = platform === "win32" ? ": run it under WSL" : ""
-    throw new CliError(
-      `a virtual device runs on macOS or Linux, on arm64 or x64, not ${platform} ${arch}${hint}`,
-      "usage"
-    )
+    const text = texts[platform === "win32" ? "virtual-needs-wsl" : "virtual-unsupported"]
+    throw new CliError(fillText(text, { platform, arch }), "usage")
   }
   return `${os}-${cpu}`
 }
@@ -71,7 +72,7 @@ export async function loadRuntime(
   const name = `micropython-${runtime.version}-${target}`
   await loadPinned(
     {
-      label: `MicroPython ${runtime.version} for ${target}`,
+      label: fillText(texts["runtime-name"], { version: runtime.version, target }),
       url: `${RELEASE}/${runtime.release}/${name}`,
       sha256,
       ext: ".micropython"

@@ -21,6 +21,8 @@ import { terminalAsk } from "./ask.ts"
 import { intOption, stringOption } from "./command.ts"
 import { decisionLines } from "./devices.ts"
 
+const { texts } = cliText["messages-board-commands"]
+
 /** Where `qualithm board` writes and what it talks to; tests pass their own. */
 export type BoardIo = {
   stdout: (text: string) => void
@@ -94,12 +96,14 @@ type Values = {
 }
 
 function where(board: { port: string; serialNumber?: string }): string {
-  return board.serialNumber === undefined ? board.port : `${board.serialNumber} on ${board.port}`
+  return board.serialNumber === undefined
+    ? board.port
+    : fillText(texts["board-on-port"], { serial: board.serialNumber, port: board.port })
 }
 
 function boardsTable(boards: ReportedBoard[]): string {
   if (boards.length === 0) {
-    return "no boards plugged in\n"
+    return `${texts["no-boards"]}\n`
   }
   const rows = table([
     ["STATE", "SERIAL", "WHERE", "SDK"],
@@ -113,7 +117,7 @@ function boardsTable(boards: ReportedBoard[]): string {
     .filter((b) => b.sdkCurrent === false)
     .map(
       (b) =>
-        `${b.serialNumber ?? ""} holds Qualithm Device SDK ${b.sdk ?? ""}: deploy its project again to install ${DEVICE_SDK.version}\n`
+        `${fillText(texts["sdk-behind"], { serial: b.serialNumber ?? "", found: b.sdk ?? "", wanted: DEVICE_SDK.version })}\n`
     )
   return rows + behind.join("")
 }
@@ -123,42 +127,56 @@ function deployed(
   dryRun: boolean
 ): string {
   const lines: string[] = []
-  const would = dryRun ? "would " : ""
   const virtual = result.board.serialNumber?.startsWith(VIRTUAL_PREFIX) === true
   if (result.provisioned !== undefined) {
     const { scopeId, wifiNetwork, replaces } = result.provisioned
     if (replaces !== undefined) {
       lines.push(
-        `device ${replaces} was deleted: claiming ${virtual ? "it" : "the board"} again as a new device`
+        fillText(texts[virtual ? "claim-virtual-again" : "claim-board-again"], { id: replaces })
       )
     }
     lines.push(
       wifiNetwork === undefined
-        ? `${would}set the virtual device to claim itself into scope ${scopeId}`
-        : `${would}set the board to claim itself into scope ${scopeId} on Wi-Fi ${wifiNetwork}`
+        ? fillText(texts[dryRun ? "would-set-virtual-claim" : "set-virtual-claim"], {
+            scope: scopeId
+          })
+        : fillText(texts[dryRun ? "would-set-board-claim" : "set-board-claim"], {
+            scope: scopeId,
+            network: wifiNetwork
+          })
     )
   }
   if (result.flashed !== undefined) {
-    lines.push(`${would}flash MicroPython ${result.flashed} first`)
+    lines.push(
+      fillText(texts[dryRun ? "would-flash-first" : "flash-first"], { version: result.flashed })
+    )
   }
   for (const path of result.written) {
-    lines.push(`${would}write  ${path}`)
+    lines.push(fillText(texts[dryRun ? "would-write-file" : "write-file"], { path }))
   }
   for (const path of result.removed) {
-    lines.push(`${would}remove ${path}`)
+    lines.push(fillText(texts[dryRun ? "would-remove-file" : "remove-file"], { path }))
   }
   for (const warning of result.warnings ?? []) {
-    lines.push(`warning: ${warning.message} (${warning.code})`)
+    lines.push(fillText(texts.warning, { message: warning.message, code: warning.code }))
   }
   const changes = result.written.length + result.removed.length
   const summary = dryRun
-    ? `dry-run: ${String(changes)} change(s), ${String(result.unchanged)} file(s) already match`
-    : `deployed to ${where(result.board)}: ${String(result.written.length)} written, ${String(result.removed.length)} removed, ${String(result.unchanged)} unchanged; restarted`
+    ? fillText(texts["deploy-plan"], {
+        changes: String(changes),
+        unchanged: String(result.unchanged)
+      })
+    : fillText(texts.deployed, {
+        board: where(result.board),
+        written: String(result.written.length),
+        removed: String(result.removed.length),
+        unchanged: String(result.unchanged)
+      })
   const follow =
     virtual && !dryRun
-      ? [`follow its output: qualithm board logs --serial ${result.board.serialNumber ?? ""} -f`]
+      ? [fillText(texts["follow-output"], { serial: result.board.serialNumber ?? "" })]
       : []
-  return `${[...lines, summary, ...follow].join("\n")}\n${decisionLines(result, "Decided for this deploy")}`
+  return `${[...lines, summary, ...follow].join("\n")}\n${decisionLines(result, texts["decided-for-deploy"])}`
 }
 
 function human(verb: string, data: unknown, dryRun: boolean): string {
@@ -168,23 +186,26 @@ function human(verb: string, data: unknown, dryRun: boolean): string {
   if (verb === "release" || verb === "reconnect") {
     const { serialNumber } = data as Released
     if (dryRun) {
-      return `dry-run: would ${verb} ${serialNumber}\n`
+      return `${fillText(texts["dry-run-verb"], { verb, board: serialNumber })}\n`
     }
     return verb === "release"
-      ? `released ${serialNumber}: another program can use it until qualithm board reconnect --serial ${serialNumber}\n`
-      : `reconnected ${serialNumber}\n`
+      ? `${fillText(texts.released, { serial: serialNumber })}\n`
+      : `${fillText(texts.reconnected, { serial: serialNumber })}\n`
   }
   if (dryRun && verb !== "deploy") {
     const { board } = data as { board: Board }
-    const at = board.state === "bootsel" ? `BOOTSEL drive ${board.drive}` : where(board)
-    return `dry-run: would ${verb} ${at}\n`
+    const at =
+      board.state === "bootsel"
+        ? fillText(texts["bootsel-drive"], { drive: board.drive })
+        : where(board)
+    return `${fillText(texts["dry-run-verb"], { verb, board: at })}\n`
   }
   if (verb === "deploy") {
     return deployed(data as DeployResult, dryRun)
   }
   if (verb === "flash" && "chip" in (data as object)) {
     const result = data as ImageFlashResult
-    return `flashed a ${String(result.bytes)}-byte image onto the ${result.chip} ${where(result)}: what it held before is gone\n`
+    return `${fillText(texts["flashed-image"], { bytes: String(result.bytes), chip: result.chip, board: where(result) })}\n`
   }
   if (verb === "flash") {
     const result = data as KeptFlash & { decisions?: Decision[] }
@@ -192,12 +213,12 @@ function human(verb: string, data: unknown, dryRun: boolean): string {
       result.kept === undefined
         ? ""
         : result.kept.length === 0
-          ? "nothing it held before was kept: deploy your project again\n"
-          : `kept its ${keptNames(result.kept)}; its other files are gone: deploy your project again\n`
-    return `flashed MicroPython ${result.version} onto ${where(result)}\n${kept}${decisionLines(result, "Decided for this flash")}`
+          ? `${texts["flash-kept-nothing"]}\n`
+          : `${fillText(texts["flash-kept"], { kept: keptNames(result.kept) })}\n`
+    return `${fillText(texts.flashed, { version: result.version, board: where(result) })}\n${kept}${decisionLines(result, texts["decided-for-flash"])}`
   }
   if (verb === "reset") {
-    return `reset ${where(data as { port: string })}, running again\n`
+    return `${fillText(texts.reset, { board: where(data as { port: string }) })}\n`
   }
   if (verb === "logs") {
     return (data as LogPage).chunks.map((c) => c.text).join("")
@@ -209,7 +230,7 @@ function print(io: BoardIo, json: boolean, result: Result, text: () => string): 
   if (json) {
     io.stdout(`${JSON.stringify(result)}\n`)
   } else if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "board request failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["board-request-failed"]}\n`)
   } else {
     io.stdout(text())
   }
@@ -247,10 +268,7 @@ function inputFor(
   }
   if (verb === "release" || verb === "reconnect") {
     if (serial === undefined) {
-      throw new CliError(
-        `board ${verb} needs --serial: name the board by its serial number`,
-        "usage"
-      )
+      throw new CliError(fillText(texts["serial-missing"], { verb }), "usage")
     }
   }
   if (
@@ -377,7 +395,7 @@ async function interactive(
     leave.abort()
   })
   const start = await tail(client, serial)
-  io.stderr("qualithm: connected; press Enter for a prompt, Ctrl-] leaves\n")
+  io.stderr(`qualithm: ${texts["console-connected"]}\n`)
   const reading = pump(io, client, serial, start, leave.signal)
   // A pump that stops, or fails as on a core from another version, ends the wait for a key.
   const stopped = reading.then(() => NO_MORE_KEYS)
@@ -404,7 +422,7 @@ async function interactive(
     void keys.return?.()
     await reading
   }
-  io.stderr("\nqualithm: left the console\n")
+  io.stderr(`\nqualithm: ${texts["console-left"]}\n`)
   return EXIT_CODES.ok
 }
 
@@ -443,7 +461,7 @@ async function stream(
     return undefined
   }
   if (values.json === true) {
-    throw new CliError("an interactive console has no --json form: pass --input", "usage")
+    throw new CliError(texts["console-no-json"], "usage")
   }
   const keys = io.stdin ?? terminalInput()
   try {
@@ -473,7 +491,7 @@ async function runTool(
   })
   const tool = tools.find((t) => t.name === name)
   if (tool === undefined) {
-    return failure(new CliError(`no board tool ${name}`, "error"))
+    return failure(new CliError(fillText(texts["tool-unknown"], { name }), "error"))
   }
   const flags: PlatformFlags = {
     ...(values.url === undefined ? {} : { url: values.url }),
@@ -483,7 +501,7 @@ async function runTool(
   const newSession: SessionFactory =
     io.newSession?.(flags) ??
     (() => {
-      throw new CliError("this command can't reach the platform here", "error")
+      throw new CliError(texts["no-platform"], "error")
     })
   return callTool(tool, newSession, input)
 }
@@ -517,7 +535,8 @@ export async function runBoard(args: readonly string[], io: BoardIo): Promise<nu
   }
   const name = verb === undefined ? undefined : TOOL_NAMES[verb]
   if (verb === undefined || name === undefined) {
-    const what = verb === undefined ? "board needs a verb" : `unknown command "board ${verb}"`
+    const what =
+      verb === undefined ? texts["verb-missing"] : fillText(texts["verb-unknown"], { verb })
     io.stderr(`qualithm: ${what}\n\n${BOARD_USAGE}`)
     return EXIT_CODES.usage
   }
