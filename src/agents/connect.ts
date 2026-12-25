@@ -29,7 +29,7 @@ export const SERVER_NAME = "qualithm"
 export type AgentId =
   | "claude-desktop"
   | "claude-code"
-  | "codex-app"
+  | "chatgpt-desktop"
   | "codex-cli"
   | "vscode"
   | "cursor"
@@ -207,10 +207,10 @@ export function defaultAgentHost(): AgentHost {
 const NAMES: Readonly<Record<AgentId, string>> = {
   "claude-desktop": "Claude desktop",
   "claude-code": "Claude Code",
-  "codex-app": "Codex app",
+  "chatgpt-desktop": "ChatGPT desktop",
   "codex-cli": "Codex CLI",
   vscode: "VS Code",
-  cursor: "Cursor",
+  cursor: "Grok Build",
   antigravity: "Antigravity",
   "antigravity-cli": "Antigravity CLI",
   "gemini-cli": "Gemini CLI",
@@ -300,7 +300,7 @@ function settled(
   return dryRun ? "would_connect" : "connected"
 }
 
-// Claude desktop, VS Code, Cursor, Antigravity and its CLI, the Gemini CLI, Kiro, the Kimi Code CLI
+// Claude desktop, VS Code, Grok Build, Antigravity and its CLI, the Gemini CLI, Kiro, the Kimi Code CLI
 // and the Copilot CLI: a JSON file of MCP servers, edited in place.
 
 type JsonAgent = {
@@ -324,6 +324,8 @@ type JsonAgent = {
   extra: Readonly<Record<string, unknown>>
   /** A macOS app bundle that also means the agent is installed. */
   bundle: string
+  /** The bundle's name before the app was renamed, for a copy that hasn't updated. */
+  oldBundle?: string
   /** Replaces the folder-or-bundle check, for an agent whose folder another agent shares. */
   installed?: (host: AgentHost) => boolean
 }
@@ -357,13 +359,15 @@ const VSCODE: JsonAgent = {
   bundle: "Visual Studio Code.app"
 }
 
+// Cursor became Grok Build on 2026-11-30: the app was renamed, its settings folder was not.
 const CURSOR: JsonAgent = {
   agent: "cursor",
   dir: (host) => join(host.home, ".cursor"),
   config: (host) => join(host.home, ".cursor", "mcp.json"),
   key: "mcpServers",
   extra: {},
-  bundle: "Cursor.app"
+  bundle: "Grok Build.app",
+  oldBundle: "Cursor.app"
 }
 
 // Antigravity's app, IDE and CLI share one global file; its own folder under ~/.gemini says it ran.
@@ -465,7 +469,11 @@ function jsonInstalled(host: AgentHost, spec: JsonAgent): boolean {
   if (spec.installed !== undefined) {
     return spec.installed(host)
   }
-  return existsSync(spec.dir(host)) || appInstalled(host, spec.bundle)
+  return (
+    existsSync(spec.dir(host)) ||
+    appInstalled(host, spec.bundle) ||
+    (spec.oldBundle !== undefined && appInstalled(host, spec.oldBundle))
+  )
 }
 
 /** The agent's config as an object, `{}` when there is none, or undefined when it can't be read. */
@@ -731,7 +739,8 @@ async function cliAgent(
   return { ...base, status: settled(target, before, dryRun), config, ...change, commands }
 }
 
-// The Codex app without the CLI: a minimal edit of config.toml's [mcp_servers.qualithm] table.
+// ChatGPT desktop: the Codex app under a new name, which shares the Codex CLI's config.toml. Without
+// the CLI, a minimal edit of its [mcp_servers.qualithm] table.
 
 const HEADER = /^\s*\[/
 const OUR_TABLE =
@@ -830,19 +839,34 @@ function covered(agent: AgentId, by: AgentReport): AgentReport {
   }
 }
 
-function codexApp(
+/**
+ * Whether ChatGPT desktop is installed. OpenAI's earlier ChatGPT app has the same bundle name but
+ * another identifier, and doesn't read config.toml.
+ */
+function chatgptInstalled(host: AgentHost): boolean {
+  return (
+    host.platform === "darwin" &&
+    host.applications.some((dir) => {
+      const plist = join(dir, "ChatGPT.app", "Contents", "Info.plist")
+      return isFile(plist) && readFileSync(plist, "utf8").includes("com.openai.codex")
+    })
+  )
+}
+
+function chatgptDesktop(
   host: AgentHost,
   cli: AgentReport,
   target: ServerEntry | null,
   server: AgentsResult["server"],
   dryRun: boolean
 ): AgentReport {
-  const base = { agent: "codex-app" as const, name: NAMES["codex-app"] }
-  if (!appInstalled(host, "Codex.app")) {
+  const base = { agent: "chatgpt-desktop" as const, name: NAMES["chatgpt-desktop"] }
+  // Disconnect also removes the entry an earlier release wrote for the Codex app.
+  if (!chatgptInstalled(host) && (target !== null || !appInstalled(host, "Codex.app"))) {
     return { ...base, status: "not_installed" }
   }
   if (cli.status !== "not_installed") {
-    return covered("codex-app", cli)
+    return covered("chatgpt-desktop", cli)
   }
   const config = join(codexHome(host), "config.toml")
   const text = existsSync(config) ? readFileSync(config, "utf8") : ""
@@ -899,7 +923,9 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
   const codex = await guard("codex-cli", async () =>
     cliAgent(host, CODEX_CLI, target, server, dryRun)
   )
-  const app = await guard("codex-app", () => codexApp(host, codex, target, server, dryRun))
+  const chatgpt = await guard("chatgpt-desktop", () =>
+    chatgptDesktop(host, codex, target, server, dryRun)
+  )
   const vscode = await guard("vscode", () => jsonAgent(host, VSCODE, target, server, dryRun))
   const cursor = await guard("cursor", () => jsonAgent(host, CURSOR, target, server, dryRun))
   const antigravity = await guard("antigravity", () =>
@@ -922,7 +948,7 @@ async function apply(host: AgentHost, connect: boolean, dryRun: boolean): Promis
     agents: [
       desktop,
       code,
-      app,
+      chatgpt,
       codex,
       vscode,
       cursor,
