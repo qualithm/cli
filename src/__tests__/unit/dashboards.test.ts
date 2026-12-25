@@ -68,6 +68,7 @@ describe("dashboard tools", () => {
       "delete_dashboard",
       "share_dashboard",
       "get_dashboard_share",
+      "set_dashboard_embed_sites",
       "unshare_dashboard",
       "get_shared_dashboard",
       "get_shared_dashboard_values",
