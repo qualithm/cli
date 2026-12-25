@@ -14,6 +14,8 @@ import { table } from "../table.ts"
 import { fillText } from "../text.ts"
 import { agentTools } from "../tools/agents.ts"
 
+const { texts } = cliText["messages-agents"]
+
 /** Where `qualithm agents` writes and which machine it acts on; tests pass their own. */
 export type AgentsIo = {
   stdout: (text: string) => void
@@ -56,7 +58,10 @@ function changeLines(agent: AgentReport): string[] {
   }
   const { before } = agent
   if (before !== null && before !== undefined) {
-    const env = before.env === undefined ? "" : ` (env ${before.env.join(", ")})`
+    const env =
+      before.env === undefined
+        ? ""
+        : ` ${fillText(texts["env-names"], { names: before.env.join(", ") })}`
     lines.push(`  was   ${entry(before)}${env}`)
   }
   if (agent.after !== null && agent.after !== undefined) {
@@ -69,7 +74,9 @@ function human(result: AgentsResult): string {
   const rows = result.agents.map((a) => [
     a.name,
     a.status.replaceAll("_", " "),
-    a.via === undefined ? "" : `through ${a.via === "codex-cli" ? "the Codex CLI" : "Antigravity"}`
+    a.via === undefined
+      ? ""
+      : texts[a.via === "codex-cli" ? "through-codex" : "through-antigravity"]
   ])
   const lines = table([["AGENT", "STATUS", ""], ...rows]).replace(/ +\n/g, "\n")
   const changes = result.agents.flatMap((a) => {
@@ -77,9 +84,9 @@ function human(result: AgentsResult): string {
     return detail.length === 0 ? [] : [`${a.name}:`, ...detail]
   })
   const changed = result.agents.some((a) => a.status === "connected" || a.status === "removed")
-  const restart = changed ? ["restart a running agent to load the change"] : []
+  const restart = changed ? [texts["restart-agents"]] : []
   const none = result.agents.every((a) => a.status === "not_installed")
-    ? ["no supported agent found on this computer: install one, then run this again"]
+    ? [texts["no-agent-found"]]
     : []
   return `${[lines.trimEnd(), ...changes, ...none, ...restart].join("\n")}\n`
 }
@@ -93,7 +100,7 @@ function print(io: AgentsIo, json: boolean, result: Result): number {
     io.stdout(human(result.data as AgentsResult))
   }
   if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "agents request failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["agents-request-failed"]}\n`)
   }
   return exitCode(result)
 }
@@ -104,7 +111,7 @@ function print(io: AgentsIo, json: boolean, result: Result): number {
  * @throws {CliError} always
  */
 export function noPlatform(): never {
-  throw new CliError("connecting agents never reaches the platform", "error")
+  throw new CliError(texts["agents-no-platform"], "error")
 }
 
 /**
@@ -140,8 +147,8 @@ export async function runAgents(args: readonly string[], io: AgentsIo): Promise<
   if (verb === undefined || tool === undefined || positionals.length > 1) {
     const what =
       verb === undefined
-        ? "agents needs a verb"
-        : `unknown command "agents ${positionals.join(" ")}"`
+        ? texts["agents-verb-missing"]
+        : fillText(texts["agents-verb-unknown"], { verb: positionals.join(" ") })
     io.stderr(`qualithm: ${what}\n\n${AGENTS_USAGE}`)
     return EXIT_CODES.usage
   }

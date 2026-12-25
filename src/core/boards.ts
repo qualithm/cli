@@ -1,3 +1,4 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "../board/discover.ts"
 import {
   type BeforeErase,
@@ -39,7 +40,10 @@ import {
   type SyncResult
 } from "../board/sync.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { type LogPage, released, Taps } from "./taps.ts"
+
+const { texts } = cliText["messages-core"]
 
 /** A board the core acted on. */
 export type BoardRef = { port: string; serialNumber?: string }
@@ -162,23 +166,21 @@ export function pickRunning(boards: Board[], serialNumber?: string): Running {
       (b) => b.serialNumber !== undefined && sameSerial(b.serialNumber, serialNumber)
     )
     if (board === undefined) {
-      throw new CliError(`no running board with serial number ${serialNumber}`, "not_found")
+      throw new CliError(
+        fillText(texts["board-not-running"], { serial: serialNumber }),
+        "not_found"
+      )
     }
     return board
   }
   const [only, ...others] = running
   if (only === undefined) {
     const waiting = boards.some((b) => b.state === "bootsel")
-    throw new CliError(
-      waiting
-        ? "the board is in BOOTSEL and runs nothing yet: flash it first"
-        : "no board found: plug in an ESP32, or a Pico 2 W running MicroPython",
-      "not_found"
-    )
+    throw new CliError(waiting ? texts["board-in-bootsel"] : texts["no-board"], "not_found")
   }
   if (others.length > 0) {
     throw new CliError(
-      `${String(running.length)} boards are running: name one by its serial number`,
+      fillText(texts["several-boards"], { count: String(running.length) }),
       "usage"
     )
   }
@@ -232,9 +234,7 @@ async function backRunning(
         return found
       }
       throw new CliError(
-        gone
-          ? "the board didn't come back running MicroPython in time"
-          : "the board didn't restart: it never left USB",
+        gone ? texts["board-not-back"] : texts["board-not-restarted"],
         "unavailable"
       )
     }
@@ -380,10 +380,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
       if (!(error instanceof CliError || error instanceof PortClosedError)) {
         throw error
       }
-      throw new CliError(
-        "the board's Wi-Fi details and device credential couldn't be read, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: the board loses its Wi-Fi details and credential, and must be claimed as a new device",
-        "unavailable"
-      )
+      throw new CliError(texts["flash-kept-unreadable"], "unavailable")
     } finally {
       await port.close()
     }
@@ -398,7 +395,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     try {
       await withBoard(serialNumber, async (port) => {
         if ((await runCode(port, CHIP_ID, deps.repl)).trim() !== id) {
-          throw new CliError("another board answered", "conflict")
+          throw new CliError(texts["another-board"], "conflict")
         }
         await writeKept(port, files, deps.repl)
       })
@@ -407,7 +404,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
         throw error
       }
       throw new CliError(
-        `the board was flashed, but its ${namesHeld(id)} aren't all back on it yet. They are held on this computer until \`qualithm core\` stops: run \`qualithm board flash\` again to put them back`,
+        fillText(texts["flash-not-restored"], { kept: namesHeld(id) }),
         "unavailable"
       )
     }
@@ -433,21 +430,12 @@ export function boardOps(deps: BoardDeps): BoardOps {
       if (found === undefined && (await holdsFiles())) {
         const kept = namesHeld(id)
         if (kept !== "") {
-          throw new CliError(
-            `the board didn't answer, so nothing was erased. Its ${kept} are still held on this computer until \`qualithm core\` stops: unplug it, plug it back in and run \`qualithm board flash\` again to put them back. \`--erase\` would throw them away, and the board must then be claimed as a new device`,
-            "unavailable"
-          )
+          throw new CliError(fillText(texts["flash-no-answer-held"], { kept }), "unavailable")
         }
-        throw new CliError(
-          "the board holds MicroPython files but didn't answer, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: any Wi-Fi details and device credential on it are lost, and it must be claimed as a new device",
-          "unavailable"
-        )
+        throw new CliError(texts["flash-no-answer"], "unavailable")
       }
       if (found !== undefined && found.id !== id) {
-        throw new CliError(
-          "another board answered on this port, so nothing was erased: leave only the board to flash plugged in and try again",
-          "conflict"
-        )
+        throw new CliError(texts["flash-another-board"], "conflict")
       }
       chip = id
       // A flash that put back only some of them left the rest held here.
@@ -466,7 +454,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
       }
       const reason = error instanceof Error ? error.message : String(error)
       throw new CliError(
-        `${reason}. The board's ${held} are held on this computer until \`qualithm core\` stops: run \`qualithm board flash\` again, and they go back on it`,
+        fillText(texts["flash-failed-held"], { reason, kept: held }),
         error instanceof CliError ? error.code : "error"
       )
     })
@@ -482,20 +470,14 @@ export function boardOps(deps: BoardDeps): BoardOps {
     }
     const found = await toKeep(target)
     if (found === undefined) {
-      throw new CliError(
-        "the board doesn't answer, and a flash that was interrupted left a board's Wi-Fi details or device credential held on this computer: run `qualithm board flash` first, which puts them back if they are this board's",
-        "unavailable"
-      )
+      throw new CliError(texts["deploy-held-unknown"], "unavailable")
     }
     const held = unrestored.get(found.id) ?? []
     if (held.every((h) => found.files.some((f) => f.path === h.path))) {
       unrestored.delete(found.id)
       return
     }
-    throw new CliError(
-      `the board's ${namesHeld(found.id)} aren't back on it since its flash was interrupted: run \`qualithm board flash\` to put them back`,
-      "unavailable"
-    )
+    throw new CliError(fillText(texts["deploy-held"], { kept: namesHeld(found.id) }), "unavailable")
   }
   return {
     list: deps.list,
@@ -520,7 +502,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
         refuse(board)
         if (board.state === "esp32" && isArduinoSketchPort(board)) {
           if (deps.restartSketch === undefined) {
-            throw new CliError("restarting an Arduino sketch isn't set up here", "error")
+            throw new CliError(texts["sketch-restart-missing"], "error")
           }
           return deps.restartSketch(board.serialNumber)
         }
