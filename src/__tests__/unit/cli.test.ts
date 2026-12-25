@@ -153,7 +153,7 @@ describe("token revoke", () => {
     expect(await run(["token", "revoke", "tok_1", "--json"], json.io)).toBe(6)
     expect(JSON.parse(json.out())).toEqual({
       ok: false,
-      code: "rate_limited",
+      code: "team_write_limited",
       message: "team write rate exceeded: retry after 3s"
     })
   })

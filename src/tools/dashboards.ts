@@ -124,11 +124,24 @@ export const deleteDashboard = defineTool({
   }
 })
 
-/** Creates a dashboard's share link; the token is returned this once. */
+/**
+ * The app that serves an API's share links: `app.<domain>` for an API at `api.<domain>`.
+ *
+ * @param baseUrl - the API's base URL
+ * @returns the app's origin, or `undefined` for an API at any other address
+ */
+function appOrigin(baseUrl: string): string | undefined {
+  const url = new URL(baseUrl)
+  return url.hostname.startsWith("api.")
+    ? `${url.protocol}//app.${url.host.slice("api.".length)}`
+    : undefined
+}
+
+/** Creates a dashboard's share link; the token, link and embed code are returned this once. */
 export const shareDashboard = defineTool({
   name: "share_dashboard",
   description:
-    "Create a share link for a dashboard. Returns the link's token once; it can't be read again.",
+    "Create a share link for a dashboard, replacing any live one. Returns its token, link and embed code once; they can't be read again. The embed code works on the sites set_dashboard_embed_sites lists.",
   mutating: true,
   operations: ["createDashboardShare"],
   input: { dashboardId: dashboardId("to share"), ...dryRunInput },
@@ -137,6 +150,44 @@ export const shareDashboard = defineTool({
     const { data } = await session.client
       .api(DashboardsApi)
       .createDashboardShare({ teamId, dashboardId: input.dashboardId })
+    const app = appOrigin(session.baseUrl)
+    if (app === undefined) {
+      return data
+    }
+    // The token rides in the fragment, which a browser never sends.
+    const token = encodeURIComponent(data.token)
+    const src = `${app}/embed/${encodeURIComponent(data.id)}#${token}`
+    return {
+      ...data,
+      url: `${app}/shared#${token}`,
+      embedCode: `<iframe src="${src}" title="Dashboard" width="100%" height="600" style="border: 0"></iframe>`
+    }
+  }
+})
+
+/** Sets the sites that may embed a dashboard's share link. */
+export const setDashboardEmbedSites = defineTool({
+  name: "set_dashboard_embed_sites",
+  description:
+    "Set the sites that may embed a shared dashboard. Replaces the whole list; an empty list ends embedding, and the share link keeps working.",
+  mutating: true,
+  operations: ["updateDashboardShare"],
+  input: {
+    dashboardId: dashboardId("whose share link to change"),
+    sites: z
+      .array(z.string().min(1))
+      .describe(
+        "each site's exact address, such as https://www.example.com, with no path or wildcard; http only for localhost"
+      ),
+    ...dryRunInput
+  },
+  run: async (session, input) => {
+    const teamId = await session.teamId()
+    const { data } = await session.client.api(DashboardsApi).updateDashboardShare({
+      teamId,
+      dashboardId: input.dashboardId,
+      updateDashboardShareRequest: { embedOrigins: input.sites }
+    })
     return data
   }
 })
@@ -144,7 +195,8 @@ export const shareDashboard = defineTool({
 /** Reads whether a dashboard has a share link, without its token. */
 export const getDashboardShare = defineTool({
   name: "get_dashboard_share",
-  description: "Read a dashboard's share link, if it has one. The token is never returned.",
+  description:
+    "Read a dashboard's share link, if it has one, and the sites that may embed it. The token is never returned.",
   mutating: false,
   operations: ["getDashboardShare"],
   input: { dashboardId: dashboardId("whose share link to read") },
@@ -330,6 +382,7 @@ export const dashboardTools: readonly Tool[] = [
   deleteDashboard,
   shareDashboard,
   getDashboardShare,
+  setDashboardEmbedSites,
   unshareDashboard,
   getSharedDashboard,
   getSharedDashboardValues,

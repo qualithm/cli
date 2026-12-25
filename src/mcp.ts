@@ -87,10 +87,10 @@ export const SERVER_INSTRUCTIONS = [
 ].join(" ")
 
 // Mutations that remove or overwrite something a repeat call can't bring back.
-const DESTRUCTIVE = /^(delete|revoke|remove|rotate|flash)_/
+const DESTRUCTIVE = /^(delete|revoke|remove|rotate|flash|share|unshare)_/
 // Mutations a repeat call with the same input changes nothing further.
 const IDEMPOTENT =
-  /^(delete|revoke|remove|update|release|close|subscribe|unsubscribe)_|^(connect|disconnect)_agents$/
+  /^(delete|revoke|remove|update|set|release|close|subscribe|unsubscribe|unshare)_|^(connect|disconnect)_agents$/
 
 /**
  * The MCP annotations for a tool, derived from whether it mutates and from its verb.
