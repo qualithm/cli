@@ -1,7 +1,6 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   closeSupportTicket,
   type CursorPage,
@@ -24,7 +23,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 const PAGE_OPTIONS = { cursor: { type: "string" }, limit: { type: "string" } } as const
 

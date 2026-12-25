@@ -6,11 +6,10 @@ import {
   DashboardWidgetToJSON
 } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)

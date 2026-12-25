@@ -1,9 +1,8 @@
 import { PlatformError, type PlatformErrorCode } from "@qualithm/platform"
 
-import { cliText } from "./_hub/cli-text.ts"
-import { fillText } from "./text.ts"
+import { fillText, textsOf } from "./text.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /**
  * A failure's stable code. Agents branch on it, so a value never changes meaning. Each maps

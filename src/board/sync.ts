@@ -2,15 +2,14 @@ import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { heapProbe, type HeapReading, parseHeapProbe, topLevelImports } from "./heap.ts"
 import { defaultRawReplConfig, RawRepl, type RawReplConfig } from "./raw-repl.ts"
 import { DEVICE_SDK, FROZEN_SDK_PROBE, isSdkPath, SDK_DIRS, SDK_PACKAGE_DIR } from "./sdk.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** One file of a project, at its path on the board. */
 export type ProjectFile = {

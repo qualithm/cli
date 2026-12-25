@@ -1,8 +1,8 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { textsOf } from "../text.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** Timings for MicroPython's raw REPL. */
 export type RawReplConfig = {

@@ -5,7 +5,10 @@ import { z } from "zod"
 
 import { failure } from "../envelope.ts"
 import type { Session } from "../platform.ts"
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** One reconcile decision for one declared device. */
 export type ApplyResult = {
@@ -56,14 +59,18 @@ export const applyManifest = defineTool({
     scopes: z
       .array(
         z.object({
-          id: z.string().min(1).describe("id of the scope"),
+          id: z.string().min(1).describe(inputs["apply-manifest-scopes-id"]),
           devices: z
-            .array(z.object({ name: z.string().min(1).describe("the device's name") }))
-            .describe("the devices the scope should hold")
+            .array(
+              z.object({
+                name: z.string().min(1).describe(inputs["apply-manifest-scopes-devices-name"])
+              })
+            )
+            .describe(inputs["apply-manifest-scopes-devices"])
         })
       )
       .min(1)
-      .describe("the scopes to reconcile"),
+      .describe(inputs["apply-manifest-scopes"]),
     ...dryRunInput
   },
   run: async (session, input) => {

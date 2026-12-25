@@ -3,10 +3,9 @@ import { closeSync, mkdirSync, openSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname } from "node:path"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { canOpenSerial, NO_SERIAL } from "../board/native.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   type AuthHello,
   coreKeyPath,
@@ -24,7 +23,7 @@ import {
 } from "./protocol.ts"
 import { coreLogPath, corePath } from "./socket.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /**
  * The running core is from another qualithm version, so it refuses every request until it's

@@ -1,9 +1,8 @@
 import type { Scope, ScopePage } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { createScope, deleteScope, getScope, listScopes, updateScope } from "../tools/scopes.ts"
 import {
   type Command,
@@ -13,7 +12,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm scope …`: list, inspect, create, rename and delete scopes. */
 export const scopeCommands: readonly Command[] = [

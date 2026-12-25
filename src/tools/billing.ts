@@ -1,7 +1,10 @@
 import { BillingApi, PreviewTierChangeRequestTierEnum } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 const tiers = Object.values(PreviewTierChangeRequestTierEnum) as [
   PreviewTierChangeRequestTierEnum,
@@ -43,7 +46,7 @@ export const getInvoiceDocument = defineTool({
   mutating: false,
   operations: ["createInvoiceDocument"],
   input: {
-    invoiceId: z.string().min(1).describe("id of the invoice, from list_invoices")
+    invoiceId: z.string().min(1).describe(inputs["get-invoice-document-invoice-id"])
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
@@ -62,7 +65,7 @@ export const previewTierChange = defineTool({
   name: "preview_tier_change",
   mutating: false,
   operations: ["previewTierChange"],
-  input: { tier: z.enum(tiers).describe("target paid tier to price") },
+  input: { tier: z.enum(tiers).describe(inputs["preview-tier-change-tier"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client

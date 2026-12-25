@@ -1,7 +1,10 @@
 import { InvitesApi, MemberRole, MembersApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 const role = z.enum(Object.values(MemberRole) as [MemberRole, ...MemberRole[]])
 
@@ -12,7 +15,7 @@ export const listTeamMembers = defineTool({
   name: "list_team_members",
   mutating: false,
   operations: ["listTeamMembers"],
-  input: { teamId: teamId("id of the team to list members for"), ...pageInput },
+  input: { teamId: teamId(inputs["list-team-members-team-id"]), ...pageInput },
   run: async (session, input) => {
     const { data } = await session.client.api(MembersApi).listTeamMembers(input)
     return data
@@ -25,8 +28,8 @@ export const addTeamMember = defineTool({
   mutating: true,
   operations: ["createTeamMember"],
   input: {
-    teamId: teamId("id of the team the invite belongs to"),
-    inviteId: z.string().min(1).describe("id of the invite being accepted"),
+    teamId: teamId(inputs["add-team-member-team-id"]),
+    inviteId: z.string().min(1).describe(inputs["add-team-member-invite-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -44,8 +47,8 @@ export const getTeamMember = defineTool({
   mutating: false,
   operations: ["getTeamMember"],
   input: {
-    teamId: teamId("id of the team"),
-    memberId: z.string().min(1).describe("id of the member to fetch")
+    teamId: teamId(inputs["id-of-the-team"]),
+    memberId: z.string().min(1).describe(inputs["get-team-member-member-id"])
   },
   run: async (session, input) => {
     const { data } = await session.client.api(MembersApi).getTeamMember(input)
@@ -59,9 +62,9 @@ export const updateTeamMember = defineTool({
   mutating: true,
   operations: ["updateTeamMember"],
   input: {
-    teamId: teamId("id of the team"),
-    memberId: z.string().min(1).describe("id of the member to update"),
-    role: role.describe("new role: owner, manager, or viewer"),
+    teamId: teamId(inputs["id-of-the-team"]),
+    memberId: z.string().min(1).describe(inputs["update-team-member-member-id"]),
+    role: role.describe(inputs["update-team-member-role"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -80,8 +83,8 @@ export const removeTeamMember = defineTool({
   mutating: true,
   operations: ["deleteTeamMember"],
   input: {
-    teamId: teamId("id of the team"),
-    memberId: z.string().min(1).describe("id of the member to remove"),
+    teamId: teamId(inputs["id-of-the-team"]),
+    memberId: z.string().min(1).describe(inputs["remove-team-member-member-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -97,17 +100,14 @@ export const listTeamInvites = defineTool({
   name: "list_team_invites",
   mutating: false,
   operations: ["listTeamInvites"],
-  input: { teamId: teamId("id of the team to list invites for"), ...pageInput },
+  input: { teamId: teamId(inputs["list-team-invites-team-id"]), ...pageInput },
   run: async (session, input) => {
     const { data } = await session.client.api(InvitesApi).listTeamInvites(input)
     return data
   }
 })
 
-const inviteToken = z
-  .string()
-  .min(1)
-  .describe("the token from the invite link, the part after /invites/")
+const inviteToken = z.string().min(1).describe(inputs["invite-token"])
 
 /** Invites email addresses to a team with one role. */
 export const createTeamInvite = defineTool({
@@ -115,13 +115,9 @@ export const createTeamInvite = defineTool({
   mutating: true,
   operations: ["createTeamInvite"],
   input: {
-    teamId: teamId("id of the team to invite into"),
-    emails: z
-      .array(z.string().min(1))
-      .min(1)
-      .max(20)
-      .describe("addresses to invite, with or without an account; up to 20"),
-    role: role.describe("role every invite grants: owner, manager, or viewer"),
+    teamId: teamId(inputs["create-team-invite-team-id"]),
+    emails: z.array(z.string().min(1)).min(1).max(20).describe(inputs["create-team-invite-emails"]),
+    role: role.describe(inputs["create-team-invite-role"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -139,8 +135,8 @@ export const resendTeamInvite = defineTool({
   mutating: true,
   operations: ["resendTeamInvite"],
   input: {
-    teamId: teamId("id of the team"),
-    inviteId: z.string().min(1).describe("id of the invite to resend"),
+    teamId: teamId(inputs["id-of-the-team"]),
+    inviteId: z.string().min(1).describe(inputs["resend-team-invite-invite-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -157,8 +153,8 @@ export const revokeTeamInvite = defineTool({
   mutating: true,
   operations: ["deleteTeamInvite"],
   input: {
-    teamId: teamId("id of the team"),
-    inviteId: z.string().min(1).describe("id of the invite to withdraw"),
+    teamId: teamId(inputs["id-of-the-team"]),
+    inviteId: z.string().min(1).describe(inputs["revoke-team-invite-invite-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {

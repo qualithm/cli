@@ -11,10 +11,10 @@ import type {
 import { CliError, EXIT_CODES, exitCode, type Result } from "../envelope.ts"
 import { callTool } from "../mcp.ts"
 import { table } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { agentTools } from "../tools/agents.ts"
 
-const { texts } = cliText["messages-agents"]
+const texts = textsOf("messages-agents")
 
 /** Where `qualithm agents` writes and which machine it acts on; tests pass their own. */
 export type AgentsIo = {

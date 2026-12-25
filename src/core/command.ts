@@ -2,7 +2,7 @@ import { parseArgs } from "node:util"
 
 import { cliText } from "../_hub/cli-text.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { VERSION } from "../version.ts"
 import { type BoardOps, defaultBoardOps } from "./boards.ts"
 import { coreAnswers, sendCore } from "./client.ts"
@@ -13,7 +13,7 @@ import { type CoreServer, defaultServeConfig, type ServeConfig, serveCore } from
 import { corePath } from "./socket.ts"
 import { defaultVirtualOps, routedOps } from "./virtual.ts"
 
-const { texts } = cliText["messages-core"]
+const texts = textsOf("messages-core")
 
 /** Where `qualithm core` writes and what it reaches for; tests pass their own. */
 export type CoreIo = {

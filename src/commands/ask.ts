@@ -1,3 +1,4 @@
+import { textsOf } from "../text.ts"
 import type { Ask } from "../tools/provision.ts"
 
 /** A terminal to ask on: keys in, prompts out. */
@@ -28,7 +29,7 @@ async function readLine(terminal: Terminal, echo: boolean): Promise<string> {
           if (key === CTRL_C) {
             input.off("data", onData)
             terminal.output("\n")
-            reject(new Error("cancelled"))
+            reject(new Error(textsOf("messages-commands").cancelled))
             return
           }
           if (BACKSPACE.has(key)) {

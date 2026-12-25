@@ -1,7 +1,6 @@
-import { cliText } from "../_hub/cli-text.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 /** The Python heap a program holds once `main.py`'s imports have run, on one board. */
 export type HeapReading = {
   /** Bytes in use after the imports and a garbage collection. */

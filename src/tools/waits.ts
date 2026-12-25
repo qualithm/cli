@@ -1,14 +1,14 @@
 import { DevicesApi, type DeviceState, type Enrollment, EnrollmentsApi } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
 import { unavailableZones } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { defineTool } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
 const LIST_LIMIT = 100
 
@@ -29,7 +29,7 @@ const timeoutInput = {
     .min(1)
     .max(3600)
     .optional()
-    .describe("how long to wait before failing with code timeout; default 300")
+    .describe(inputs["timeout-input-timeout-seconds"])
 }
 
 /**
@@ -110,7 +110,7 @@ export const waitForDevice = defineTool({
   mutating: false,
   operations: ["getDevice", "listTeamDeviceStates"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device to wait for"),
+    deviceId: z.string().min(1).describe(inputs["wait-for-device-device-id"]),
     ...timeoutInput
   },
   run: async (session, input) => {
@@ -140,7 +140,7 @@ export const waitForEnrollment = defineTool({
   mutating: false,
   operations: ["getDevice", "listEnrollments"],
   input: {
-    enrollmentId: z.string().min(1).describe("id of the claim code to wait on"),
+    enrollmentId: z.string().min(1).describe(inputs["wait-for-enrollment-enrollment-id"]),
     ...timeoutInput
   },
   run: async (session, input) => {
