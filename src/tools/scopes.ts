@@ -1,8 +1,11 @@
 import { ScopesApi, ZoneId } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 const zone = z.enum(Object.values(ZoneId) as [ZoneId, ...ZoneId[]])
 
@@ -52,7 +55,7 @@ export const createScope = defineTool({
   run: async (session, input) => {
     const { name, zone, parentId } = input
     if ((zone === undefined) === (parentId === undefined)) {
-      throw new CliError("set zone for a top-level scope or parentId for a child scope")
+      throw new CliError(texts["scope-parent-missing"])
     }
     const teamId = await session.teamId()
     const { data } = await session.client.api(ScopesApi).createScope({

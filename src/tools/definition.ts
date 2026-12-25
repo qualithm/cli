@@ -6,7 +6,11 @@ import {
   DashboardWidgetToJSON
 } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-tools"]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -60,7 +64,7 @@ export function droppedField(input: unknown, sent: unknown, path: string): strin
 function refuseDropped(input: unknown, sent: unknown, path: string): void {
   const dropped = droppedField(input, sent, path)
   if (dropped !== undefined) {
-    throw new CliError(`${dropped}: unknown field`)
+    throw new CliError(fillText(texts["unknown-field"], { field: dropped }))
   }
 }
 
@@ -77,7 +81,7 @@ export function automationPayload(payload: {
 }): CreateAutomationRequestPayload {
   for (const [index, step] of payload.chain.entries()) {
     if (Object.keys(AutomationPayloadChainInnerToJSON(step) as object).length === 0) {
-      throw new CliError(`payload.chain.${String(index)}: unknown step type`)
+      throw new CliError(fillText(texts["unknown-step-type"], { index }))
     }
   }
   refuseDropped(payload, CreateAutomationRequestPayloadToJSON(payload), "payload")

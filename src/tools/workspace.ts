@@ -7,8 +7,11 @@ import {
 } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 const capabilityTypes = Object.values(ListCapabilitiesTypeEnum) as [
   ListCapabilitiesTypeEnum,
@@ -72,7 +75,7 @@ export const updateCapability = defineTool({
   run: async (session, input) => {
     const { capabilityId, name, tags } = input
     if (name === undefined && tags === undefined) {
-      throw new CliError("set name or tags")
+      throw new CliError(texts["capability-change-missing"])
     }
     const teamId = await session.teamId()
     const { data } = await session.client.api(CapabilitiesApi).updateCapability({
