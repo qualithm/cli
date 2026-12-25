@@ -204,8 +204,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
   return [
     defineTool({
       name: "list_boards",
-      description:
-        "List the boards plugged into this computer: Pico 2 Ws running MicroPython or waiting in BOOTSEL to be flashed, and ESP32-S3, C3 and C6 boards. A board this computer deployed to carries `sdk`, the Qualithm Device SDK release that deploy left on it, and `sdkCurrent`, false when deploying its project again would install a different release.",
       mutating: false,
       operations: [],
       local: true,
@@ -214,7 +212,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "flash_board",
-      description: `Put MicroPython ${MICROPYTHON_PICO_2_W.version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. With \`image\`, write that whole-flash image to an ESP32 instead, such as a compiled Arduino sketch's merged binary. An ESP32 keeps its Wi-Fi details and device credential, so it comes back as the same device; its other files are erased, so deploy the project again. With \`image\` or \`erase\`, those go too.`,
+      describe: { version: MICROPYTHON_PICO_2_W.version },
       mutating: true,
       operations: [],
       local: true,
@@ -260,8 +258,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "reset_board",
-      description:
-        "Restart a running board, as its reset button would, and wait until it is running again.",
       mutating: true,
       operations: [],
       local: true,
@@ -279,8 +275,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "deploy_project",
-      description:
-        "Put a MicroPython project folder on a plugged-in Pico 2 W or ESP32-S3, C3 or C6 and restart it so main.py runs. Installs the Qualithm Device SDK beside it, writes only files that changed since the last deploy, flashes MicroPython first on a board that doesn't run it, and never touches the device's credential, unless that device was deleted: then the board is claimed again as a new device. On an ESP32 the result carries a `tls_memory_low` warning when the program's imports leave too little memory for a TLS connection. With `virtual`, runs the project on this computer as a virtual device instead: no board, the host's network, and a device on the platform like any other; read its output with board_logs and serialNumber `virtual:<folder name>`.",
       mutating: true,
       operations: ["createEnrollment", "getDevice", "listScopes"],
       local: true,
@@ -381,8 +375,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "board_logs",
-      description:
-        "Read what a running board has printed. Pass the previous reply's `next` as `after` to read on; `waitMs` waits for new output.",
       mutating: false,
       operations: [],
       local: true,
@@ -407,8 +399,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "board_console",
-      description:
-        "Type a line into a running board's MicroPython prompt and return what it prints. A line ending is added unless the input ends with a control character such as Ctrl-C.",
       mutating: true,
       operations: [],
       local: true,
@@ -434,8 +424,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "release_board",
-      description:
-        "Let go of a board's serial port so another program, such as mpremote, esptool or a virtual machine, can use the board. The other board tools leave it alone until reconnect_board.",
       mutating: true,
       operations: [],
       local: true,
@@ -450,8 +438,6 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
     }),
     defineTool({
       name: "reconnect_board",
-      description:
-        "Take back a board given to another program with release_board, so the board tools can use it again.",
       mutating: true,
       operations: [],
       local: true,

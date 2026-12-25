@@ -17,7 +17,6 @@ const widgets = (
 /** Lists the team's dashboards. */
 export const listDashboards = defineTool({
   name: "list_dashboards",
-  description: "List dashboards for the token's team.",
   mutating: false,
   operations: ["listDashboards"],
   input: { ...pageInput },
@@ -35,7 +34,6 @@ export const listDashboards = defineTool({
 /** Creates a dashboard, team-wide or bound to one scope. */
 export const createDashboard = defineTool({
   name: "create_dashboard",
-  description: "Create a dashboard, team-wide or bound to one scope.",
   mutating: true,
   operations: ["createDashboard"],
   input: {
@@ -66,7 +64,6 @@ export const createDashboard = defineTool({
 /** Fetches one dashboard with its widgets. */
 export const getDashboard = defineTool({
   name: "get_dashboard",
-  description: "Fetch a single dashboard by id, including its widgets.",
   mutating: false,
   operations: ["getDashboard"],
   input: { dashboardId: dashboardId("to fetch") },
@@ -82,7 +79,6 @@ export const getDashboard = defineTool({
 /** Updates a dashboard's name, scope or widgets; unset fields stay unchanged. */
 export const updateDashboard = defineTool({
   name: "update_dashboard",
-  description: "Update a dashboard's name, scope, or widget layout.",
   mutating: true,
   operations: ["updateDashboard"],
   input: {
@@ -111,7 +107,6 @@ export const updateDashboard = defineTool({
 /** Deletes one dashboard. */
 export const deleteDashboard = defineTool({
   name: "delete_dashboard",
-  description: "Delete a dashboard by id.",
   mutating: true,
   operations: ["deleteDashboard"],
   input: { dashboardId: dashboardId("to delete"), ...dryRunInput },
@@ -140,8 +135,6 @@ function appOrigin(baseUrl: string): string | undefined {
 /** Creates a dashboard's share link; the token, link and embed code are returned this once. */
 export const shareDashboard = defineTool({
   name: "share_dashboard",
-  description:
-    "Create a share link for a dashboard, replacing any live one. Returns its token, link and embed code once; they can't be read again. The embed code works on the sites set_dashboard_embed_sites lists.",
   mutating: true,
   operations: ["createDashboardShare"],
   input: { dashboardId: dashboardId("to share"), ...dryRunInput },
@@ -168,8 +161,6 @@ export const shareDashboard = defineTool({
 /** Sets the sites that may embed a dashboard's share link. */
 export const setDashboardEmbedSites = defineTool({
   name: "set_dashboard_embed_sites",
-  description:
-    "Set the sites that may embed a shared dashboard. Replaces the whole list; an empty list ends embedding, and the share link keeps working.",
   mutating: true,
   operations: ["updateDashboardShare"],
   input: {
@@ -195,8 +186,6 @@ export const setDashboardEmbedSites = defineTool({
 /** Reads whether a dashboard has a share link, without its token. */
 export const getDashboardShare = defineTool({
   name: "get_dashboard_share",
-  description:
-    "Read a dashboard's share link, if it has one, and the sites that may embed it. The token is never returned.",
   mutating: false,
   operations: ["getDashboardShare"],
   input: { dashboardId: dashboardId("whose share link to read") },
@@ -212,7 +201,6 @@ export const getDashboardShare = defineTool({
 /** Revokes a dashboard's share link. */
 export const unshareDashboard = defineTool({
   name: "unshare_dashboard",
-  description: "Revoke a dashboard's share link, so its token stops working.",
   mutating: true,
   operations: ["deleteDashboardShare"],
   input: { dashboardId: dashboardId("to stop sharing"), ...dryRunInput },
@@ -255,7 +243,6 @@ function asShare(
 /** Reads the dashboard a share link shows. */
 export const getSharedDashboard = defineTool({
   name: "get_shared_dashboard",
-  description: "Read the dashboard a share link shows: its name and widgets.",
   mutating: false,
   operations: ["getSharedDashboard"],
   input: { ...shareToken },
@@ -270,7 +257,6 @@ export const getSharedDashboard = defineTool({
 /** Reads the latest values of the devices a shared dashboard names. */
 export const getSharedDashboardValues = defineTool({
   name: "get_shared_dashboard_values",
-  description: "Read the latest values of the devices a shared dashboard shows.",
   mutating: false,
   operations: ["getSharedDashboardValues"],
   input: { ...shareToken },
@@ -285,7 +271,6 @@ export const getSharedDashboardValues = defineTool({
 /** Reads one device metric's history on a shared dashboard. */
 export const getSharedDashboardTelemetry = defineTool({
   name: "get_shared_dashboard_telemetry",
-  description: "Read the history of one metric from a device a shared dashboard shows.",
   mutating: false,
   operations: ["getSharedDashboardTelemetry"],
   input: {
@@ -312,7 +297,6 @@ export const getSharedDashboardTelemetry = defineTool({
 /** Reads the automations a shared dashboard names, with their latest runs. */
 export const getSharedDashboardAutomations = defineTool({
   name: "get_shared_dashboard_automations",
-  description: "Read the automations a shared dashboard shows, with each one's latest run.",
   mutating: false,
   operations: ["getSharedDashboardAutomations"],
   input: { ...shareToken },
@@ -327,8 +311,6 @@ export const getSharedDashboardAutomations = defineTool({
 /** Reads a bounded batch from a shared dashboard's live event stream. */
 export const streamSharedDashboardEvents = defineTool({
   name: "stream_shared_dashboard_events",
-  description:
-    "Read a bounded batch from a shared dashboard's live event stream; returns after limit events or the timeout.",
   mutating: false,
   operations: ["streamSharedDashboardEvents"],
   input: {

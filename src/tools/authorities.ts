@@ -6,7 +6,6 @@ import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 /** Lists the team's device certificate authorities. */
 export const listAuthorities = defineTool({
   name: "list_authorities",
-  description: "List device certificate authorities for the token's team.",
   mutating: false,
   operations: ["listAuthorities"],
   input: pageInput,
@@ -20,7 +19,6 @@ export const listAuthorities = defineTool({
 /** Creates a certificate authority that the platform generates and holds. */
 export const createAuthority = defineTool({
   name: "create_authority",
-  description: "Create a device certificate authority that Qualithm generates and holds.",
   mutating: true,
   operations: ["createAuthority"],
   input: {
@@ -44,7 +42,6 @@ export const createAuthority = defineTool({
 /** Revokes one certificate authority. */
 export const revokeAuthority = defineTool({
   name: "revoke_authority",
-  description: "Revoke a device certificate authority by id.",
   mutating: true,
   operations: ["deleteAuthority"],
   input: {

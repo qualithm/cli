@@ -6,8 +6,6 @@ import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 /** Lists the team's member API tokens: metadata only, never secrets. */
 export const listApiTokens = defineTool({
   name: "list_api_tokens",
-  description:
-    "List member API tokens for the token's team (metadata only; secrets are never listed).",
   mutating: false,
   operations: ["listApiTokens"],
   input: pageInput,
@@ -21,7 +19,6 @@ export const listApiTokens = defineTool({
 /** Revokes one member API token. */
 export const revokeApiToken = defineTool({
   name: "revoke_api_token",
-  description: "Revoke a member API token by id.",
   mutating: true,
   operations: ["deleteApiToken"],
   input: { tokenId: z.string().min(1).describe("id of the API token to revoke"), ...dryRunInput },

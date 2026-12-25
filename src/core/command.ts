@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { VERSION } from "../version.ts"
 import { type BoardOps, defaultBoardOps } from "./boards.ts"
 import { coreAnswers, sendCore } from "./client.ts"
@@ -22,17 +24,7 @@ export type CoreIo = {
   onListening?: (server: CoreServer) => void
 }
 
-export const CORE_USAGE = `Usage:
-  qualithm core run      run the device core in the foreground
-  qualithm core status   report whether a core is running, and its version
-  qualithm core stop     stop the running core
-
-A device command starts the core when none is running, so these are rarely needed.
-
-Flags:
-  --socket string  the socket path (default: the current user's)
-  --json           print one JSON envelope line
-`
+export const CORE_USAGE = fillText(cliText.help.texts.core, {})
 
 function print(io: CoreIo, json: boolean, result: Result, human: string): number {
   if (json) {

@@ -32,8 +32,6 @@ export function agentTools(host: () => AgentHost = defaultAgentHost): Tool[] {
   return [
     defineTool({
       name: "connect_agents",
-      description:
-        "Register qualithm mcp with every agent installed on this computer: Claude desktop, Claude Code, ChatGPT desktop, the Codex CLI, VS Code (Copilot), Grok Build (formerly Cursor), Antigravity, the Antigravity CLI, Kiro, the Kimi Code CLI, the Copilot CLI and Zed. Idempotent; reports each agent as not_installed, already_connected or connected. No token is written to any config",
       mutating: true,
       operations: [],
       local: true,
@@ -43,8 +41,6 @@ export function agentTools(host: () => AgentHost = defaultAgentHost): Tool[] {
     }),
     defineTool({
       name: "disconnect_agents",
-      description:
-        "Remove qualithm mcp from every agent installed on this computer. Reports each agent as not_installed, not_connected or removed",
       mutating: true,
       operations: [],
       local: true,

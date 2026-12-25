@@ -103,8 +103,6 @@ async function enrollment(session: Session, enrollmentId: string): Promise<Enrol
 /** Waits until a device is online, then returns its state. */
 export const waitForDevice = defineTool({
   name: "wait_for_device",
-  description:
-    "Wait until a device is online and return its state. Fails at once with code conflict if a member parked it, and with code timeout if it is not online in time.",
   mutating: false,
   operations: ["getDevice", "listTeamDeviceStates"],
   input: {
@@ -138,8 +136,6 @@ export const waitForDevice = defineTool({
 /** Waits until a device uses a claim code, then returns the claim code and device. */
 export const waitForEnrollment = defineTool({
   name: "wait_for_enrollment",
-  description:
-    "Wait until a device uses a claim code and return the claim code and the device. Fails with code timeout if no device uses it in time, and code conflict if the code is revoked or expires.",
   mutating: false,
   operations: ["getDevice", "listEnrollments"],
   input: {
