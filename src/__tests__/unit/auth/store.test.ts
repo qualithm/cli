@@ -10,7 +10,7 @@ const LOGIN: StoredLogin = {
   scope: "manager"
 }
 
-type Call = { command: string; args: readonly string[]; input?: string }
+type Call = { command: string; args: readonly string[]; input?: string; timeoutMs?: number }
 
 function host(
   platform: NodeJS.Platform,
@@ -20,8 +20,13 @@ function host(
   return {
     platform,
     calls,
-    run: async (command, args, input) => {
-      const call = { command, args, ...(input === undefined ? {} : { input }) }
+    run: async (command, args, input, timeoutMs) => {
+      const call = {
+        command,
+        args,
+        ...(input === undefined ? {} : { input }),
+        ...(timeoutMs === undefined ? {} : { timeoutMs })
+      }
       calls.push(call)
       const result = reply(call)
       if (typeof result === "string") {
@@ -196,6 +201,24 @@ describe("keychainStore on Windows", () => {
     await expect(failing.write(ORIGIN, LOGIN)).rejects.toThrow("could not save")
     await expect(failing.clear(ORIGIN)).rejects.toThrow("could not clear")
   })
+
+  it("names the cause and QUALITHM_API_TOKEN, in one line, with no logon session", async () => {
+    const h = host("win32", () => ({ code: 13 }))
+    const message =
+      "this Windows session has no keychain, because it isn't a desktop sign-in: set QUALITHM_API_TOKEN"
+    await expect(keychainStore(h).read(ORIGIN)).rejects.toThrow(message)
+    await expect(keychainStore(h).write(ORIGIN, LOGIN)).rejects.toThrow(message)
+    // ERROR_NO_SUCH_LOGON_SESSION leaves the helper with that exit code.
+    expect(decodedScript(h.calls[0]?.args ?? [])).toContain("if (e == 1312) Environment.Exit(13);")
+  })
+
+  it("gives up on a keychain that doesn't answer", async () => {
+    const h = host("win32", () => ({ code: "ETIMEDOUT" }))
+    await expect(keychainStore(h).read(ORIGIN)).rejects.toThrow(
+      "this computer's keychain didn't answer: run the command from a desktop sign-in, or set QUALITHM_API_TOKEN"
+    )
+    expect(h.calls[0]?.timeoutMs).toBe(30_000)
+  })
 })
 
 describe("keychainStore elsewhere", () => {
@@ -214,5 +237,24 @@ describe("defaultSecretHost", () => {
     const { defaultSecretHost } = await import("../../../auth/store.ts")
     expect(await defaultSecretHost.run("cat", [], "hello")).toBe("hello")
     await expect(defaultSecretHost.run("false", [])).rejects.toMatchObject({ code: 1 })
+  })
+
+  it("reports the command's own first line, never its command line", async () => {
+    const { defaultSecretHost } = await import("../../../auth/store.ts")
+    await expect(
+      defaultSecretHost.run("sh", ["-c", "echo access denied >&2; echo more >&2; exit 3"])
+    ).rejects.toMatchObject({ code: 3, message: "access denied" })
+    await expect(defaultSecretHost.run("sh", ["-c", "exit 4"])).rejects.toMatchObject({
+      message: "sh exited with 4"
+    })
+  })
+
+  it("stops waiting at the timeout, even while a grandchild holds the output open", async () => {
+    const { defaultSecretHost } = await import("../../../auth/store.ts")
+    const started = Date.now()
+    await expect(
+      defaultSecretHost.run("sh", ["-c", "sleep 5 & wait"], undefined, 200)
+    ).rejects.toMatchObject({ code: "ETIMEDOUT" })
+    expect(Date.now() - started).toBeLessThan(3000)
   })
 })
