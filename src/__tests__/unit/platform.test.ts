@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { TeamsApi } from "@qualithm/platform"
 import { describe, expect, it } from "vitest"
 
-import { CliError, DryRunError } from "../../envelope.ts"
+import { LOG_IN_AGAIN } from "../../auth/oauth.ts"
+import { CliError, DryRunError, failure } from "../../envelope.ts"
 import {
   FAILURE_WINDOW_MS,
   failuresPath,
@@ -15,6 +17,8 @@ import {
   Session,
   sessionFetch
 } from "../../platform.ts"
+import { triggerAutomation } from "../../tools/automations.ts"
+import { getSharedDashboard } from "../../tools/dashboards.ts"
 import { fakePlatform } from "./fake-platform.ts"
 
 describe("sessionFetch", () => {
@@ -65,6 +69,77 @@ describe("Session.baseUrl", () => {
   it("strips every trailing slash from the configured URL", () => {
     const session = new Session({ token: "qm_tok_x", baseUrl: "http://localhost:3000///" })
     expect(session.baseUrl).toBe("http://localhost:3000")
+  })
+})
+
+describe("a malformed token", () => {
+  const malformed = ["sec_ret\nx", "sec_ret\0x", "sec_ret\u20ac"]
+
+  async function refused(
+    token: string,
+    run: () => Promise<unknown>,
+    expected = { ok: false, code: "usage", message: "token malformed: copy it again" }
+  ): Promise<void> {
+    const result = failure(
+      await run().then(
+        () => undefined,
+        (error: unknown) => error
+      )
+    )
+    expect(result).toEqual(expected)
+    expect(JSON.stringify(result)).not.toContain(token.slice(0, 7))
+  }
+
+  it("is refused before a request is sent, without being quoted", async () => {
+    for (const token of malformed) {
+      const { fetch, requests } = fakePlatform()
+      const base = { fetch, team: "team_1" }
+      const session = new Session({ ...base, token: "qm_tok_x" })
+      await refused(token, async () =>
+        new Session({ ...base, token }).client.api(TeamsApi).listTeams()
+      )
+      await refused(token, async () => triggerAutomation.run(session, { secret: token }))
+      await refused(token, async () => getSharedDashboard.run(session, { token }))
+      const credential = { accessToken: async () => Promise.resolve(token) }
+      await refused(
+        token,
+        async () => new Session({ ...base, credential }).client.api(TeamsApi).listTeams(),
+        { ok: false, code: "auth", message: LOG_IN_AGAIN }
+      )
+      expect(requests).toEqual([])
+    }
+  })
+
+  it("is sent without the line break around it", async () => {
+    const seen: (string | null)[] = []
+    const send = sessionFetch(async (_input, init) => {
+      seen.push(new Headers(init?.headers).get("Authorization"))
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }, {})
+    const url = "https://api.example.com/v1/teams"
+    await send(url, { headers: { Authorization: "Bearer qm_tok_x\r\n" } })
+    await send(url, { headers: [["authorization", "Bearer qm_tok_x"]] })
+    await send(url, { headers: new Headers({ Authorization: "Bearer qm_tok_x" }) })
+    const map = new Map([["Authorization", "Bearer qm_tok_x"]])
+    await send(url, { headers: map as unknown as Record<string, string> })
+    expect(seen).toEqual(Array(4).fill("Bearer qm_tok_x"))
+  })
+})
+
+describe("a stored sign-in", () => {
+  it("authorizes a call, unless the call brings its own token", async () => {
+    const sent: (string | null)[] = []
+    const session = new Session({
+      credential: { accessToken: async () => Promise.resolve("sess_x") },
+      fetch: async (_input, init) => {
+        sent.push(new Headers(init?.headers).get("Authorization"))
+        return Promise.resolve(Response.json({ data: { id: "run_1", items: [] } }))
+      }
+    })
+    await session.client.api(TeamsApi).listTeams()
+    await triggerAutomation.run(session, { secret: "trg_x" })
+    await getSharedDashboard.run(session, { token: "shr_x" }).catch(() => undefined)
+    expect(sent.slice(0, 3)).toEqual(["Bearer sess_x", "Bearer trg_x", "Share shr_x"])
   })
 })
 
