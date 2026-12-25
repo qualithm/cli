@@ -26,25 +26,20 @@ describe("DEVICE_SDK", () => {
     }
   })
 
-  it("installs device-sdk-py 0.13.0, which stops once the platform says its device was deleted", () => {
-    expect(DEVICE_SDK.version).toBe("0.13.0")
+  it("installs device-sdk-py 0.15.0, which speaks MQTT itself and needs no other package", () => {
+    expect(DEVICE_SDK.version).toBe("0.15.0")
     const paths = DEVICE_SDK.files.map((f) => f.path)
     expect(paths).toContain("/lib/qualithm_device/esp32.mpy")
-    expect(paths).toContain("/lib/qualithm_device/_onboard.mpy")
-  })
-
-  it("names index files by their checksum's prefix", () => {
-    const simple = DEVICE_SDK.files.find((f) => f.path === "/lib/umqtt/simple.mpy")
-    expect(simple?.url).toBe("https://micropython.org/pi/v2/file/92/9240e244")
+    expect(paths).toContain("/lib/qualithm_device/_mqtt.mpy")
+    expect(paths.filter((path) => !path.startsWith("/lib/qualithm_device/"))).toEqual([])
   })
 })
 
 describe("isSdkPath", () => {
   it.each([
     ["/lib/qualithm_device/pico.mpy", true],
-    ["/lib/umqtt/simple.mpy", true],
-    ["/lib/ssl.mpy", true],
-    ["/lib/ssl.py", false],
+    ["/lib/umqtt/simple.mpy", false],
+    ["/lib/ssl.mpy", false],
     ["/lib/sensor.py", false],
     ["/main.py", false]
   ])("%s → %s", (path, owned) => {
