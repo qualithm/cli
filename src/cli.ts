@@ -39,6 +39,8 @@ import { fillText } from "./text.ts"
 import { TOOLS } from "./tools/index.ts"
 import { VERSION } from "./version.ts"
 
+const { texts } = cliText["messages-commands"]
+
 /** Where the CLI reads its settings and writes its output; tests pass their own. */
 export type CliIo = {
   stdout: (text: string) => void
@@ -128,7 +130,7 @@ function apiOrigin(io: CliIo, values: Values): string {
   try {
     return new URL(baseUrl).origin
   } catch {
-    throw new CliError(`--url is not a URL: ${baseUrl}`)
+    throw new CliError(fillText(texts["url-invalid"], { url: baseUrl }))
   }
 }
 
@@ -206,10 +208,10 @@ function report(io: CliIo, json: boolean, result: Result, human: () => string): 
   if (json) {
     io.stdout(`${JSON.stringify(result)}\n`)
   } else if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "request failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["request-failed"]}\n`)
   } else if (result.dryRun === true && result.action !== undefined) {
     const { method, path, body } = result.action
-    io.stdout(`dry-run: would ${method} ${path}\n`)
+    io.stdout(`${fillText(texts["dry-run-request"], { method, path })}\n`)
     if (body !== undefined) {
       io.stdout(`  body: ${JSON.stringify(body)}\n`)
     }
@@ -275,7 +277,7 @@ async function runMcp(args: string[], io: CliIo): Promise<number> {
   if (!signedIn) {
     // Boards need no account: serve their tools alone, so flashing works before signing up.
     tools = TOOLS.filter((tool) => tool.local === true)
-    io.stderr(`qualithm: ${NOT_LOGGED_IN}; serving only the board tools\n`)
+    io.stderr(`qualithm: ${fillText(texts["mcp-boards-only"], { reason: NOT_LOGGED_IN })}\n`)
   }
   const serve = io.serveMcp ?? (async (server) => server.connect(new StdioServerTransport()))
   await serve(buildMcpServer(newSession, VERSION, tools))
@@ -357,7 +359,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   if (second === undefined || second === "-h" || second === "--help" || second === "help") {
     const known = COMMANDS.some((c) => c.path[0] === (RESOURCE_ALIASES[first] ?? first))
     if (!known) {
-      io.stderr(`qualithm: unknown command "${first}"\n\n${USAGE}`)
+      io.stderr(`qualithm: ${fillText(texts["unknown-command"], { command: first })}\n\n${USAGE}`)
       return EXIT_CODES.usage
     }
     ;(second === undefined ? io.stderr : io.stdout)(USAGE)
@@ -365,7 +367,9 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
   const command = findCommand(first, second)
   if (command === undefined) {
-    io.stderr(`qualithm: unknown command "${first} ${second}"\n\n${USAGE}`)
+    io.stderr(
+      `qualithm: ${fillText(texts["unknown-command"], { command: `${first} ${second}` })}\n\n${USAGE}`
+    )
     return EXIT_CODES.usage
   }
   if ("refuse" in command) {

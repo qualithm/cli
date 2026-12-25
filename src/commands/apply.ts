@@ -1,10 +1,14 @@
 import { parse } from "yaml"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table } from "../table.ts"
+import { fillText } from "../text.ts"
 import { applyManifest, type ApplyResult } from "../tools/apply.ts"
 import { type Command, type ParsedArgs, readFileArg } from "./command.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** A manifest's shape as written; emptiness is checked after, with clearer messages. */
 const manifestShape = z
@@ -33,26 +37,32 @@ function readManifest(path: string): { id: string; devices: { name: string }[] }
   try {
     doc = parse(text)
   } catch (error) {
-    throw new CliError(`parse manifest: ${error instanceof Error ? error.message : String(error)}`)
+    throw new CliError(
+      fillText(texts["manifest-invalid"], {
+        reason: error instanceof Error ? error.message : String(error)
+      })
+    )
   }
   const shaped = manifestShape.safeParse(doc)
   if (!shaped.success) {
     const issue = shaped.error.issues[0]
     const where = issue?.path.join(".") ?? ""
-    const detail = (issue?.message ?? "invalid manifest").toLowerCase()
-    throw new CliError(`parse manifest: ${where === "" ? detail : `${where}: ${detail}`}`)
+    const detail = (issue?.message ?? texts["manifest-shape-invalid"]).toLowerCase()
+    throw new CliError(
+      fillText(texts["manifest-invalid"], { reason: where === "" ? detail : `${where}: ${detail}` })
+    )
   }
   const scopes = shaped.data?.scopes ?? []
   if (scopes.length === 0) {
-    throw new CliError("manifest declares no scopes")
+    throw new CliError(texts["manifest-no-scopes"])
   }
   return scopes.map((scope) => {
     if (scope.id === undefined || scope.id === null || scope.id === "") {
-      throw new CliError("manifest scope is missing an id")
+      throw new CliError(texts["manifest-scope-no-id"])
     }
     const devices = (scope.devices ?? []).map(({ name }) => {
       if (name === undefined || name === null || name === "") {
-        throw new CliError("manifest device is missing a name")
+        throw new CliError(texts["manifest-device-no-name"])
       }
       return { name }
     })
@@ -69,7 +79,7 @@ export const applyCommands: readonly Command[] = [
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => {
       const path = positionals[0]
       if (path === undefined || path === "") {
-        throw new CliError("a manifest path is required")
+        throw new CliError(texts["manifest-path-missing"])
       }
       return { scopes: readManifest(path) }
     },
