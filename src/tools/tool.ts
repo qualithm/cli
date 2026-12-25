@@ -69,7 +69,9 @@ type DescriptionValues<Name extends ToolName> =
     : { describe: TextValues<Description<Name>> }
 
 const DESCRIPTIONS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.values(cliText).flatMap(({ texts }) => Object.entries(texts))
+  Object.entries(cliText).flatMap(([group, { texts }]) =>
+    group.startsWith("tools-") ? Object.entries(texts) : []
+  )
 )
 
 /**
