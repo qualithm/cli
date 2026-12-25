@@ -9,8 +9,6 @@ const zone = z.enum(Object.values(ZoneId) as [ZoneId, ...ZoneId[]])
 /** Lists the team's scopes, optionally only one zone's or one parent's children. */
 export const listScopes = defineTool({
   name: "list_scopes",
-  description:
-    "List the team's scopes, optionally only those in one device zone or directly under one parent scope.",
   mutating: false,
   operations: ["listScopes"],
   input: {
@@ -28,7 +26,6 @@ export const listScopes = defineTool({
 /** Fetches one scope. */
 export const getScope = defineTool({
   name: "get_scope",
-  description: "Fetch a single scope by id.",
   mutating: false,
   operations: ["getScope"],
   input: { scopeId: z.string().min(1).describe("id of the scope to fetch") },
@@ -44,8 +41,6 @@ export const getScope = defineTool({
 /** Creates a top-level scope in a device zone, or a child scope under a parent. */
 export const createScope = defineTool({
   name: "create_scope",
-  description:
-    "Create a scope: top-level in a device zone, or under a parent scope, which sets its zone.",
   mutating: true,
   operations: ["createScope"],
   input: {
@@ -75,7 +70,6 @@ export const createScope = defineTool({
 /** Renames a scope. */
 export const updateScope = defineTool({
   name: "update_scope",
-  description: "Rename a scope.",
   mutating: true,
   operations: ["updateScope"],
   input: {
@@ -97,7 +91,6 @@ export const updateScope = defineTool({
 /** Deletes a scope. */
 export const deleteScope = defineTool({
   name: "delete_scope",
-  description: "Delete a scope by id.",
   mutating: true,
   operations: ["deleteScope"],
   input: { scopeId: z.string().min(1).describe("id of the scope to delete"), ...dryRunInput },

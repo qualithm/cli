@@ -50,8 +50,6 @@ async function deviceNames(
  */
 export const applyManifest = defineTool({
   name: "apply_manifest",
-  description:
-    "Reconcile a device-as-code manifest: create each declared device missing from its scope, matched by name.",
   mutating: true,
   operations: ["createDevice", "listDevices"],
   input: {

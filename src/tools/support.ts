@@ -158,8 +158,6 @@ const message = z.string().min(1).max(10_000)
 /** Opens a support ticket with diagnostics attached. */
 export const openSupportTicket = defineTool({
   name: "open_support_ticket",
-  description:
-    "Open a support ticket for the team. Check list_known_problems with the error code first: subscribing to a match counts as your +1. The error codes and request IDs of requests that failed in the last 15 minutes, outside support, are attached with this server's version, and each goes on one ticket only. Known error codes set the severity, and a ticket whose error codes match an open ticket joins it as a +1. Pass dryRun to see the ticket and diagnostics without sending them.",
   mutating: true,
   operations: ["openSupportTicket"],
   input: {
@@ -222,7 +220,6 @@ export const openSupportTicket = defineTool({
 /** Lists the team's support tickets. */
 export const listSupportTickets = defineTool({
   name: "list_support_tickets",
-  description: "List the team's support tickets, newest first.",
   mutating: false,
   operations: ["listSupportTickets"],
   input: {
@@ -246,7 +243,6 @@ export const listSupportTickets = defineTool({
 /** Reads a ticket and its messages. */
 export const getSupportTicket = defineTool({
   name: "get_support_ticket",
-  description: "Read a support ticket and its messages, oldest first.",
   mutating: false,
   operations: ["getSupportTicket"],
   input: { ticketId },
@@ -262,8 +258,6 @@ export const getSupportTicket = defineTool({
 /** Adds a message to a ticket. */
 export const replySupportTicket = defineTool({
   name: "reply_support_ticket",
-  description:
-    "Add a message to a support ticket. A message on a pending or closed ticket reopens it.",
   mutating: true,
   operations: ["addSupportTicketMessage"],
   input: { ticketId, message: message.describe("the reply"), ...dryRunInput },
@@ -281,7 +275,6 @@ export const replySupportTicket = defineTool({
 /** Closes a ticket. */
 export const closeSupportTicket = defineTool({
   name: "close_support_ticket",
-  description: "Close a support ticket. A new message reopens it.",
   mutating: true,
   operations: ["closeSupportTicket"],
   input: { ticketId, ...dryRunInput },
@@ -297,8 +290,6 @@ export const closeSupportTicket = defineTool({
 /** Looks up known problems, by the error code they explain. */
 export const listKnownProblems = defineTool({
   name: "list_known_problems",
-  description:
-    "List known problems, newest first. Pass the error code you hit before opening a ticket: when an open known problem explains it, use its workaround and subscribe_known_problem instead of opening a ticket.",
   mutating: false,
   operations: ["listKnownProblems"],
   input: {
@@ -327,8 +318,6 @@ export const listKnownProblems = defineTool({
 /** Subscribes the team to a known problem, as its +1. */
 export const subscribeKnownProblem = defineTool({
   name: "subscribe_known_problem",
-  description:
-    "Subscribe the team to an open known problem. It counts as the team's +1 instead of a ticket, and you get an email when the fix is deployed.",
   mutating: true,
   operations: ["subscribeKnownProblem"],
   input: { knownProblemId, ...dryRunInput },
@@ -344,7 +333,6 @@ export const subscribeKnownProblem = defineTool({
 /** Unsubscribes the team from a known problem. */
 export const unsubscribeKnownProblem = defineTool({
   name: "unsubscribe_known_problem",
-  description: "Unsubscribe the team from a known problem.",
   mutating: true,
   operations: ["unsubscribeKnownProblem"],
   input: { knownProblemId, ...dryRunInput },

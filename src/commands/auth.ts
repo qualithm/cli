@@ -3,6 +3,7 @@ import { parseArgs } from "node:util"
 
 import { AccountApi, TeamsApi } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import {
   authorizeUrl,
   CLIENT_ID,
@@ -18,6 +19,7 @@ import {
 import type { CredentialStore } from "../auth/store.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
 import type { FetchAPI, Session } from "../platform.ts"
+import { fillText } from "../text.ts"
 
 /** What `qualithm login`, `logout` and `whoami` reach for; tests pass their own. */
 export type AuthIo = {
@@ -41,21 +43,7 @@ export type AuthIo = {
   now?: () => number
 }
 
-export const AUTH_USAGE = `Usage:
-  qualithm login [--role owner|manager|viewer] [--no-browser]
-  qualithm logout
-  qualithm whoami
-
-login opens your browser to approve the CLI for one team, then keeps the sign-in in this
-computer's keychain, where qualithm mcp finds it too. --role caps it below your own role;
---no-browser prints the link instead of opening it. logout revokes the sign-in and removes it.
-QUALITHM_API_TOKEN, when set, takes precedence over the sign-in.
-
-Flags:
-  --url string   API base URL (env QUALITHM_API_URL)
-  --json         print one JSON envelope line
-  --dry-run      report what would happen without signing in or out
-`
+export const AUTH_USAGE = fillText(cliText.help.texts.auth, {})
 
 const OPTIONS = {
   url: { type: "string" },

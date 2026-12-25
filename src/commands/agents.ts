@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util"
 
+import { cliText } from "../_hub/cli-text.ts"
 import type {
   AgentHost,
   AgentReport,
@@ -10,6 +11,7 @@ import type {
 import { CliError, EXIT_CODES, exitCode, type Result } from "../envelope.ts"
 import { callTool } from "../mcp.ts"
 import { table } from "../table.ts"
+import { fillText } from "../text.ts"
 import { agentTools } from "../tools/agents.ts"
 
 /** Where `qualithm agents` writes and which machine it acts on; tests pass their own. */
@@ -20,19 +22,7 @@ export type AgentsIo = {
   host?: AgentHost
 }
 
-export const AGENTS_USAGE = `Usage:
-  qualithm agents connect      register qualithm mcp with every agent on this computer
-  qualithm agents disconnect   remove it again
-
-Connects Claude desktop, Claude Code, ChatGPT desktop, the Codex CLI, VS Code (Copilot), Grok Build
-(formerly Cursor), Antigravity, the Antigravity CLI, Kiro, the Kimi Code CLI, the Copilot CLI and
-Zed, where installed.
-Running connect again changes nothing. No token is written to any config.
-
-Flags:
-  --json      print one JSON envelope line
-  --dry-run   show the config changes without making them
-`
+export const AGENTS_USAGE = fillText(cliText.help.texts.agents, {})
 
 const OPTIONS = {
   json: { type: "boolean" },

@@ -1,0 +1,313 @@
+{
+  "help": {
+    "area": "product",
+    "audience": "external",
+    "id": "help",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "agents": "Usage:\n  qualithm agents connect      register qualithm mcp with every agent on this computer\n  qualithm agents disconnect   remove it again\n\nConnects Claude desktop, Claude Code, ChatGPT desktop, the Codex CLI, VS Code (Copilot), Grok Build\n(formerly Cursor), Antigravity, the Antigravity CLI, Kiro, the Kimi Code CLI, the Copilot CLI and\nZed, where installed.\nRunning connect again changes nothing. No token is written to any config.\n\nFlags:\n  --json      print one JSON envelope line\n  --dry-run   show the config changes without making them\n",
+      "auth": "Usage:\n  qualithm login [--role owner|manager|viewer] [--no-browser]\n  qualithm logout\n  qualithm whoami\n\nlogin opens your browser to approve the CLI for one team, then keeps the sign-in in this\ncomputer's keychain, where qualithm mcp finds it too. --role caps it below your own role;\n--no-browser prints the link instead of opening it. logout revokes the sign-in and removes it.\nQUALITHM_API_TOKEN, when set, takes precedence over the sign-in.\n\nFlags:\n  --url string   API base URL (env QUALITHM_API_URL)\n  --json         print one JSON envelope line\n  --dry-run      report what would happen without signing in or out\n",
+      "board": "Usage:\n  qualithm deploy [dir] [--serial S]        put a MicroPython project folder on a board and restart it\n  qualithm deploy [dir] --virtual           run it on this computer as a virtual device instead\n  qualithm board list                       the boards plugged into this computer\n  qualithm board flash [--serial S]         put MicroPython on a board, blank or running\n  qualithm board flash --image FILE         write a whole-flash image, such as a compiled sketch, to an ESP32\n  qualithm board reset [--serial S]         restart a running board\n  qualithm board logs [--serial S] [-f]     print what a board has printed; -f keeps following\n  qualithm board console [--serial S]       type into a board's prompt; Ctrl-] leaves\n  qualithm board console --input TEXT       type TEXT and print what the board answers\n  qualithm board release --serial S         let another program, such as mpremote, use a board\n  qualithm board reconnect --serial S       use a released board again\n\nFlags:\n  --serial string  the board's serial number, needed when more than one is plugged in;\n                   virtual:<folder> for a virtual device\n  --virtual        deploy to a virtual device on this computer, not a board\n  --image string   the ESP32 image board flash writes in place of MicroPython\n  --erase          with board flash, also erase an ESP32's Wi-Fi details and credential\n  --json           print one JSON envelope line\n  --dry-run        name the board a flash, reset, release or console input would act on\n",
+      "core": "Usage:\n  qualithm core run      run the device core in the foreground\n  qualithm core status   report whether a core is running, and its version\n  qualithm core stop     stop the running core\n\nA device command starts the core when none is running, so these are rarely needed.\n\nFlags:\n  --socket string  the socket path (default: the current user's)\n  --json           print one JSON envelope line\n",
+      "qualithm": "qualithm: the Qualithm CLI and MCP server.\n\nUsage:\n  qualithm login                        sign in with your browser; the keychain keeps it\n  qualithm logout | whoami              sign out, or show the team and role in use\n  qualithm <resource> <verb> [flags]\n  qualithm apply <manifest.yaml> [flags]\n  qualithm mcp                          serve every tool over stdio, for an agent\n  qualithm deploy [dir]                 put a MicroPython project on a plugged-in board\n  qualithm board <verb> [flags]         a board plugged into this computer (see board --help)\n  qualithm core run | status | stop     the local device core (started for you when needed)\n  qualithm agents connect | disconnect  add qualithm mcp to Claude and Codex (see agents --help)\n  qualithm upgrade                      replace this qualithm with the latest release\n\nFlags, accepted by every verb before or after its arguments:\n  --url string     API base URL (env QUALITHM_API_URL)\n  --token string   API token, used instead of your sign-in (env QUALITHM_API_TOKEN)\n  --team string    team to act on; defaults to the credential's team (env QUALITHM_TEAM)\n  --json           print one JSON envelope line instead of a table\n  --dry-run        report the planned change without applying it\n\nResources and verbs:\n  authority  list | create | revoke <id>\n  automation runs <id> | run <id> <run-id> | redeliver <id> <run-id> --step <n>\n             test <id> [--device <id>] | templates [--device <id>]\n  credential list | create | cert | rotate | revoke\n  dashboard  list | share <id> | unshare <id>\n             embed <id> --site a,b | embed <id> --clear\n  device     list | get <id> | state | wait <id> | create | update <id> | delete <id>\n             command <id> <command-id>\n  enrollment list | create | revoke <id> | wait <id>\n  invoice    document <id>\n  scope      list | get <id> | create | update <id> | delete <id>\n  support    known [error-code] | subscribe <id> | unsubscribe <id>\n             open | list | show <id> | reply <id> | close <id>\n             open --subject --message [--error-code a,b] [--request-id x,y] [--no-recent]\n  token      list | revoke <id>\n  board      list | flash | reset | logs | console\n  apply      <manifest.yaml>            idempotent device-as-code reconcile\n  version                               print the CLI version\n\nExamples:\n  qualithm login\n  qualithm enrollment create --scope scp_defraa_123 --label lab-floor-2\n  qualithm enrollment wait enr_defraa_123 --timeout 600\n  qualithm device list --json\n  qualithm credential create --device dvc_defraa_123 --json\n  qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run\n  qualithm dashboard embed dsh_defraa_123 --site https://www.example.com\n  qualithm authority create --name fleet --dry-run\n  qualithm apply fleet.yaml --dry-run\n  qualithm support known zone_closed\n  qualithm support open --subject \"writes refused\" --message \"...\" --dry-run\n  qualithm board flash\n  qualithm board logs --follow\n\nExit codes:\n  0 ok (incl. dry-run)  1 error  2 usage  3 auth  4 not-found  5 conflict\n  6 rate-limited        7 api    8 unavailable  9 timeout\n",
+      "upgrade": "Usage:\n  qualithm upgrade [--version <version>]   replace this qualithm with the latest release\n\nReads the release from the npm registry, checks the download against the registry's sha512 and\nreplaces this binary in place. QUALITHM_VERSION picks a version when --version isn't given.\n\nFlags:\n  --version string   the version or dist-tag to install (default: latest)\n  --json             print one JSON envelope line\n  --dry-run          show the version it would install without installing it\n"
+    },
+    "type": "cli-text"
+  },
+  "tools-agents": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-agents",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "connect_agents": "Register qualithm mcp with every agent installed on this computer: Claude desktop, Claude Code, ChatGPT desktop, the Codex CLI, VS Code (Copilot), Grok Build (formerly Cursor), Antigravity, the Antigravity CLI, Kiro, the Kimi Code CLI, the Copilot CLI and Zed. Idempotent; reports each agent as not_installed, already_connected or connected. No token is written to any config",
+      "disconnect_agents": "Remove qualithm mcp from every agent installed on this computer. Reports each agent as not_installed, not_connected or removed"
+    },
+    "type": "cli-text"
+  },
+  "tools-apply": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-apply",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "apply_manifest": "Reconcile a device-as-code manifest: create each declared device missing from its scope, matched by name."
+    },
+    "type": "cli-text"
+  },
+  "tools-authorities": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-authorities",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_authority": "Create a device certificate authority that Qualithm generates and holds.",
+      "list_authorities": "List device certificate authorities for the token's team.",
+      "revoke_authority": "Revoke a device certificate authority by id."
+    },
+    "type": "cli-text"
+  },
+  "tools-automations": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-automations",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_automation": "Create an automation from a full trigger+chain payload, or from a catalogue template with slot values.",
+      "create_automation_trigger_secret": "Create a webhook trigger secret for an automation. The URL and secret are returned once.",
+      "delete_automation": "Delete an automation by id.",
+      "get_automation": "Fetch a single automation by id, including its chain.",
+      "get_automation_run": "Fetch one run of an automation by id, with its outcome and each step's: pending until the chain has run. A failed webhook step can be sent again with redeliver_webhook.",
+      "list_automation_runs": "List execution summaries for an automation.",
+      "list_automation_templates": "List the automation template catalogue. Without deviceId, the team's whole catalogue: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
+      "list_automations": "List automations for the token's team.",
+      "redeliver_webhook": "Send a run's failed webhook step again, with the same body and idempotency key, to the step's current URL. The step is pending until the delivery settles; read it with get_automation_run. A failed delivery can be sent again for 7 days.",
+      "run_automation": "Queue a manual run of an automation. Read its outcome with get_automation_run, using the id it returns.",
+      "test_automation": "Test what an automation would do with a device's latest reading, or a sample, without running it: whether it would fire, why not, each comparison and the actions it would take. Nothing is run, recorded or counted. Pass automationId for a saved automation, or a draft's payload or template.",
+      "trigger_automation": "Fire an automation's webhook trigger, authenticated by its trigger secret.",
+      "update_automation": "Update an automation's name, scope, chain or template params, or enable or disable it."
+    },
+    "type": "cli-text"
+  },
+  "tools-billing": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-billing",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "get_billing_summary": "Read the team's billing state for the current month: tier, limits, usage per dimension, and add-ons.",
+      "get_invoice_document": "Get the link to an invoice's document (its PDF). status is ready with the url, or generating while it is built on first request: call again in a few seconds. Read-only.",
+      "list_invoices": "List the team's invoices.",
+      "preview_tier_change": "Price a move to a paid tier without applying it. Read-only."
+    },
+    "type": "cli-text"
+  },
+  "tools-boards": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-boards",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "board_console": "Type a line into a running board's MicroPython prompt and return what it prints. A line ending is added unless the input ends with a control character such as Ctrl-C.",
+      "board_logs": "Read what a running board has printed. Pass the previous reply's `next` as `after` to read on; `waitMs` waits for new output.",
+      "deploy_project": "Put a MicroPython project folder on a plugged-in Pico 2 W or ESP32-S3, C3 or C6 and restart it so main.py runs. Installs the Qualithm Device SDK beside it, writes only files that changed since the last deploy, flashes MicroPython first on a board that doesn't run it, and never touches the device's credential, unless that device was deleted: then the board is claimed again as a new device. On an ESP32 the result carries a `tls_memory_low` warning when the program's imports leave too little memory for a TLS connection. With `virtual`, runs the project on this computer as a virtual device instead: no board, the host's network, and a device on the platform like any other; read its output with board_logs and serialNumber `virtual:<folder name>`.",
+      "flash_board": "Put MicroPython {version} on a plugged-in Pico 2 W or ESP32-S3, C3 or C6, blank or running, and check it came back running that release. With `image`, write that whole-flash image to an ESP32 instead, such as a compiled Arduino sketch's merged binary. An ESP32 keeps its Wi-Fi details and device credential, so it comes back as the same device; its other files are erased, so deploy the project again. With `image` or `erase`, those go too.",
+      "list_boards": "List the boards plugged into this computer: Pico 2 Ws running MicroPython or waiting in BOOTSEL to be flashed, and ESP32-S3, C3 and C6 boards. A board this computer deployed to carries `sdk`, the Qualithm Device SDK release that deploy left on it, and `sdkCurrent`, false when deploying its project again would install a different release.",
+      "reconnect_board": "Take back a board given to another program with release_board, so the board tools can use it again.",
+      "release_board": "Let go of a board's serial port so another program, such as mpremote, esptool or a virtual machine, can use the board. The other board tools leave it alone until reconnect_board.",
+      "reset_board": "Restart a running board, as its reset button would, and wait until it is running again."
+    },
+    "type": "cli-text"
+  },
+  "tools-credentials": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-credentials",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_credential": "Create a token credential for a device. The plaintext secret is returned once.",
+      "issue_cert": "Issue a client certificate for mutual TLS (mTLS) for a device from its certificate signing request (CSR). The certificate is returned once.",
+      "list_credentials": "List the credentials (tokens and certificates) for a device.",
+      "revoke_credential": "Revoke a device credential by id.",
+      "rotate_credential": "Rotate a device credential, optionally revoking the old one. The new secret is returned once."
+    },
+    "type": "cli-text"
+  },
+  "tools-dashboards": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-dashboards",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_dashboard": "Create a dashboard, team-wide or bound to one scope.",
+      "delete_dashboard": "Delete a dashboard by id.",
+      "get_dashboard": "Fetch a single dashboard by id, including its widgets.",
+      "get_dashboard_share": "Read a dashboard's share link, if it has one, and the sites that may embed it. The token is never returned.",
+      "get_shared_dashboard": "Read the dashboard a share link shows: its name and widgets.",
+      "get_shared_dashboard_automations": "Read the automations a shared dashboard shows, with each one's latest run.",
+      "get_shared_dashboard_telemetry": "Read the history of one metric from a device a shared dashboard shows.",
+      "get_shared_dashboard_values": "Read the latest values of the devices a shared dashboard shows.",
+      "list_dashboards": "List dashboards for the token's team.",
+      "set_dashboard_embed_sites": "Set the sites that may embed a shared dashboard. Replaces the whole list; an empty list ends embedding, and the share link keeps working.",
+      "share_dashboard": "Create a share link for a dashboard, replacing any live one. Returns its token, link and embed code once; they can't be read again. The embed code works on the sites set_dashboard_embed_sites lists.",
+      "stream_shared_dashboard_events": "Read a bounded batch from a shared dashboard's live event stream; returns after limit events or the timeout.",
+      "unshare_dashboard": "Revoke a dashboard's share link, so its token stops working.",
+      "update_dashboard": "Update a dashboard's name, scope, or widget layout."
+    },
+    "type": "cli-text"
+  },
+  "tools-device-commands": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-device-commands",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "get_device_capabilities": "List the capabilities a device declared in its connect-time manifest.",
+      "get_device_command": "Fetch one command sent to a device by id, with its outcome: pending until it is sent or fails, or expired when the device stayed offline too long.",
+      "list_device_commands": "List command deliveries for a device (pending, sent, failed).",
+      "send_device_command": "Queue a command for a device, idempotently via dedupKey. Read its outcome with get_device_command."
+    },
+    "type": "cli-text"
+  },
+  "tools-devices": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-devices",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_device": "Create a device in a scope.",
+      "delete_device": "Delete a device by id.",
+      "get_device": "Fetch a single device by id.",
+      "list_devices": "List the team's devices, optionally only those in one scope and every scope under it.",
+      "update_device": "Update a device's name or scope, or park or unpark it."
+    },
+    "type": "cli-text"
+  },
+  "tools-enrollments": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-enrollments",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_enrollment": "Create a one-time device claim code. The plaintext code is returned once.",
+      "list_enrollments": "List one-time device claim codes for the token's team.",
+      "revoke_enrollment": "Revoke a device claim code by id."
+    },
+    "type": "cli-text"
+  },
+  "tools-members": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-members",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "accept_invite": "Accept the invite an invite link names, joining its team. Only the account whose email the invite names can accept it.",
+      "add_team_member": "Accept an invite by id. Only the account whose email the invite names can accept it.",
+      "create_team_invite": "Invite email addresses to a team with one role. Each address gets a result: sent, already_member, or already_invited (resend that one instead). Each link expires after 7 days, and the team can send a limited number of invite emails per hour.",
+      "get_team_member": "Fetch a single team member by id.",
+      "list_team_invites": "List pending invites to a team.",
+      "list_team_members": "List the active members of a team.",
+      "lookup_invite": "Read the invite an invite link names: the team, role, inviter and expiry, and forCaller, whether the signed-in account may accept it.",
+      "remove_team_member": "Remove a member from a team.",
+      "resend_team_invite": "Mail a pending invite again with a new link that expires after 7 days; the old link stops working.",
+      "revoke_team_invite": "Withdraw a pending team invite; its link stops working.",
+      "update_team_member": "Change a team member's role."
+    },
+    "type": "cli-text"
+  },
+  "tools-observability": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-observability",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "get_audit_log": "List audit-trail events for the token's team.",
+      "get_telemetry": "Read bucketed readings for a device metric over a time range.",
+      "get_usage": "Read the team's current usage against its plan limits.",
+      "stream_events": "Read a bounded batch from the team's live event stream; returns after limit events or the timeout."
+    },
+    "type": "cli-text"
+  },
+  "tools-scopes": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-scopes",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "create_scope": "Create a scope: top-level in a device zone, or under a parent scope, which sets its zone.",
+      "delete_scope": "Delete a scope by id.",
+      "get_scope": "Fetch a single scope by id.",
+      "list_scopes": "List the team's scopes, optionally only those in one device zone or directly under one parent scope.",
+      "update_scope": "Rename a scope."
+    },
+    "type": "cli-text"
+  },
+  "tools-support": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-support",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "close_support_ticket": "Close a support ticket. A new message reopens it.",
+      "get_support_ticket": "Read a support ticket and its messages, oldest first.",
+      "list_known_problems": "List known problems, newest first. Pass the error code you hit before opening a ticket: when an open known problem explains it, use its workaround and subscribe_known_problem instead of opening a ticket.",
+      "list_support_tickets": "List the team's support tickets, newest first.",
+      "open_support_ticket": "Open a support ticket for the team. Check list_known_problems with the error code first: subscribing to a match counts as your +1. The error codes and request IDs of requests that failed in the last 15 minutes, outside support, are attached with this server's version, and each goes on one ticket only. Known error codes set the severity, and a ticket whose error codes match an open ticket joins it as a +1. Pass dryRun to see the ticket and diagnostics without sending them.",
+      "reply_support_ticket": "Add a message to a support ticket. A message on a pending or closed ticket reopens it.",
+      "subscribe_known_problem": "Subscribe the team to an open known problem. It counts as the team's +1 instead of a ticket, and you get an email when the fix is deployed.",
+      "unsubscribe_known_problem": "Unsubscribe the team from a known problem."
+    },
+    "type": "cli-text"
+  },
+  "tools-teams": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-teams",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "delete_team": "Delete a team by id.",
+      "get_team": "Fetch a team with your role and the permissions you hold in it, so you can check before acting. Without an id, it's the team this server acts on.",
+      "get_team_device_state": "Read whether each device in a team is online, when it was last seen, and its latest metrics. Without an id, it's the team this server acts on.",
+      "list_teams": "List the teams the token's member belongs to.",
+      "update_team": "Rename a team."
+    },
+    "type": "cli-text"
+  },
+  "tools-tokens": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-tokens",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "list_api_tokens": "List member API tokens for the token's team (metadata only; secrets are never listed).",
+      "revoke_api_token": "Revoke a member API token by id."
+    },
+    "type": "cli-text"
+  },
+  "tools-waits": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-waits",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "wait_for_device": "Wait until a device is online and return its state. Fails at once with code conflict if a member parked it, and with code timeout if it is not online in time.",
+      "wait_for_enrollment": "Wait until a device uses a claim code and return the claim code and the device. Fails with code timeout if no device uses it in time, and code conflict if the code is revoked or expires."
+    },
+    "type": "cli-text"
+  },
+  "tools-workspace": {
+    "area": "product",
+    "audience": "external",
+    "id": "tools-workspace",
+    "owner": "joshdoesthis",
+    "perspectives": ["product", "marketing"],
+    "texts": {
+      "get_account": "Read the caller's account.",
+      "get_communication_preferences": "Read the caller's email/push notification preferences.",
+      "list_capabilities": "List device capabilities across the team, optionally filtered by type, tag, or key.",
+      "list_roles": "List the caller's team role assignments.",
+      "list_zones": "List the environment's device zones, open zones first. Only an open zone accepts create_scope.",
+      "update_capability": "Rename or retag a device capability. Tags replace the capability's current set: an empty list clears them."
+    },
+    "type": "cli-text"
+  }
+}

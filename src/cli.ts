@@ -3,6 +3,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { DEFAULT_BASE_URL } from "@qualithm/platform"
 
+import { cliText } from "./_hub/cli-text.ts"
 import type { AgentHost } from "./agents/connect.ts"
 import { fileLock, LoginSource, NOT_LOGGED_IN, type RefreshLock } from "./auth/login.ts"
 import { type CredentialStore, keychainStore } from "./auth/store.ts"
@@ -34,6 +35,7 @@ import {
   type SessionConfig
 } from "./platform.ts"
 import { missingZones, nextPage } from "./table.ts"
+import { fillText } from "./text.ts"
 import { TOOLS } from "./tools/index.ts"
 import { VERSION } from "./version.ts"
 
@@ -100,66 +102,7 @@ const COMMON_OPTIONS = {
   help: { type: "boolean", short: "h" }
 } as const satisfies ParseArgsOptionsConfig
 
-export const USAGE = `qualithm: the Qualithm CLI and MCP server.
-
-Usage:
-  qualithm login                        sign in with your browser; the keychain keeps it
-  qualithm logout | whoami              sign out, or show the team and role in use
-  qualithm <resource> <verb> [flags]
-  qualithm apply <manifest.yaml> [flags]
-  qualithm mcp                          serve every tool over stdio, for an agent
-  qualithm deploy [dir]                 put a MicroPython project on a plugged-in board
-  qualithm board <verb> [flags]         a board plugged into this computer (see board --help)
-  qualithm core run | status | stop     the local device core (started for you when needed)
-  qualithm agents connect | disconnect  add qualithm mcp to Claude and Codex (see agents --help)
-  qualithm upgrade                      replace this qualithm with the latest release
-
-Flags, accepted by every verb before or after its arguments:
-  --url string     API base URL (env QUALITHM_API_URL)
-  --token string   API token, used instead of your sign-in (env QUALITHM_API_TOKEN)
-  --team string    team to act on; defaults to the credential's team (env QUALITHM_TEAM)
-  --json           print one JSON envelope line instead of a table
-  --dry-run        report the planned change without applying it
-
-Resources and verbs:
-  authority  list | create | revoke <id>
-  automation runs <id> | run <id> <run-id> | redeliver <id> <run-id> --step <n>
-             test <id> [--device <id>] | templates [--device <id>]
-  credential list | create | cert | rotate | revoke
-  dashboard  list | share <id> | unshare <id>
-             embed <id> --site a,b | embed <id> --clear
-  device     list | get <id> | state | wait <id> | create | update <id> | delete <id>
-             command <id> <command-id>
-  enrollment list | create | revoke <id> | wait <id>
-  invoice    document <id>
-  scope      list | get <id> | create | update <id> | delete <id>
-  support    known [error-code] | subscribe <id> | unsubscribe <id>
-             open | list | show <id> | reply <id> | close <id>
-             open --subject --message [--error-code a,b] [--request-id x,y] [--no-recent]
-  token      list | revoke <id>
-  board      list | flash | reset | logs | console
-  apply      <manifest.yaml>            idempotent device-as-code reconcile
-  version                               print the CLI version
-
-Examples:
-  qualithm login
-  qualithm enrollment create --scope scp_defraa_123 --label lab-floor-2
-  qualithm enrollment wait enr_defraa_123 --timeout 600
-  qualithm device list --json
-  qualithm credential create --device dvc_defraa_123 --json
-  qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run
-  qualithm dashboard embed dsh_defraa_123 --site https://www.example.com
-  qualithm authority create --name fleet --dry-run
-  qualithm apply fleet.yaml --dry-run
-  qualithm support known zone_closed
-  qualithm support open --subject "writes refused" --message "..." --dry-run
-  qualithm board flash
-  qualithm board logs --follow
-
-Exit codes:
-  0 ok (incl. dry-run)  1 error  2 usage  3 auth  4 not-found  5 conflict
-  6 rate-limited        7 api    8 unavailable  9 timeout
-`
+export const USAGE = fillText(cliText.help.texts.qualithm, {})
 
 function findCommand(resource: string, verb: string): Command | undefined {
   const name = RESOURCE_ALIASES[resource] ?? resource

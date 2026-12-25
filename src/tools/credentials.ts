@@ -14,7 +14,6 @@ const expiresAt = z.iso
 /** Lists one device's credentials: tokens and certificates. */
 export const listCredentials = defineTool({
   name: "list_credentials",
-  description: "List the credentials (tokens and certificates) for a device.",
   mutating: false,
   operations: ["listDeviceCredentials"],
   input: { deviceId: deviceId("whose credentials to list") },
@@ -30,7 +29,6 @@ export const listCredentials = defineTool({
 /** Creates a token credential for a device; its secret is returned once. */
 export const createCredential = defineTool({
   name: "create_credential",
-  description: "Create a token credential for a device. The plaintext secret is returned once.",
   mutating: true,
   operations: ["createDeviceCredential"],
   input: {
@@ -56,8 +54,6 @@ export const createCredential = defineTool({
 /** Issues a client certificate (mutual TLS) for a device from its certificate signing request. */
 export const issueCert = defineTool({
   name: "issue_cert",
-  description:
-    "Issue a client certificate for mutual TLS (mTLS) for a device from its certificate signing request (CSR). The certificate is returned once.",
   mutating: true,
   operations: ["createDeviceCertificate"],
   input: {
@@ -90,8 +86,6 @@ export const issueCert = defineTool({
 /** Rotates a device credential, optionally revoking the old one at once. */
 export const rotateCredential = defineTool({
   name: "rotate_credential",
-  description:
-    "Rotate a device credential, optionally revoking the old one. The new secret is returned once.",
   mutating: true,
   operations: ["rotateDeviceCredential"],
   input: {
@@ -118,7 +112,6 @@ export const rotateCredential = defineTool({
 /** Revokes one device credential. */
 export const revokeCredential = defineTool({
   name: "revoke_credential",
-  description: "Revoke a device credential by id.",
   mutating: true,
   operations: ["deleteDeviceCredential"],
   input: {

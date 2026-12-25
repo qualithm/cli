@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { newOperationCoverage, routeCoverage, specOperations } from "../../tools/coverage.ts"
 import { TOOLS, UNTOOLED_OPERATIONS } from "../../tools/index.ts"
-import { defineTool, type Tool } from "../../tools/tool.ts"
+import type { Tool } from "../../tools/tool.ts"
 
 function op(operationId: string, audience?: string): Record<string, unknown> {
   return audience === undefined ? { operationId } : { operationId, "x-qualithm-audience": audience }
@@ -21,14 +21,14 @@ const spec = {
 }
 
 function tool(name: string, operations: string[]): Tool {
-  return defineTool({
+  return {
     name,
     description: name,
     mutating: false,
     operations,
     input: {},
     run: async () => Promise.resolve(undefined)
-  })
+  }
 }
 
 const devices = [tool("list_devices", ["listDevices"]), tool("create_device", ["createDevice"])]
