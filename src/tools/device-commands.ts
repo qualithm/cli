@@ -6,7 +6,6 @@ import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 /** Lists command deliveries for a device. */
 export const listDeviceCommands = defineTool({
   name: "list_device_commands",
-  description: "List command deliveries for a device (pending, sent, failed).",
   mutating: false,
   operations: ["listDeviceCommands"],
   input: {
@@ -23,8 +22,6 @@ export const listDeviceCommands = defineTool({
 /** Fetches one command sent to a device, with its outcome. */
 export const getDeviceCommand = defineTool({
   name: "get_device_command",
-  description:
-    "Fetch one command sent to a device by id, with its outcome: pending until it is sent or fails, or expired when the device stayed offline too long.",
   mutating: false,
   operations: ["getDeviceCommand"],
   input: {
@@ -43,8 +40,6 @@ export const getDeviceCommand = defineTool({
 /** Queues a command for a device; a retried send with the same dedupKey commands it once. */
 export const sendDeviceCommand = defineTool({
   name: "send_device_command",
-  description:
-    "Queue a command for a device, idempotently via dedupKey. Read its outcome with get_device_command.",
   mutating: true,
   operations: ["createDeviceCommand"],
   input: {
@@ -76,7 +71,6 @@ export const sendDeviceCommand = defineTool({
 /** Lists the capabilities a device declared when it connected. */
 export const getDeviceCapabilities = defineTool({
   name: "get_device_capabilities",
-  description: "List the capabilities a device declared in its connect-time manifest.",
   mutating: false,
   operations: ["listDeviceCapabilities"],
   input: { deviceId: z.string().min(1).describe("id of the device to list capabilities for") },

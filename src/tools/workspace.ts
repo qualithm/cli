@@ -18,7 +18,6 @@ const capabilityTypes = Object.values(ListCapabilitiesTypeEnum) as [
 /** Reads the caller's account. */
 export const getAccount = defineTool({
   name: "get_account",
-  description: "Read the caller's account.",
   mutating: false,
   operations: ["getAccount"],
   input: {},
@@ -31,8 +30,6 @@ export const getAccount = defineTool({
 /** Lists device capabilities across the team. */
 export const listCapabilities = defineTool({
   name: "list_capabilities",
-  description:
-    "List device capabilities across the team, optionally filtered by type, tag, or key.",
   mutating: false,
   operations: ["listCapabilities"],
   input: {
@@ -56,8 +53,6 @@ export const listCapabilities = defineTool({
 /** Renames or retags a capability. */
 export const updateCapability = defineTool({
   name: "update_capability",
-  description:
-    "Rename or retag a device capability. Tags replace the capability's current set: an empty list clears them.",
   mutating: true,
   operations: ["updateCapability"],
   input: {
@@ -95,7 +90,6 @@ export const updateCapability = defineTool({
 /** Lists the caller's team role assignments. */
 export const listRoles = defineTool({
   name: "list_roles",
-  description: "List the caller's team role assignments.",
   mutating: false,
   operations: ["listRoles"],
   input: { ...pageInput },
@@ -108,7 +102,6 @@ export const listRoles = defineTool({
 /** Reads the caller's notification preferences. */
 export const getCommunicationPreferences = defineTool({
   name: "get_communication_preferences",
-  description: "Read the caller's email/push notification preferences.",
   mutating: false,
   operations: ["getCommunicationPreferences"],
   input: {},
@@ -121,8 +114,6 @@ export const getCommunicationPreferences = defineTool({
 /** Lists the environment's device zones. */
 export const listZones = defineTool({
   name: "list_zones",
-  description:
-    "List the environment's device zones, open zones first. Only an open zone accepts create_scope.",
   mutating: false,
   operations: ["listZones"],
   input: {},

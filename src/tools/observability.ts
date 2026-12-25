@@ -91,7 +91,6 @@ export async function readEvents(
 /** Reads bucketed readings for one device metric. */
 export const getTelemetry = defineTool({
   name: "get_telemetry",
-  description: "Read bucketed readings for a device metric over a time range.",
   mutating: false,
   operations: ["listTelemetry"],
   input: {
@@ -148,8 +147,6 @@ export const getTelemetry = defineTool({
 /** Reads a bounded batch from the team's live event stream. */
 export const streamEvents = defineTool({
   name: "stream_events",
-  description:
-    "Read a bounded batch from the team's live event stream; returns after limit events or the timeout.",
   mutating: false,
   operations: ["streamEvents"],
   input: {
@@ -199,7 +196,6 @@ export const streamEvents = defineTool({
 /** Reads the team's usage against its plan limits. */
 export const getUsage = defineTool({
   name: "get_usage",
-  description: "Read the team's current usage against its plan limits.",
   mutating: false,
   operations: ["getUsage"],
   input: {},
@@ -213,7 +209,6 @@ export const getUsage = defineTool({
 /** Lists the team's audit-trail events. */
 export const getAuditLog = defineTool({
   name: "get_audit_log",
-  description: "List audit-trail events for the token's team.",
   mutating: false,
   operations: ["listAuditEvents"],
   input: { ...pageInput },

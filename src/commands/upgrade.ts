@@ -1,8 +1,10 @@
 import { parseArgs } from "node:util"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
 import { currentTarget, MAIN_PACKAGE, type Target } from "../release/packages.ts"
 import { type RegistryFetch, upgrade, type UpgradeIo } from "../release/upgrade.ts"
+import { fillText } from "../text.ts"
 import { VERSION } from "../version.ts"
 
 /** Where `qualithm upgrade` writes and what it acts on; tests pass their own. */
@@ -19,17 +21,7 @@ export type UpgradeCommandIo = {
   install?: UpgradeIo["install"]
 }
 
-export const UPGRADE_USAGE = `Usage:
-  qualithm upgrade [--version <version>]   replace this qualithm with the latest release
-
-Reads the release from the npm registry, checks the download against the registry's sha512 and
-replaces this binary in place. QUALITHM_VERSION picks a version when --version isn't given.
-
-Flags:
-  --version string   the version or dist-tag to install (default: latest)
-  --json             print one JSON envelope line
-  --dry-run          show the version it would install without installing it
-`
+export const UPGRADE_USAGE = fillText(cliText.help.texts.upgrade, {})
 
 const OPTIONS = {
   version: { type: "string" },

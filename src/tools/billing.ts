@@ -11,8 +11,6 @@ const tiers = Object.values(PreviewTierChangeRequestTierEnum) as [
 /** Reads the team's billing state for the current month. */
 export const getBillingSummary = defineTool({
   name: "get_billing_summary",
-  description:
-    "Read the team's billing state for the current month: tier, limits, usage per dimension, and add-ons.",
   mutating: false,
   operations: ["getBillingSummary"],
   input: {},
@@ -26,7 +24,6 @@ export const getBillingSummary = defineTool({
 /** Lists the team's invoices. */
 export const listInvoices = defineTool({
   name: "list_invoices",
-  description: "List the team's invoices.",
   mutating: false,
   operations: ["listInvoices"],
   input: { ...pageInput },
@@ -43,8 +40,6 @@ export const listInvoices = defineTool({
  */
 export const getInvoiceDocument = defineTool({
   name: "get_invoice_document",
-  description:
-    "Get the link to an invoice's document (its PDF). status is ready with the url, or generating while it is built on first request: call again in a few seconds. Read-only.",
   mutating: false,
   operations: ["createInvoiceDocument"],
   input: {
@@ -65,7 +60,6 @@ export const getInvoiceDocument = defineTool({
  */
 export const previewTierChange = defineTool({
   name: "preview_tier_change",
-  description: "Price a move to a paid tier without applying it. Read-only.",
   mutating: false,
   operations: ["previewTierChange"],
   input: { tier: z.enum(tiers).describe("target paid tier to price") },
