@@ -307,7 +307,7 @@ async function tokenRequest(
   }
   if (!response.ok) {
     throw new CliError(
-      `the sign-in server answered ${String(response.status)}: try again`,
+      `the sign-in server answered ${String(response.status)}: try again, or run qualithm login`,
       response.status === 503 ? "unavailable" : "api"
     )
   }
@@ -398,8 +398,9 @@ export async function revoke(server: AuthServer, token: string, fetch: FetchAPI)
     throw unreachable(error)
   }
   if (!response.ok) {
+    // The server may have revoked it all the same; only the copy saved here is sure.
     throw new CliError(
-      `the sign-in server answered ${String(response.status)}: nothing was changed, try again`,
+      `the sign-in server answered ${String(response.status)}: your sign-in is still saved here, run qualithm logout again`,
       response.status === 503 ? "unavailable" : "api"
     )
   }
