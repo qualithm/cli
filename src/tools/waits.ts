@@ -1,10 +1,14 @@
 import { DevicesApi, type DeviceState, type Enrollment, EnrollmentsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import type { Session } from "../platform.ts"
 import { unavailableZones } from "../table.ts"
+import { fillText } from "../text.ts"
 import { defineTool } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 const LIST_LIMIT = 100
 
@@ -97,7 +101,7 @@ async function enrollment(session: Session, enrollmentId: string): Promise<Enrol
     }
     cursor = data.nextCursor ?? undefined
   } while (cursor !== undefined)
-  throw new CliError(`claim code ${enrollmentId} not found`, "not_found")
+  throw new CliError(fillText(texts["claim-code-not-found"], { id: enrollmentId }), "not_found")
 }
 
 /** Waits until a device is online, then returns its state. */
@@ -117,14 +121,11 @@ export const waitForDevice = defineTool({
       .getDevice({ teamId, deviceId: input.deviceId })
     // A member's park holds until a member lifts it; an idle park lifts when the device connects.
     if (device.parkedReason === "member") {
-      throw new CliError(
-        `device ${input.deviceId} is parked by a member: unpark it with update_device, then wait again`,
-        "conflict"
-      )
+      throw new CliError(fillText(texts["device-parked"], { id: input.deviceId }), "conflict")
     }
     return until(
       input.timeoutSeconds ?? 300,
-      `device ${input.deviceId} not online: check it is powered and has its credentials, then wait again. If the team is at its plan's connected-device limit, get_usage shows it`,
+      fillText(texts["device-not-online"], { id: input.deviceId }),
       async () => {
         const state = await deviceState(session, input.deviceId)
         return state?.online === true ? state : undefined
@@ -145,17 +146,17 @@ export const waitForEnrollment = defineTool({
   run: async (session, input) => {
     const claimed = await until(
       input.timeoutSeconds ?? 300,
-      `no device used claim code ${input.enrollmentId}: check the device is powered and has the code, then wait again`,
+      fillText(texts["claim-code-unused"], { id: input.enrollmentId }),
       async () => {
         const found = await enrollment(session, input.enrollmentId)
         if (found === undefined) {
           return undefined
         }
         if (found.status === "revoked") {
-          throw new CliError("claim code revoked: create a new claim code", "conflict")
+          throw new CliError(texts["claim-code-revoked"], "conflict")
         }
         if (found.status === "pending" && found.expiresAt.getTime() <= Date.now()) {
-          throw new CliError("claim code expired: create a new claim code", "conflict")
+          throw new CliError(texts["claim-code-expired"], "conflict")
         }
         return found.status === "claimed" && found.claimedDeviceId !== null ? found : undefined
       }

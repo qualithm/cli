@@ -1,3 +1,4 @@
+import { cliText } from "../_hub/cli-text.ts"
 import {
   type AgentHost,
   type AgentsResult,
@@ -6,7 +7,10 @@ import {
   disconnectAgents
 } from "../agents/connect.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { defineTool, dryRunInput, type Tool } from "./tool.ts"
+
+const { texts } = cliText["messages-tools"]
 
 /**
  * Fails the call when any agent failed, keeping every agent's report in the envelope's `data`.
@@ -16,7 +20,9 @@ import { defineTool, dryRunInput, type Tool } from "./tool.ts"
 function settle(result: AgentsResult): AgentsResult {
   const failed = result.agents.filter((a) => a.status === "failed" && a.via === undefined)
   if (failed.length > 0) {
-    const message = failed.map((a) => a.error ?? `${a.name.toLowerCase()} failed`).join("; ")
+    const message = failed
+      .map((a) => a.error ?? fillText(texts["agent-failed"], { agent: a.name.toLowerCase() }))
+      .join("; ")
     throw new CliError(message, "error", result)
   }
   return result

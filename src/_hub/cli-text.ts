@@ -21,6 +21,32 @@ export const cliText = {
     },
     type: "cli-text"
   },
+  "messages-agents": {
+    area: "product",
+    audience: "external",
+    id: "messages-agents",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "agent-command-failed": "{command} exited {code}",
+      "agent-command-failed-saying": "{command} exited {code}: {output}",
+      "agents-no-platform": "connecting agents never reaches the platform",
+      "agents-request-failed": "agents request failed",
+      "agents-verb-missing": "agents needs a verb",
+      "agents-verb-unknown": 'unknown command "agents {verb}"',
+      "config-not-json":
+        "{agent} config {path} isn't plain JSON, so it was left alone: remove any comments or trailing commas, or fix it, then run this again",
+      "env-names": "(env {names})",
+      "no-agent-found":
+        "no supported agent found on this computer: install one, then run this again",
+      "restart-agents": "restart a running agent to load the change",
+      "through-antigravity": "through Antigravity",
+      "through-codex": "through the Codex CLI",
+      "zed-settings-unreadable":
+        "zed settings {path} can't be read as JSON with comments, so it was left alone: fix it, then run this again"
+    },
+    type: "cli-text"
+  },
   "messages-auth": {
     area: "product",
     audience: "external",
@@ -62,6 +88,428 @@ export const cliText = {
         "the sign-in server answered {status}: your sign-in is still saved here, run qualithm logout again",
       "token-request-refused":
         "the sign-in server answered {status}: try again, or run qualithm login"
+    },
+    type: "cli-text"
+  },
+  "messages-board": {
+    area: "product",
+    audience: "external",
+    id: "messages-board",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "board-disconnected": "the board on {path} disconnected",
+      "board-full": "the board's filesystem is full: deploy fewer or smaller files",
+      "board-not-plugged-in": "no board with serial number {serial} is plugged in",
+      "board-raised": "the board raised {error}",
+      "bootloader-no-answer":
+        "the device on {port} didn't answer as an ESP32's bootloader, so nothing was written: {reason}",
+      "chip-unsupported": "the board is an {chip}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6",
+      "copy-failed": "copy MicroPython onto {drive}: {reason}",
+      "download-corrupt": "the {file} download doesn't match its pinned checksum",
+      "download-failed": "download {file}: {reason}",
+      "download-refused": "download {file}: {url} answered {status}",
+      "esp32-flash-missing": "flashing an ESP32 isn't set up here",
+      "file-cut-short": "the board's {path} was cut short",
+      "files-cut-short": "the board's files were cut short",
+      "firmware-for-chip": "MicroPython {version} for the {chip}",
+      "firmware-name": "MicroPython {version}",
+      "image-for-another-chip": "the firmware is for another chip: its header names chip {chip}",
+      "image-needs-esp32": "only an ESP32 takes an image: a Pico takes MicroPython",
+      "image-not-whole-flash":
+        "the image has no partition table at 0x8000: pass the merged binary, which holds the whole flash",
+      "kept-both": "{first} and {second}",
+      "kept-credential": "device credential",
+      "kept-wifi": "Wi-Fi details",
+      "list-ports-failed": "list serial ports: {reason}",
+      "list-unsupported": "listing boards isn't supported on {platform}",
+      "no-board":
+        "no board found: plug in an ESP32, or a Pico 2 W holding BOOTSEL if it has never been flashed",
+      "no-bootsel-drive":
+        "the board restarted into BOOTSEL but no drive appeared: unplug it, plug it back in, and flash again",
+      "not-a-port": "{path} is not a serial port",
+      "not-a-sketch": "the board isn't running an Arduino sketch",
+      "not-back-after-flash": "the board didn't come back after flashing in time",
+      "not-esp32-image": "the firmware isn't an ESP32 image",
+      "not-in-bootloader": "the board didn't restart into its bootloader in time",
+      "not-running-micropython": "the board didn't restart running MicroPython in time",
+      "not-uf2": "the firmware isn't a UF2 file",
+      "port-configure-failed": "configure serial port {path}",
+      "port-denied":
+        "permission denied opening {path}: add your user to the group that owns it, then sign in again",
+      "port-in-use": "serial port {path} is in use",
+      "port-not-found": "no serial port at {path}",
+      "port-open-failed": "open {path}: {reason}",
+      "port-speed-failed": "set {path} to {baud} baud",
+      "port-windows-error": "open {path}: windows error {code}",
+      "project-empty": "the project folder {path} has no files to deploy",
+      "project-file-in-sdk-folder":
+        "the project has {path}, where deploy installs the device SDK: rename it",
+      "project-file-reserved":
+        "the project has {path}, which the device SDK owns on the board: rename it",
+      "project-unreadable": "read the project folder {path}: {reason}",
+      "read-image-failed": "read {path}: {reason}",
+      "repl-no-code": "the board didn't answer in time: send code",
+      "repl-no-finish": "the board didn't answer in time: run code",
+      "repl-no-raw": "the board didn't answer in time: enter the raw REPL",
+      "repl-no-reset": "the board didn't answer in time: soft-reset the board",
+      "repl-not-ready": "the board isn't ready to take code: plug it back in and try again",
+      "runtime-name": "MicroPython {version} for {target}",
+      "sdk-built-in":
+        "the board's firmware has the device SDK {found} built in, not {wanted}: run `qualithm board flash` to update it, then deploy again",
+      "sdk-file": "Qualithm Device SDK {version} ({path})",
+      "serial-unsupported": "talking to a board isn't supported on {platform}",
+      "several-boards": "{count} boards are plugged in: name one by its serial number",
+      "sketch-needs-esp32": "only an ESP32 runs an Arduino sketch here",
+      "sketch-not-back": "the sketch didn't come back after its reset in time",
+      "sketch-restart-missing": "restarting an ESP32 sketch isn't set up here",
+      "tls-memory-low":
+        "the program holds {used} KB of Python heap after its imports, more than the {limit} KB that leaves room for TLS on this board, so it may fail to connect: make the code smaller, or use an AtomS3 Lite or NanoC6",
+      "uf2-block-malformed": "the firmware isn't a UF2 file: block {block} is malformed",
+      "uf2-for-another-chip":
+        "the firmware is for another chip: block {block} targets family 0x{family}",
+      "virtual-needs-wsl":
+        "a virtual device runs on macOS or Linux, on arm64 or x64, not {platform} {arch}: run it under WSL",
+      "virtual-unsupported":
+        "a virtual device runs on macOS or Linux, on arm64 or x64, not {platform} {arch}",
+      "wrong-micropython": "the board runs MicroPython {found} after flashing, not {wanted}"
+    },
+    type: "cli-text"
+  },
+  "messages-board-commands": {
+    area: "product",
+    audience: "external",
+    id: "messages-board-commands",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "board-on-port": "{serial} on {port}",
+      "board-request-failed": "board request failed",
+      "bootsel-drive": "BOOTSEL drive {drive}",
+      "claim-board-again": "device {id} was deleted: claiming the board again as a new device",
+      "claim-virtual-again": "device {id} was deleted: claiming it again as a new device",
+      "console-connected": "connected; press Enter for a prompt, Ctrl-] leaves",
+      "console-left": "left the console",
+      "console-no-json": "an interactive console has no --json form: pass --input",
+      "decided-for-deploy": "Decided for this deploy",
+      "decided-for-flash": "Decided for this flash",
+      "deploy-plan": "dry-run: {changes} change(s), {unchanged} file(s) already match",
+      deployed:
+        "deployed to {board}: {written} written, {removed} removed, {unchanged} unchanged; restarted",
+      "dry-run-verb": "dry-run: would {verb} {board}",
+      "flash-first": "flash MicroPython {version} first",
+      "flash-kept": "kept its {kept}; its other files are gone: deploy your project again",
+      "flash-kept-nothing": "nothing it held before was kept: deploy your project again",
+      flashed: "flashed MicroPython {version} onto {board}",
+      "flashed-image":
+        "flashed a {bytes}-byte image onto the {chip} {board}: what it held before is gone",
+      "follow-output": "follow its output: qualithm board logs --serial {serial} -f",
+      "no-boards": "no boards plugged in",
+      "no-platform": "this command can't reach the platform here",
+      reconnected: "reconnected {serial}",
+      released:
+        "released {serial}: another program can use it until qualithm board reconnect --serial {serial}",
+      "remove-file": "remove {path}",
+      reset: "reset {board}, running again",
+      "sdk-behind":
+        "{serial} holds Qualithm Device SDK {found}: deploy its project again to install {wanted}",
+      "serial-missing": "board {verb} needs --serial: name the board by its serial number",
+      "set-board-claim": "set the board to claim itself into scope {scope} on Wi-Fi {network}",
+      "set-virtual-claim": "set the virtual device to claim itself into scope {scope}",
+      "tool-unknown": "no board tool {name}",
+      "verb-missing": "board needs a verb",
+      "verb-unknown": 'unknown command "board {verb}"',
+      warning: "warning: {message} ({code})",
+      "would-flash-first": "would flash MicroPython {version} first",
+      "would-remove-file": "would remove {path}",
+      "would-set-board-claim":
+        "would set the board to claim itself into scope {scope} on Wi-Fi {network}",
+      "would-set-virtual-claim": "would set the virtual device to claim itself into scope {scope}",
+      "would-write-file": "would write  {path}",
+      "write-file": "write  {path}"
+    },
+    type: "cli-text"
+  },
+  "messages-commands": {
+    area: "product",
+    audience: "external",
+    id: "messages-commands",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "already-latest": "qualithm {version} is the latest",
+      "api-token-revoked": "api token {id} revoked",
+      "argument-missing": "{argument} is required",
+      "arguments-missing": "{first} and {second} are required",
+      "authority-id": "authority id",
+      "authority-registered": "authority {id} ({name}) registered",
+      "authority-revoked": "authority {id} revoked",
+      "automation-id": "automation id",
+      "browser-opened":
+        "Approve the Qualithm CLI in your browser. If it didn't open, go to:\n  {url}",
+      "byo-authority-withdrawn":
+        "bring-your-own (byo) authorities are withdrawn: omit --kind to create a platform authority",
+      "capability-change-missing": "set --name, --clear-name, --tags or --clear-tags",
+      "capability-id": "capability id",
+      "capability-updated": "capability {id} updated",
+      "certificate-issued": "certificate {id} issued for device {device}",
+      "check-certificate": "Certificate credential",
+      "check-expiring-credential": "Expiring credential",
+      "check-protected-key": "Protected key",
+      "check-signed-firmware": "Signed firmware",
+      "claim-code-created": "claim code {id} created for scope {scope}",
+      "claim-code-id": "claim code id",
+      "claim-code-revoked": "claim code {id} revoked",
+      "claim-code-shown-once": "claim code (shown once): {code}",
+      "claim-code-used": "device {id} ({name}) used claim code {code}",
+      "command-id": "command id",
+      "create-tokens-in-app": "create API tokens in the app, on your team page",
+      "credential-created": "credential {id} created for device {device}",
+      "credential-revoked": "credential {id} revoked",
+      "credential-rotated": "credential rotated: {from} -> {to}",
+      "dashboard-id": "dashboard id",
+      "decided-at-claim": "Decided at claim",
+      "decided-for-run": "Decided for run {id}",
+      "decided-for-test": "Decided for this test",
+      "device-change-missing": "set --name, --scope, --park or --unpark",
+      "device-created": "device {id} ({name}) created in scope {scope}",
+      "device-deleted": "device {id} deleted",
+      "device-id": "device id",
+      "device-level": "Level: {level}",
+      "device-online": "device {id} is online, last seen {time}",
+      "device-updated": "device {id} updated",
+      "dry-run": "dry run: {method} {path}",
+      "dry-run-request": "dry-run: would {method} {path}",
+      "embedding-allowed": "dashboard {id} can be embedded on {sites}",
+      "embedding-ended": "no site can embed dashboard {id}; its share link still works",
+      "expires-at-invalid": "--expires-at must be an RFC 3339 time, like 2026-12-31T00:00:00Z",
+      fingerprint: "fingerprint: {fingerprint}",
+      "fix-certificate": "Connect the device with a certificate, then revoke its tokens.",
+      "fix-expiring-credential": "Revoke each credential that never expires.",
+      "fix-protected-key": "Provision the device so its key is generated in protected hardware.",
+      "fix-signed-firmware": "Provision the device so it runs signed firmware.",
+      "flags-conflict": "{first} and {second} can't be used together",
+      "invalid-input": "invalid input",
+      "invoice-generating": "the invoice document is generating: ask again in a few seconds",
+      "invoice-id": "invoice id",
+      "known-problem-id": "known problem id",
+      "logged-in": "logged in: {who}",
+      "logged-out": "logged out of {api}",
+      "manifest-device-no-name": "manifest device is missing a name",
+      "manifest-invalid": "parse manifest: {reason}",
+      "manifest-no-scopes": "manifest declares no scopes",
+      "manifest-path-missing": "a manifest path is required",
+      "manifest-scope-no-id": "manifest scope is missing an id",
+      "manifest-shape-invalid": "invalid manifest",
+      "mcp-boards-only": "{reason}; serving only the board tools",
+      "mcp-dry-run":
+        "A tool that changes something takes dryRun: pass dryRun: true to see the planned change without making it, then call again without it.",
+      "mcp-envelope":
+        "Every tool returns one result envelope: {envelope}. Branch on ok and code, never on message.",
+      "mcp-hints":
+        "Read-only tools are annotated readOnlyHint; tools that delete, revoke or overwrite are annotated destructiveHint.",
+      "mcp-unavailable-zones":
+        "A list whose data has unavailableZones is incomplete: the platform got no answer from those zones, so their items are missing. Say so, and call again to see them.",
+      "member-in-team": "{email} in {team}",
+      "next-page": "more: rerun with --cursor {cursor}",
+      "no-known-problem-for-code":
+        "no known problem explains {code}: open a ticket with qualithm support open --error-code {code}",
+      "no-known-problems": "no known problems",
+      "no-release-for-computer": "no release is built for {platform} {arch}",
+      "no-single-team": "no single team for this credential: set --team or QUALITHM_TEAM",
+      "open-sign-in-link": "Open this link to approve the Qualithm CLI:\n  {url}",
+      "problem-workaround": "{id} workaround: {workaround}",
+      "production-needs-checks": "A device reaches production when every check passes.",
+      "read-failed": "read {what}: {reason}",
+      "request-failed": "request failed",
+      "role-invalid": "--role must be one of {roles}",
+      "run-id": "run id",
+      "scope-created": "scope {id} ({name}) created in zone {zone}",
+      "scope-deleted": "scope {id} deleted",
+      "scope-id": "scope id",
+      "scope-parent-missing": "set --zone for a top-level scope or --parent for a child scope",
+      "scope-renamed": "scope {id} renamed to {name}",
+      "secret-shown-once": "secret (shown once): {secret}",
+      "share-created": "share link created for dashboard {id}",
+      "share-embed-code": "embed code (shown once): {code}",
+      "share-how-to-embed":
+        "to embed it: qualithm dashboard embed {id} --site https://www.example.com",
+      "share-link": "link (shown once): {url}",
+      "share-revoked": "share link of dashboard {id} revoked, and every embed with it",
+      "share-token": "token (shown once): {token}",
+      "sign-in-overridden":
+        "{variable} is set, and takes precedence over this sign-in until you unset it",
+      "site-missing": "--site is required: name every site to allow, or use --clear to allow none",
+      "subscribe-instead":
+        "subscribe instead of opening a ticket; it counts as your +1: qualithm support subscribe {id}",
+      subscribed: "subscribed to {id}: you get an email when the fix is deployed",
+      "team-and-role": "team {name} ({id}) as {role}",
+      "template-unusable": "none can use it",
+      "ticket-closed": "ticket {id} closed",
+      "ticket-details": "status {status}, severity {severity}, category {category}, plan {plan}",
+      "ticket-id": "ticket id",
+      "ticket-joined": "ticket {id} already reports this failure: your message joined it as a +1",
+      "ticket-known-problem": "known problem {id}",
+      "ticket-opened": "ticket {id} opened, severity {severity}",
+      "ticket-title": "ticket {id}: {subject}",
+      "token-id": "token id",
+      "token-malformed": "token malformed: copy it again",
+      "unknown-command": 'unknown command "{command}"',
+      unsubscribed: "unsubscribed from {id}",
+      "upgrade-failed": "upgrade failed",
+      "upgrade-with-npm":
+        "npm or source owns this qualithm: upgrade it with npm install -g {package}@latest",
+      upgraded: "qualithm {from} → {to} at {path}",
+      "url-invalid": "--url is not a URL: {url}",
+      "was-not-logged-in": "not logged in to {api}",
+      "webhook-step-resent": "webhook step {step} of run {run} sent again: {outcome}",
+      whoami: "{who} on {api}, with {credential}",
+      "whole-number-needed": "{flag} must be a whole number",
+      "would-fire": "Would fire",
+      "would-not-fire": "Would not fire",
+      "would-not-fire-because": "Would not fire: {reason}",
+      "would-upgrade": "would replace qualithm {from} with {to} at {path}",
+      "your-role": "your role",
+      "your-sign-in": "your sign-in",
+      "zones-missing":
+        "incomplete: no answer from {zones}, so anything from there is missing; rerun to see it"
+    },
+    type: "cli-text"
+  },
+  "messages-core": {
+    area: "product",
+    audience: "external",
+    id: "messages-core",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "another-board": "another board answered",
+      "api-mismatch": "the core speaks api {core}, the request api {request}",
+      "board-busy": "the board is busy with a flash, reset or run: try again",
+      "board-gone": "the board went away: plug it back in and try again",
+      "board-in-bootsel": "the board is in BOOTSEL and runs nothing yet: flash it first",
+      "board-not-back": "the board didn't come back running MicroPython in time",
+      "board-not-restarted": "the board didn't restart: it never left USB",
+      "board-not-running": "no running board with serial number {serial}",
+      "board-released": "board {serial} is released: reconnect it first",
+      "core-already-running": "a core is already running on {path}",
+      "core-closed-early": "the qualithm core closed the connection before replying",
+      "core-listening": "core {version} listening on {path}",
+      "core-reply-not-json":
+        "the qualithm core sent a reply that isn't json: run `qualithm core stop`, then try again",
+      "core-request-failed": "core request failed",
+      "core-stale":
+        "the running core is from another qualithm version: run `qualithm core stop`, then try again",
+      "core-start-timeout": "the qualithm core didn't start on {path} in time",
+      "core-status": "core {version} (pid {pid}) on {path}",
+      "core-status-no-serial":
+        "core {version} (pid {pid}) on {path}, which can't open boards' serial ports",
+      "core-stop-timeout": "the qualithm core didn't stop on {path} in time",
+      "core-stopped": "core stopped",
+      "core-unproven":
+        "the program on {path} can't prove it's your qualithm core: run `qualithm core stop`, then try again; if it still fails, another program holds that pipe",
+      "core-unreachable": "no core answers on {path}: {reason}",
+      "core-verb-missing": "core needs a verb",
+      "core-verb-unknown": 'unknown command "core {verb}"',
+      "deploy-held":
+        "the board's {kept} aren't back on it since its flash was interrupted: run `qualithm board flash` to put them back",
+      "deploy-held-unknown":
+        "the board doesn't answer, and a flash that was interrupted left a board's Wi-Fi details or device credential held on this computer: run `qualithm board flash` first, which puts them back if they are this board's",
+      "flash-another-board":
+        "another board answered on this port, so nothing was erased: leave only the board to flash plugged in and try again",
+      "flash-failed-held":
+        "{reason}. The board's {kept} are held on this computer until `qualithm core` stops: run `qualithm board flash` again, and they go back on it",
+      "flash-kept-unreadable":
+        "the board's Wi-Fi details and device credential couldn't be read, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: the board loses its Wi-Fi details and credential, and must be claimed as a new device",
+      "flash-no-answer":
+        "the board holds MicroPython files but didn't answer, so nothing was erased: unplug it, plug it back in and try again, or run `qualithm board flash --erase` to go ahead without them: any Wi-Fi details and device credential on it are lost, and it must be claimed as a new device",
+      "flash-no-answer-held":
+        "the board didn't answer, so nothing was erased. Its {kept} are still held on this computer until `qualithm core` stops: unplug it, plug it back in and run `qualithm board flash` again to put them back. `--erase` would throw them away, and the board must then be claimed as a new device",
+      "flash-not-restored":
+        "the board was flashed, but its {kept} aren't all back on it yet. They are held on this computer until `qualithm core` stops: run `qualithm board flash` again to put them back",
+      "no-board": "no board found: plug in an ESP32, or a Pico 2 W running MicroPython",
+      "no-core": "no core is running",
+      "no-core-on-path": "no core is running on {path}",
+      "several-boards": "{count} boards are running: name one by its serial number",
+      "sketch-restart-missing": "restarting an Arduino sketch isn't set up here",
+      "virtual-no-console":
+        "a virtual device has no console: deploy to it, read its logs or reset it",
+      "virtual-no-firmware":
+        "a virtual device has no firmware to flash: deploy to it, read its logs or reset it",
+      "virtual-no-port-to-reconnect":
+        "a virtual device has no port to reconnect: deploy to it, read its logs or reset it",
+      "virtual-no-port-to-release":
+        "a virtual device has no port to release: deploy to it, read its logs or reset it",
+      "virtual-no-prompt":
+        "a virtual device has no prompt to run code at: deploy to it, read its logs or reset it",
+      "virtual-not-deployed":
+        "{device} isn't deployed yet: run qualithm deploy --virtual in its project folder",
+      "virtual-stopped": "[stopped]",
+      "virtual-stopped-with-code": "[stopped, exit code {code}]",
+      "virtual-unknown": "no virtual device named {name}"
+    },
+    type: "cli-text"
+  },
+  "messages-release": {
+    area: "product",
+    audience: "external",
+    id: "messages-release",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "download-corrupt": "the download of {version} doesn't match the registry's sha512",
+      "download-failed": "download failed: {reason}",
+      "download-refused": "download answered {status}",
+      "registry-refused": "npm registry answered {status}: {url}",
+      "registry-unreachable": "npm registry unreachable: {reason}",
+      "release-not-found": "no such release on the npm registry: {url}",
+      "tarball-incomplete": "the release's tarball has no {path}",
+      "tarball-missing": "the npm registry gave no tarball or integrity for {package}@{version}",
+      "version-missing": "the npm registry named no version for {package}@{version}"
+    },
+    type: "cli-text"
+  },
+  "messages-tools": {
+    area: "product",
+    audience: "external",
+    id: "messages-tools",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      "agent-failed": "{agent} failed",
+      "ask-passphrase": "Passphrase for {ssid}: ",
+      "ask-wifi": "Wi-Fi network for the board: ",
+      "ask-wifi-suggested": "Wi-Fi network for the board [{ssid}]: ",
+      "automation-to-test-missing": "one of automationId, payload or template is required",
+      "capability-change-missing": "set name or tags",
+      "claim-code-expired": "claim code expired: create a new claim code",
+      "claim-code-not-found": "claim code {id} not found",
+      "claim-code-revoked": "claim code revoked: create a new claim code",
+      "claim-code-unused":
+        "no device used claim code {id}: check the device is powered and has the code, then wait again",
+      "claim-needs-platform":
+        "the board isn't claimed yet, and claiming it needs the platform: {reason}",
+      "device-change-missing": "set name, scopeId or parked",
+      "device-not-online":
+        "device {id} not online: check it is powered and has its credentials, then wait again. If the team is at its plan's connected-device limit, get_usage shows it",
+      "device-parked":
+        "device {id} is parked by a member: unpark it with update_device, then wait again",
+      "no-known-wifi":
+        "this computer knows no Wi-Fi network for the board: run `qualithm deploy` once in a terminal, which can ask for them; later deploys keep them",
+      "no-scope": "your team has no scope for the board yet: create one in the app, then deploy",
+      "no-wifi-passphrase":
+        "this computer's keychain has no passphrase for the Wi-Fi network {ssid}: run `qualithm deploy` once in a terminal, which can ask for them; later deploys keep them",
+      "payload-and-template": "payload and template are mutually exclusive",
+      "payload-or-template-missing": "one of payload or template is required",
+      "saved-automation-with-draft":
+        "a saved automation is tested as saved: drop name, scopeId, payload, template and params, or drop automationId to test a draft",
+      "scope-parent-missing": "set zone for a top-level scope or parentId for a child scope",
+      "several-scopes": "your team has several scopes: name one with --scope, from {scopes}",
+      "unknown-field": "{field}: unknown field",
+      "unknown-step-type": "payload.chain.{index}: unknown step type",
+      "virtual-device-options":
+        "a virtual device takes no serial number or Wi-Fi: it is named after its folder and uses this computer's network",
+      "wifi-missing": "the board needs a Wi-Fi network to join"
     },
     type: "cli-text"
   },
