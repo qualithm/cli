@@ -1,3 +1,7 @@
+import { cliText } from "./_hub/cli-text.ts"
+import { fillText } from "./text.ts"
+
+const { texts } = cliText["messages-commands"]
 /**
  * Renders rows as left-aligned columns separated by two spaces, header first.
  *
@@ -30,7 +34,9 @@ export function nextPage(data: unknown): string {
     typeof data === "object" && data !== null
       ? (data as { nextCursor?: unknown }).nextCursor
       : undefined
-  return typeof cursor === "string" && cursor !== "" ? `more: rerun with --cursor ${cursor}\n` : ""
+  return typeof cursor === "string" && cursor !== ""
+    ? `${fillText(texts["next-page"], { cursor })}\n`
+    : ""
 }
 
 /**
@@ -43,7 +49,7 @@ export function missingZones(data: unknown): string {
   const zones = unavailableZones(data)
   return zones.length === 0
     ? ""
-    : `incomplete: no answer from ${zones.join(", ")}, so anything from there is missing; rerun to see it\n`
+    : `${fillText(texts["zones-missing"], { zones: zones.join(", ") })}\n`
 }
 
 /**

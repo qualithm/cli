@@ -1,7 +1,9 @@
 import type { Authority, AuthorityPage } from "@qualithm/platform"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table } from "../table.ts"
+import { fillText } from "../text.ts"
 import { createAuthority, listAuthorities, revokeAuthority } from "../tools/authorities.ts"
 import {
   type Command,
@@ -10,6 +12,8 @@ import {
   requirePositional,
   stringOption
 } from "./command.ts"
+
+const { texts } = cliText["messages-commands"]
 
 /** `qualithm authority …`: list, register and revoke device certificate authorities. */
 export const authorityCommands: readonly Command[] = [
@@ -41,19 +45,17 @@ export const authorityCommands: readonly Command[] = [
     toInput: ({ values }: ParsedArgs): Record<string, unknown> => {
       const name = stringOption(values, "name")
       if (name === undefined) {
-        throw new CliError("--name is required")
+        throw new CliError(fillText(texts["argument-missing"], { argument: "--name" }))
       }
       const kind = stringOption(values, "kind") ?? "platform"
       if (kind === "byo") {
-        throw new CliError(
-          "bring-your-own (byo) authorities are withdrawn: omit --kind to create a platform authority"
-        )
+        throw new CliError(texts["byo-authority-withdrawn"])
       }
       return { name, kind }
     },
     human: (data: unknown): string => {
       const authority = data as Authority
-      return `authority ${authority.id} (${authority.name}) registered\n`
+      return `${fillText(texts["authority-registered"], { id: authority.id, name: authority.name })}\n`
     }
   },
   {
@@ -62,8 +64,9 @@ export const authorityCommands: readonly Command[] = [
     tool: revokeAuthority,
     options: {},
     toInput: ({ positionals }) => ({
-      authorityId: requirePositional(positionals, 0, "authority id")
+      authorityId: requirePositional(positionals, 0, texts["authority-id"])
     }),
-    human: (_data, input) => `authority ${String(input.authorityId)} revoked\n`
+    human: (_data, input) =>
+      `${fillText(texts["authority-revoked"], { id: String(input.authorityId) })}\n`
   }
 ]

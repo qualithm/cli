@@ -7,6 +7,8 @@ import { type RegistryFetch, upgrade, type UpgradeIo } from "../release/upgrade.
 import { fillText } from "../text.ts"
 import { VERSION } from "../version.ts"
 
+const { texts } = cliText["messages-commands"]
+
 /** Where `qualithm upgrade` writes and what it acts on; tests pass their own. */
 export type UpgradeCommandIo = {
   stdout: (text: string) => void
@@ -75,15 +77,15 @@ export async function runUpgrade(args: readonly string[], io: UpgradeCommandIo):
   if (json) {
     io.stdout(`${JSON.stringify(dryRun && result.ok ? { ...result, dryRun: true } : result)}\n`)
   } else if (!result.ok) {
-    io.stderr(`qualithm: ${result.message ?? "upgrade failed"}\n`)
+    io.stderr(`qualithm: ${result.message ?? texts["upgrade-failed"]}\n`)
   } else {
     const done = result.data as { from: string; to: string; path: string; changed: boolean }
     io.stdout(
       !done.changed
-        ? `qualithm ${done.to} is the latest\n`
+        ? `${fillText(texts["already-latest"], { version: done.to })}\n`
         : dryRun
-          ? `would replace qualithm ${done.from} with ${done.to} at ${done.path}\n`
-          : `qualithm ${done.from} → ${done.to} at ${done.path}\n`
+          ? `${fillText(texts["would-upgrade"], { from: done.from, to: done.to, path: done.path })}\n`
+          : `${fillText(texts.upgraded, { from: done.from, to: done.to, path: done.path })}\n`
     )
   }
   return exitCode(result)
@@ -97,14 +99,17 @@ async function attempt(
   try {
     const executable = "executable" in io ? io.executable : defaultExecutable()
     if (executable === undefined) {
-      throw new CliError(
-        `npm or source owns this qualithm: upgrade it with npm install -g ${MAIN_PACKAGE}@latest`,
-        "error"
-      )
+      throw new CliError(fillText(texts["upgrade-with-npm"], { package: MAIN_PACKAGE }), "error")
     }
     const target = io.target ?? currentTarget(process.platform, process.arch)
     if (target === undefined) {
-      throw new CliError(`no release is built for ${process.platform} ${process.arch}`, "error")
+      throw new CliError(
+        fillText(texts["no-release-for-computer"], {
+          platform: process.platform,
+          arch: process.arch
+        }),
+        "error"
+      )
     }
     const fromEnv = (io.env ?? process.env).QUALITHM_VERSION
     const wanted = version ?? (fromEnv === undefined || fromEnv === "" ? undefined : fromEnv)
