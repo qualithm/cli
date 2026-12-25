@@ -54,6 +54,14 @@ function readJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
 }
 
+/** The ChatGPT app as it installs, with the bundle identifier that tells its two apps apart. */
+function putChatgpt(apps: string, identifier: string): void {
+  put(
+    join(apps, "ChatGPT.app", "Contents", "Info.plist"),
+    `<plist><dict><key>CFBundleIdentifier</key><string>${identifier}</string></dict></plist>`
+  )
+}
+
 /**
  * A machine under a temporary home, with fake `claude` and `codex` executables on its PATH that
  * edit the configs the real CLIs would.
@@ -64,7 +72,7 @@ function fake(
     desktop?: boolean
     claude?: boolean
     codex?: boolean
-    codexApp?: boolean
+    chatgpt?: boolean
     vscode?: boolean
     cursor?: boolean
     antigravity?: boolean
@@ -92,8 +100,8 @@ function fake(
   if (options.codex === true) {
     put(join(bin, "codex"), "")
   }
-  if (options.codexApp === true) {
-    mkdirSync(join(apps, "Codex.app"), { recursive: true })
+  if (options.chatgpt === true) {
+    putChatgpt(apps, "com.openai.codex")
   }
   if (options.vscode === true) {
     mkdirSync(join(home, "Library", "Application Support", "Code", "User"), { recursive: true })
@@ -192,7 +200,7 @@ const ALL = {
   desktop: true,
   claude: true,
   codex: true,
-  codexApp: true,
+  chatgpt: true,
   vscode: true,
   cursor: true,
   antigravity: true,
@@ -290,7 +298,7 @@ describe("detection", () => {
     expect(statuses(await connectAgents(host, { dryRun: false }))).toEqual({
       "claude-desktop": "not_installed",
       "claude-code": "not_installed",
-      "codex-app": "not_installed",
+      "chatgpt-desktop": "not_installed",
       "codex-cli": "not_installed",
       vscode: "not_installed",
       cursor: "not_installed",
@@ -313,12 +321,20 @@ describe("detection", () => {
     })
   })
 
+  it("leaves out OpenAI's earlier ChatGPT app, which doesn't read config.toml", async () => {
+    const f = fake()
+    putChatgpt(join(f.root, "Applications"), "com.openai.chat")
+    const result = await connectAgents(f.host, { dryRun: false })
+    expect(statuses(result)["chatgpt-desktop"]).toBe("not_installed")
+    expect(existsSync(f.file(".codex"))).toBe(false)
+  })
+
   it("looks for app bundles on macOS only", async () => {
-    const f = fake({ platform: "linux", codexApp: true })
+    const f = fake({ platform: "linux", chatgpt: true })
     mkdirSync(join(f.root, "Applications", "Claude.app"), { recursive: true })
     expect(statuses(await connectAgents(f.host, { dryRun: false }))).toMatchObject({
       "claude-desktop": "not_installed",
-      "codex-app": "not_installed"
+      "chatgpt-desktop": "not_installed"
     })
   })
 
@@ -365,7 +381,7 @@ describe("detection", () => {
     expect(statuses(noPath)["claude-code"]).toBe("not_installed")
   })
 
-  it("finds VS Code and Cursor by their app bundles but not by a launcher on PATH", async () => {
+  it("finds VS Code and Grok Build by their app bundles but not by a launcher on PATH", async () => {
     const f = fake()
     mkdirSync(join(f.root, "Applications", "Visual Studio Code.app"), { recursive: true })
     put(join(f.root, "bin", "code"), "")
@@ -374,8 +390,14 @@ describe("detection", () => {
       vscode: "connected",
       cursor: "not_installed"
     })
-    mkdirSync(join(f.root, "Applications", "Cursor.app"), { recursive: true })
-    expect(statuses(await connectAgents(f.host, { dryRun: false })).cursor).toBe("connected")
+    // Grok Build is Cursor renamed; a copy that hasn't updated keeps the old bundle name.
+    for (const bundle of ["Grok Build.app", "Cursor.app"]) {
+      rmSync(f.file(".cursor"), { recursive: true, force: true })
+      const app = join(f.root, "Applications", bundle)
+      mkdirSync(app, { recursive: true })
+      expect(statuses(await connectAgents(f.host, { dryRun: false })).cursor).toBe("connected")
+      rmSync(app, { recursive: true })
+    }
     expect(readJson(f.file(...CURSOR))).toEqual({
       mcpServers: { qualithm: { command: QUALITHM, args: ["mcp"] } }
     })
@@ -708,7 +730,7 @@ describe("connect", () => {
     expect(statuses(result)).toEqual({
       "claude-desktop": "connected",
       "claude-code": "connected",
-      "codex-app": "connected",
+      "chatgpt-desktop": "connected",
       "codex-cli": "connected",
       vscode: "connected",
       cursor: "connected",
@@ -782,8 +804,8 @@ describe("connect", () => {
     ])
   })
 
-  it("edits config.toml directly for the Codex app without the CLI, keeping everything else", async () => {
-    const f = fake({ codexApp: true })
+  it("edits config.toml directly for ChatGPT desktop without the CLI, keeping everything else", async () => {
+    const f = fake({ chatgpt: true })
     const toml = f.file(".codex", "config.toml")
     put(
       toml,
@@ -815,8 +837,8 @@ describe("connect", () => {
     expect(again.agents[2]?.status).toBe("already_connected")
   })
 
-  it("creates config.toml for the Codex app when there is none", async () => {
-    const f = fake({ codexApp: true })
+  it("creates config.toml for ChatGPT desktop when there is none", async () => {
+    const f = fake({ chatgpt: true })
     await connectAgents(f.host, { dryRun: false })
     expect(readFileSync(f.file(".codex", "config.toml"), "utf8")).toBe(
       `[mcp_servers.qualithm]\ncommand = "${QUALITHM}"\nargs = ["mcp"]\n`
@@ -824,7 +846,7 @@ describe("connect", () => {
   })
 
   it("rewrites a qualithm table it can't read", async () => {
-    const f = fake({ codexApp: true })
+    const f = fake({ chatgpt: true })
     put(
       f.file(".codex", "config.toml"),
       '[mcp_servers."qualithm"]\ncommand = "\\q"\nargs = [\n  "mcp",\n]\nenv = { A = "b" }\n'
@@ -865,13 +887,13 @@ describe("dry run", () => {
   })
 
   it("shows a removal and writes nothing", async () => {
-    const f = fake({ desktop: true, codexApp: true })
+    const f = fake({ desktop: true, chatgpt: true })
     await connectAgents(f.host, { dryRun: false })
     const before = readFileSync(f.file(...DESKTOP), "utf8")
     const result = await disconnectAgents(f.host, { dryRun: true })
     expect(statuses(result)).toMatchObject({
       "claude-desktop": "would_remove",
-      "codex-app": "would_remove"
+      "chatgpt-desktop": "would_remove"
     })
     expect(readFileSync(f.file(...DESKTOP), "utf8")).toBe(before)
   })
@@ -901,8 +923,8 @@ describe("disconnect", () => {
     expect(Object.values(statuses(again))).toEqual(Array(12).fill("not_connected"))
   })
 
-  it("reports the Codex app as not connected when its config has no qualithm table", async () => {
-    const f = fake({ codexApp: true })
+  it("reports ChatGPT desktop as not connected when its config has no qualithm table", async () => {
+    const f = fake({ chatgpt: true })
     const result = await disconnectAgents(f.host, { dryRun: false })
     expect(result.agents[2]?.status).toBe("not_connected")
     expect(existsSync(f.file(".codex"))).toBe(false)
@@ -916,8 +938,20 @@ describe("disconnect", () => {
     expect(readJson(f.file(...DESKTOP))).toEqual({ mcpServers: {} })
   })
 
-  it("removes the Codex app's table directly without the CLI", async () => {
-    const f = fake({ codexApp: true })
+  it("removes the entry an earlier release wrote for the Codex app", async () => {
+    const f = fake()
+    mkdirSync(join(f.root, "Applications", "Codex.app"), { recursive: true })
+    put(f.file(".codex", "config.toml"), `[mcp_servers.qualithm]\ncommand = "${QUALITHM}"\n`)
+    expect(statuses(await connectAgents(f.host, { dryRun: true }))["chatgpt-desktop"]).toBe(
+      "not_installed"
+    )
+    const result = await disconnectAgents(f.host, { dryRun: false })
+    expect(result.agents[2]).toMatchObject({ agent: "chatgpt-desktop", status: "removed" })
+    expect(readFileSync(f.file(".codex", "config.toml"), "utf8")).toBe("")
+  })
+
+  it("removes ChatGPT desktop's table directly without the CLI", async () => {
+    const f = fake({ chatgpt: true })
     await connectAgents(f.host, { dryRun: false })
     const result = await disconnectAgents(f.host, { dryRun: false })
     expect(result.agents[2]?.status).toBe("removed")
@@ -927,7 +961,7 @@ describe("disconnect", () => {
 
 describe("failures", () => {
   it("reports an agent CLI that fails and carries on with the others", async () => {
-    const f = fake({ desktop: true, claude: true, codex: true, codexApp: true, fail: "claude" })
+    const f = fake({ desktop: true, claude: true, codex: true, chatgpt: true, fail: "claude" })
     const result = await connectAgents(f.host, { dryRun: false })
     expect(result.agents[1]).toMatchObject({
       status: "failed",
@@ -967,15 +1001,15 @@ describe("failures", () => {
   })
 
   it("fails one agent when its config can't be written", async () => {
-    const f = fake({ codexApp: true })
+    const f = fake({ chatgpt: true })
     put(f.file(".codex"), "a file, not a folder")
     const result = await connectAgents(f.host, { dryRun: false })
     expect(result.agents[2]).toMatchObject({ status: "failed" })
-    expect(result.agents[2]?.error).toMatch(/^codex app: /)
+    expect(result.agents[2]?.error).toMatch(/^chatgpt desktop: /)
   })
 
   it("passes a failure the Codex CLI had on to the app it covers", async () => {
-    const f = fake({ codex: true, codexApp: true, fail: "codex" })
+    const f = fake({ codex: true, chatgpt: true, fail: "codex" })
     const result = await connectAgents(f.host, { dryRun: false })
     expect(result.agents[2]).toMatchObject({ status: "failed", via: "codex-cli" })
   })
