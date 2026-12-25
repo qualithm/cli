@@ -1,3 +1,7 @@
+import { textsOf } from "../text.ts"
+
+const texts = textsOf("messages-tools")
+
 /** One choice Qualithm made on the builder's behalf, in the platform's receipt shape. */
 export type Decision = {
   /** Stable identifier, for code. */
@@ -40,7 +44,7 @@ export function boardDecisions(choices: BoardChoices): Decision[] {
   if (choices.firmware !== undefined) {
     decisions.push({
       key: "firmware",
-      label: "MicroPython",
+      label: texts["decided-micropython"],
       value: choices.firmware,
       source: "cli",
       docsUrl: `${DOCS}/micropython#the-micropython-release`
@@ -49,7 +53,7 @@ export function boardDecisions(choices: BoardChoices): Decision[] {
   if (choices.sdk !== undefined && choices.sdk !== "") {
     decisions.push({
       key: "sdk",
-      label: "Qualithm Device SDK",
+      label: texts["decided-device-sdk"],
       value: choices.sdk,
       source: "cli",
       docsUrl: `${DOCS}/micropython#the-device-sdk`
@@ -58,7 +62,7 @@ export function boardDecisions(choices: BoardChoices): Decision[] {
   if (choices.scopeId !== undefined) {
     decisions.push({
       key: "scope",
-      label: "Scope",
+      label: texts["decided-scope"],
       value: choices.scopeId,
       source: "team",
       docsUrl: `${DOCS}/scopes#add-a-device-to-a-scope`
@@ -67,7 +71,7 @@ export function boardDecisions(choices: BoardChoices): Decision[] {
   if (choices.wifiNetwork !== undefined && choices.wifiNetwork !== "") {
     decisions.push({
       key: "wifi",
-      label: "Wi-Fi network",
+      label: texts["decided-wi-fi-network"],
       value: choices.wifiNetwork,
       source: "computer",
       docsUrl: `${DOCS}/micropython#the-wi-fi-network`

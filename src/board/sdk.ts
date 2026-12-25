@@ -1,9 +1,8 @@
-import { cliText } from "../_hub/cli-text.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { ProjectFile } from "./sync.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** One file of the device SDK, pinned by its checksum. */
 export type SdkFile = {

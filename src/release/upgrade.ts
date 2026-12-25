@@ -8,12 +8,11 @@ import { existsSync } from "node:fs"
 import { chmod, rename, rm, writeFile } from "node:fs/promises"
 import { gunzipSync } from "node:zlib"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { binaryName, MAIN_PACKAGE, platformPackage, type Target } from "./packages.ts"
 
-const { texts } = cliText["messages-release"]
+const texts = textsOf("messages-release")
 
 /** The registry every channel reads. */
 export const NPM_REGISTRY = "https://registry.npmjs.org"

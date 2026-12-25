@@ -1,14 +1,13 @@
 import { parse } from "yaml"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { applyManifest, type ApplyResult } from "../tools/apply.ts"
 import { type Command, type ParsedArgs, readFileArg } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** A manifest's shape as written; emptiness is checked after, with clearer messages. */
 const manifestShape = z

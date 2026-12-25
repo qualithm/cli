@@ -1,7 +1,10 @@
 import { DevicesApi, TeamsApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists the teams the token's member belongs to. */
 export const listTeams = defineTool({
@@ -21,11 +24,7 @@ export const getTeam = defineTool({
   mutating: false,
   operations: ["getTeam"],
   input: {
-    teamId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("id of the team to fetch; empty means the team this server acts on")
+    teamId: z.string().min(1).optional().describe(inputs["get-team-team-id"])
   },
   run: async (session, input) => {
     const teamId = input.teamId ?? (await session.teamId())
@@ -40,8 +39,8 @@ export const updateTeam = defineTool({
   mutating: true,
   operations: ["updateTeam"],
   input: {
-    teamId: z.string().min(1).describe("id of the team to rename"),
-    name: z.string().min(1).describe("new team name"),
+    teamId: z.string().min(1).describe(inputs["update-team-team-id"]),
+    name: z.string().min(1).describe(inputs["update-team-name"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -58,7 +57,7 @@ export const deleteTeam = defineTool({
   mutating: true,
   operations: ["deleteTeam"],
   input: {
-    teamId: z.string().min(1).describe("id of the team to delete"),
+    teamId: z.string().min(1).describe(inputs["delete-team-team-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -73,13 +72,7 @@ export const getTeamDeviceState = defineTool({
   mutating: false,
   operations: ["listTeamDeviceStates"],
   input: {
-    teamId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "id of the team to read device state for; empty means the team this server acts on"
-      ),
+    teamId: z.string().min(1).optional().describe(inputs["get-team-device-state-team-id"]),
     ...pageInput
   },
   run: async (session, input) => {

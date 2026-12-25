@@ -2,21 +2,19 @@ import { z } from "zod"
 
 import { type CliText, cliText } from "../_hub/cli-text.ts"
 import type { Session } from "../platform.ts"
-import { fillText, type IsPlain, type TextValues } from "../text.ts"
+import { fillText, type IsPlain, textsOf, type TextValues } from "../text.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** The input every mutating tool takes, so an agent can plan a change before making it. */
 export const dryRunInput = {
-  dryRun: z.boolean().optional().describe("plan the mutation without applying it")
+  dryRun: z.boolean().optional().describe(inputs["dry-run-input-dry-run"])
 }
 
 /** The paging input every list tool takes. */
 export const pageInput = {
-  cursor: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("nextCursor from the previous page; omit for the first page"),
-  limit: z.number().int().min(1).max(100).optional().describe("items per page, at most 100")
+  cursor: z.string().min(1).optional().describe(inputs["page-input-cursor"]),
+  limit: z.number().int().min(1).max(100).optional().describe(inputs["page-input-limit"])
 }
 
 /**

@@ -1,15 +1,15 @@
 import { AutomationsApi } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { textsOf } from "../text.ts"
 import { automationPayload } from "./definition.ts"
 import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
-const automationId = (what: string): z.ZodString =>
-  z.string().min(1).describe(`id of the automation ${what}`)
+const automationId = (description: string): z.ZodString => z.string().min(1).describe(description)
 
 const scopeId = (description: string): z.ZodOptional<z.ZodString> =>
   z.string().min(1).optional().describe(description)
@@ -71,17 +71,11 @@ export const createAutomation = defineTool({
   mutating: true,
   operations: ["createAutomation"],
   input: {
-    name: z.string().min(1).describe("automation name"),
-    scopeId: scopeId("id of the scope to bind the automation to; omit for team-wide"),
-    payload: payload(
-      "automation document: trigger plus ordered condition/action chain; exclusive with template"
-    ),
-    template: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("id of the catalogue template to expand; exclusive with payload"),
-    params: params("template slot values, used with template"),
+    name: z.string().min(1).describe(inputs["create-automation-name"]),
+    scopeId: scopeId(inputs["create-automation-scope-id"]),
+    payload: payload(inputs["create-automation-payload"]),
+    template: z.string().min(1).optional().describe(inputs["create-automation-template"]),
+    params: params(inputs["create-automation-params"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -110,7 +104,7 @@ export const getAutomation = defineTool({
   name: "get_automation",
   mutating: false,
   operations: ["getAutomation"],
-  input: { automationId: automationId("to fetch") },
+  input: { automationId: automationId(inputs["get-automation-automation-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -126,16 +120,13 @@ export const updateAutomation = defineTool({
   mutating: true,
   operations: ["updateAutomation"],
   input: {
-    automationId: automationId("to update"),
-    name: z.string().min(1).optional().describe("new automation name"),
-    enabled: z
-      .boolean()
-      .optional()
-      .describe("true so its trigger fires, false to pause it without deleting it"),
-    scopeId: scopeId("new scope id to bind the automation to"),
-    payload: payload("new trigger+chain document"),
-    template: z.string().min(1).optional().describe("template id to re-expand the chain from"),
-    params: params("template slot values, required with template"),
+    automationId: automationId(inputs["update-automation-automation-id"]),
+    name: z.string().min(1).optional().describe(inputs["update-automation-name"]),
+    enabled: z.boolean().optional().describe(inputs["update-automation-enabled"]),
+    scopeId: scopeId(inputs["update-automation-scope-id"]),
+    payload: payload(inputs["update-automation-payload"]),
+    template: z.string().min(1).optional().describe(inputs["update-automation-template"]),
+    params: params(inputs["update-automation-params"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -163,7 +154,7 @@ export const deleteAutomation = defineTool({
   name: "delete_automation",
   mutating: true,
   operations: ["deleteAutomation"],
-  input: { automationId: automationId("to delete"), ...dryRunInput },
+  input: { automationId: automationId(inputs["delete-automation-automation-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client
@@ -178,7 +169,7 @@ export const runAutomation = defineTool({
   name: "run_automation",
   mutating: true,
   operations: ["createAutomationRun"],
-  input: { automationId: automationId("to run"), ...dryRunInput },
+  input: { automationId: automationId(inputs["run-automation-automation-id"]), ...dryRunInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -193,7 +184,7 @@ export const listAutomationRuns = defineTool({
   name: "list_automation_runs",
   mutating: false,
   operations: ["listAutomationRuns"],
-  input: { automationId: automationId("to list runs for"), ...pageInput },
+  input: { automationId: automationId(inputs["list-automation-runs-automation-id"]), ...pageInput },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const response = await session.client.api(AutomationsApi).listAutomationRunsRaw({
@@ -224,11 +215,8 @@ export const getAutomationRun = defineTool({
   mutating: false,
   operations: ["getAutomationRun"],
   input: {
-    automationId: automationId("the run belongs to"),
-    runId: z
-      .string()
-      .min(1)
-      .describe("id of the run, as run_automation or list_automation_runs gave it")
+    automationId: automationId(inputs["id-of-the-automation-the-run-belongs-to"]),
+    runId: z.string().min(1).describe(inputs["get-automation-run-run-id"])
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
@@ -245,13 +233,9 @@ export const redeliverWebhook = defineTool({
   mutating: true,
   operations: ["createWebhookDelivery"],
   input: {
-    automationId: automationId("the run belongs to"),
-    runId: z.string().min(1).describe("id of the run whose webhook step failed"),
-    stepIndex: z
-      .number()
-      .int()
-      .min(0)
-      .describe("index of the failed webhook step, as get_automation_run lists it"),
+    automationId: automationId(inputs["id-of-the-automation-the-run-belongs-to"]),
+    runId: z.string().min(1).describe(inputs["redeliver-webhook-run-id"]),
+    stepIndex: z.number().int().min(0).describe(inputs["redeliver-webhook-step-index"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -268,22 +252,12 @@ export const redeliverWebhook = defineTool({
 
 const sample = z
   .looseObject({
-    metrics: z
-      .record(z.string(), z.number())
-      .optional()
-      .describe("the metrics the sample reports, by name"),
-    topic: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("the topic it stands for; the trigger's own when omitted"),
-    state: z
-      .enum(["online", "offline"])
-      .optional()
-      .describe("the connectivity state it stands for; the device's when omitted")
+    metrics: z.record(z.string(), z.number()).optional().describe(inputs["sample-metrics"]),
+    topic: z.string().min(1).optional().describe(inputs["sample-topic"]),
+    state: z.enum(["online", "offline"]).optional().describe(inputs["sample-state"])
   })
   .optional()
-  .describe("a reading to test against in place of the device's latest")
+  .describe(inputs.sample)
 
 /** Tests a saved automation, or a draft, against a device's latest reading or a sample. */
 export const testAutomation = defineTool({
@@ -291,32 +265,15 @@ export const testAutomation = defineTool({
   mutating: false,
   operations: ["testAutomation", "testDraftAutomation"],
   input: {
-    automationId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("id of the saved automation to test; omit to test a draft"),
-    name: z.string().min(1).optional().describe("the draft's name"),
-    scopeId: scopeId("the draft's scope id; omit for team-wide"),
-    payload: payload("the draft's trigger+chain document; exclusive with template"),
-    template: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("id of the catalogue template the draft expands; exclusive with payload"),
-    params: params("the draft's template slot values, used with template"),
-    deviceId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "id of the device whose latest reading to test against; the trigger's own device when omitted, and required for a draft without a sample"
-      ),
+    automationId: z.string().min(1).optional().describe(inputs["test-automation-automation-id"]),
+    name: z.string().min(1).optional().describe(inputs["test-automation-name"]),
+    scopeId: scopeId(inputs["test-automation-scope-id"]),
+    payload: payload(inputs["test-automation-payload"]),
+    template: z.string().min(1).optional().describe(inputs["test-automation-template"]),
+    params: params(inputs["test-automation-params"]),
+    deviceId: z.string().min(1).optional().describe(inputs["test-automation-device-id"]),
     sample,
-    notify: z
-      .boolean()
-      .optional()
-      .describe("also send you alone a test notification, marked as a test, when one would fire")
+    notify: z.boolean().optional().describe(inputs["test-automation-notify"])
   },
   run: async (session, input) => {
     exclusive(input)
@@ -368,13 +325,7 @@ export const listAutomationTemplates = defineTool({
   mutating: false,
   operations: ["listAutomationTemplates", "listDeviceAutomationTemplates"],
   input: {
-    deviceId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "id of a device whose declared capabilities filter the catalogue; omit for the team's"
-      )
+    deviceId: z.string().min(1).optional().describe(inputs["list-automation-templates-device-id"])
   },
   run: async (session, input) => {
     const teamId = await session.teamId()
@@ -394,8 +345,8 @@ export const triggerAutomation = defineTool({
   mutating: true,
   operations: ["triggerAutomation"],
   input: {
-    secret: z.string().min(1).describe("webhook trigger secret for the automation"),
-    context: params("optional context object passed to the chain"),
+    secret: z.string().min(1).describe(inputs["trigger-automation-secret"]),
+    context: params(inputs["trigger-automation-context"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -425,7 +376,10 @@ export const createAutomationTriggerSecret = defineTool({
   name: "create_automation_trigger_secret",
   mutating: true,
   operations: ["createAutomationTriggerSecret"],
-  input: { automationId: automationId("to create a trigger secret for"), ...dryRunInput },
+  input: {
+    automationId: automationId(inputs["create-automation-trigger-secret-automation-id"]),
+    ...dryRunInput
+  },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client

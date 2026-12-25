@@ -1,9 +1,8 @@
 import type { Device, Enrollment, EnrollmentCode, EnrollmentPage } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { createEnrollment, listEnrollments, revokeEnrollment } from "../tools/enrollments.ts"
 import { waitForEnrollment } from "../tools/waits.ts"
 import {
@@ -14,7 +13,7 @@ import {
   stringOption
 } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm enrollment …`: list, create and revoke one-time device claim codes, and wait for one to be used. */
 export const enrollmentCommands: readonly Command[] = [

@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 
-const { texts } = cliText["messages-auth"]
+const texts = textsOf("messages-auth")
 
 /** A sign-in as the CLI keeps it: never written to a file, a log or the envelope. */
 export type StoredLogin = {

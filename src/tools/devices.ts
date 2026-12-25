@@ -1,11 +1,12 @@
 import { DevicesApi, ScopesApi } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 
-const { texts } = cliText["messages-tools"]
+const texts = textsOf("messages-tools")
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists the team's devices, optionally only one scope's and the scopes under it. */
 export const listDevices = defineTool({
@@ -13,11 +14,7 @@ export const listDevices = defineTool({
   mutating: false,
   operations: ["listDevices", "listScopeDevices"],
   input: {
-    scopeId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("only the devices in this scope and every scope under it"),
+    scopeId: z.string().min(1).optional().describe(inputs["list-devices-scope-id"]),
     ...pageInput
   },
   run: async (session, input) => {
@@ -39,7 +36,7 @@ export const getDevice = defineTool({
   name: "get_device",
   mutating: false,
   operations: ["getDevice"],
-  input: { deviceId: z.string().min(1).describe("id of the device to fetch") },
+  input: { deviceId: z.string().min(1).describe(inputs["get-device-device-id"]) },
   run: async (session, input) => {
     const teamId = await session.teamId()
     const { data } = await session.client
@@ -55,7 +52,7 @@ export const createDevice = defineTool({
   mutating: true,
   operations: ["createDevice"],
   input: {
-    scopeId: z.string().min(1).describe("id of the scope to create the device in"),
+    scopeId: z.string().min(1).describe(inputs["create-device-scope-id"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -73,15 +70,10 @@ export const updateDevice = defineTool({
   mutating: true,
   operations: ["updateDevice"],
   input: {
-    deviceId: z.string().min(1).describe("id of the device to update"),
-    name: z.string().min(1).optional().describe("new device name"),
-    scopeId: z.string().min(1).optional().describe("new scope id to move the device into"),
-    parked: z
-      .boolean()
-      .optional()
-      .describe(
-        "true to park the device: it stops connecting or writing until a member unparks it, and its credentials and history stay; false to return it to active"
-      ),
+    deviceId: z.string().min(1).describe(inputs["update-device-device-id"]),
+    name: z.string().min(1).optional().describe(inputs["update-device-name"]),
+    scopeId: z.string().min(1).optional().describe(inputs["update-device-scope-id"]),
+    parked: z.boolean().optional().describe(inputs["update-device-parked"]),
     ...dryRunInput
   },
   run: async (session, input) => {
@@ -108,7 +100,10 @@ export const deleteDevice = defineTool({
   name: "delete_device",
   mutating: true,
   operations: ["deleteDevice"],
-  input: { deviceId: z.string().min(1).describe("id of the device to delete"), ...dryRunInput },
+  input: {
+    deviceId: z.string().min(1).describe(inputs["delete-device-device-id"]),
+    ...dryRunInput
+  },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client.api(DevicesApi).deleteDevice({ teamId, deviceId: input.deviceId })

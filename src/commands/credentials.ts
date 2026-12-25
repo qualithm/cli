@@ -1,10 +1,9 @@
 import type { CredentialPage, CredentialSecret, IssuedCertificate } from "@qualithm/platform"
 import { z } from "zod"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   createCredential,
   issueCert,
@@ -14,7 +13,7 @@ import {
 } from "../tools/credentials.ts"
 import { type Command, intOption, type ParsedArgs, readFileArg, stringOption } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 const RFC_3339 = z.iso.datetime({ offset: true })
 

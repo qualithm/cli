@@ -1,6 +1,5 @@
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { type BootselDrive, findBootselDrives } from "./bootsel.ts"
 import {
   defaultDiscoverHost,
@@ -12,7 +11,7 @@ import {
 import { defaultRawReplConfig, RawRepl, type RawReplConfig } from "./raw-repl.ts"
 import type { SerialPort } from "./serial.ts"
 
-const { texts } = cliText["messages-board"]
+const texts = textsOf("messages-board")
 
 /** Raspberry Pi's USB vendor ID. */
 export const RPI_VENDOR_ID = "2e8a"

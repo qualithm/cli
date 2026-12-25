@@ -1,7 +1,10 @@
 import { ApiTokensApi } from "@qualithm/platform"
 import { z } from "zod"
 
+import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
+
+const inputs = textsOf("messages-tool-inputs")
 
 /** Lists the team's member API tokens: metadata only, never secrets. */
 export const listApiTokens = defineTool({
@@ -21,7 +24,10 @@ export const revokeApiToken = defineTool({
   name: "revoke_api_token",
   mutating: true,
   operations: ["deleteApiToken"],
-  input: { tokenId: z.string().min(1).describe("id of the API token to revoke"), ...dryRunInput },
+  input: {
+    tokenId: z.string().min(1).describe(inputs["revoke-api-token-token-id"]),
+    ...dryRunInput
+  },
   run: async (session, input) => {
     const teamId = await session.teamId()
     await session.client.api(ApiTokensApi).deleteApiToken({ teamId, tokenId: input.tokenId })

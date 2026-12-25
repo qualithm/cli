@@ -1,12 +1,11 @@
 import type { ApiTokenPage } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import { listApiTokens, revokeApiToken } from "../tools/tokens.ts"
 import { type Command, intOption, requirePositional, stringOption } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm token …`: list and revoke member API tokens. */
 export const tokenCommands: readonly Command[] = [

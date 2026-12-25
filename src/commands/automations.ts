@@ -5,10 +5,9 @@ import type {
   TeamAutomationTemplate
 } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { dash, table, when } from "../table.ts"
-import { fillText } from "../text.ts"
+import { fillText, textsOf } from "../text.ts"
 import {
   getAutomationRun,
   listAutomationRuns,
@@ -26,7 +25,7 @@ import {
 } from "./command.ts"
 import { decisionLines } from "./devices.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 type RunWithDecisions = AutomationRun & { decisions?: Decision[] }
 

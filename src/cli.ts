@@ -35,11 +35,11 @@ import {
   type SessionConfig
 } from "./platform.ts"
 import { missingZones, nextPage } from "./table.ts"
-import { fillText } from "./text.ts"
+import { fillText, textsOf } from "./text.ts"
 import { TOOLS } from "./tools/index.ts"
 import { VERSION } from "./version.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** Where the CLI reads its settings and writes its output; tests pass their own. */
 export type CliIo = {

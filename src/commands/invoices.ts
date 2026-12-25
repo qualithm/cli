@@ -1,10 +1,10 @@
 import type { InvoiceDocument } from "@qualithm/platform"
 
-import { cliText } from "../_hub/cli-text.ts"
+import { textsOf } from "../text.ts"
 import { getInvoiceDocument } from "../tools/billing.ts"
 import { type Command, requirePositional } from "./command.ts"
 
-const { texts } = cliText["messages-commands"]
+const texts = textsOf("messages-commands")
 
 /** `qualithm invoice …`: an invoice's document link. */
 export const invoiceCommands: readonly Command[] = [
