@@ -270,8 +270,11 @@ function linuxStore(host: SecretHost): CredentialStore {
 /** The helper's exit code when Windows has no logon session (`ERROR_NO_SUCH_LOGON_SESSION`). */
 const NO_LOGON_SESSION = 13
 
-/** Longer than a cold PowerShell start takes; Credential Manager itself answers at once. */
-const WINDOWS_TIMEOUT_MS = 30_000
+/**
+ * Well past the slowest start seen: the first run after a boot took most of a minute, while
+ * Windows compiled and scanned the helper. Credential Manager itself answers at once.
+ */
+const WINDOWS_TIMEOUT_MS = 180_000
 
 const WINDOWS_CREDENTIALS = String.raw`
 using System;

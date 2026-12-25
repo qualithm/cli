@@ -217,7 +217,7 @@ describe("keychainStore on Windows", () => {
     await expect(keychainStore(h).read(ORIGIN)).rejects.toThrow(
       "this computer's keychain didn't answer: run the command from a desktop sign-in, or set QUALITHM_API_TOKEN"
     )
-    expect(h.calls[0]?.timeoutMs).toBe(30_000)
+    expect(h.calls[0]?.timeoutMs).toBe(180_000)
   })
 })
 
