@@ -2,7 +2,9 @@ import { createHash } from "node:crypto"
 
 import { ESPLoader, Transport } from "esptool-js"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { isArduinoSketchPort, sameSerial } from "./discover.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { FlashResult } from "./flash.ts"
@@ -10,6 +12,8 @@ import { type Board, enterBootsel, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import { type ControlSerialPort, PortClosedError } from "./serial.ts"
 import { type WebSerialInfo, WebSerialPort } from "./webserial.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** The ESP32 chips deploy flashes, as esptool names them. */
 export type Esp32Chip = "ESP32-S3" | "ESP32-C3" | "ESP32-C6"
@@ -76,14 +80,11 @@ const IMAGE_CHIP_ID_OFFSET = 12
  */
 export function checkEspImage(bytes: Uint8Array, chipId: number): void {
   if (bytes.length < IMAGE_CHIP_ID_OFFSET + 2 || bytes[0] !== IMAGE_MAGIC) {
-    throw new CliError("the firmware isn't an ESP32 image", "error")
+    throw new CliError(texts["not-esp32-image"], "error")
   }
   const found = new DataView(bytes.buffer, bytes.byteOffset).getUint16(IMAGE_CHIP_ID_OFFSET, true)
   if (found !== chipId) {
-    throw new CliError(
-      `the firmware is for another chip: its header names chip ${String(found)}`,
-      "error"
-    )
+    throw new CliError(fillText(texts["image-for-another-chip"], { chip: String(found) }), "error")
   }
 }
 
@@ -101,7 +102,7 @@ export async function loadEsp32Firmware(
   config: FirmwareConfig = defaultFirmwareConfig
 ): Promise<Uint8Array> {
   const pinned = {
-    label: `MicroPython ${firmware.version} for the ${firmware.chip}`,
+    label: fillText(texts["firmware-for-chip"], { version: firmware.version, chip: firmware.chip }),
     url: firmware.url,
     sha256: firmware.sha256,
     ext: ".bin"
@@ -309,30 +310,24 @@ export async function flashEsp32(
   const firmware = await withRom(config, target, async (write, chip, rom) => {
     const build = config.builds[chip]
     if (build === undefined) {
-      throw new CliError(
-        `the board is an ${chip}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6`,
-        "usage"
-      )
+      throw new CliError(fillText(texts["chip-unsupported"], { chip }), "usage")
     }
     const image = await loadEsp32Firmware(build, config.firmware)
     await beforeErase?.({ id: await rom.id(), holdsFiles: async () => holdsFiles(rom) })
     await write(image)
     return build
   })
-  const back = await waitFor(
-    config,
-    "the board didn't restart running MicroPython in time",
-    (boards) =>
-      boards.find(
-        (b): b is Extract<Board, { state: "micropython" | "esp32" }> =>
-          b.state !== "bootsel" && matches(target, b)
-      )
+  const back = await waitFor(config, texts["not-running-micropython"], (boards) =>
+    boards.find(
+      (b): b is Extract<Board, { state: "micropython" | "esp32" }> =>
+        b.state !== "bootsel" && matches(target, b)
+    )
   )
   const reply = await answer(config, back.port)
   const [version = "", machine = ""] = reply.trim().split(/\r?\n/)
   if (version !== firmware.version) {
     throw new CliError(
-      `the board runs MicroPython ${version} after flashing, not ${firmware.version}`,
+      fillText(texts["wrong-micropython"], { found: version, wanted: firmware.version }),
       "error"
     )
   }
@@ -383,10 +378,7 @@ export async function flashEsp32Image(
   const chip = await withRom(config, target, async (write, name, rom) => {
     const chipId = IMAGE_CHIP_IDS[name]
     if (chipId === undefined) {
-      throw new CliError(
-        `the board is an ${name}: plug in an ESP32-S3, ESP32-C3 or ESP32-C6`,
-        "usage"
-      )
+      throw new CliError(fillText(texts["chip-unsupported"], { chip: name }), "usage")
     }
     checkEspImage(image, chipId)
     await beforeErase?.({ id: await rom.id(), holdsFiles: async () => holdsFiles(rom) })
@@ -404,14 +396,11 @@ export async function flashEsp32Image(
       b.vendorId === target.vendorId &&
       b.productId === target.productId
     )
-  const back = await waitFor(
-    config,
-    "the board didn't come back after flashing in time",
-    (boards) =>
-      boards.find(
-        (b): b is Extract<Board, { state: "micropython" | "esp32" }> =>
-          b.state !== "bootsel" && matches(target, b) && left(b)
-      )
+  const back = await waitFor(config, texts["not-back-after-flash"], (boards) =>
+    boards.find(
+      (b): b is Extract<Board, { state: "micropython" | "esp32" }> =>
+        b.state !== "bootsel" && matches(target, b) && left(b)
+    )
   )
   return {
     port: back.port,
@@ -494,10 +483,7 @@ export function checkWholeFlash(image: Uint8Array): void {
     image[PARTITION_TABLE_OFFSET] !== PARTITION_MAGIC[0] ||
     image[PARTITION_TABLE_OFFSET + 1] !== PARTITION_MAGIC[1]
   ) {
-    throw new CliError(
-      "the image has no partition table at 0x8000: pass the merged binary, which holds the whole flash",
-      "usage"
-    )
+    throw new CliError(texts["image-not-whole-flash"], "usage")
   }
 }
 
@@ -526,7 +512,7 @@ async function reachRom(config: Esp32FlashConfig, board: Esp32Board): Promise<Es
   } else {
     return board
   }
-  return waitFor(config, "the board didn't restart into its bootloader in time", (boards) =>
+  return waitFor(config, texts["not-in-bootloader"], (boards) =>
     boards.find(
       (b): b is Extract<Board, { state: "esp32" }> =>
         b.state === "esp32" && !isArduinoSketchPort(b) && matches(board, b)
@@ -548,7 +534,7 @@ async function connectRom(rom: RomLoader, port: string): Promise<string> {
     }
     const reason = error instanceof Error ? error.message : String(error)
     throw new CliError(
-      `the device on ${port} didn't answer as an ESP32's bootloader, so nothing was written: ${reason.toLowerCase()}`,
+      fillText(texts["bootloader-no-answer"], { port, reason: reason.toLowerCase() }),
       "error"
     )
   }
@@ -586,7 +572,7 @@ export async function restartEsp32Sketch(
   board: Esp32Board
 ): Promise<SketchRestart> {
   if (!(board.state === "esp32" && isArduinoSketchPort(board))) {
-    throw new CliError("the board isn't running an Arduino sketch", "usage")
+    throw new CliError(texts["not-a-sketch"], "usage")
   }
   const rom = await reachRom(config, board)
   await withPort(config, rom.port, async (port) => {
@@ -598,14 +584,11 @@ export async function restartEsp32Sketch(
       await loader.close()
     }
   })
-  const back = await waitFor(
-    config,
-    "the sketch didn't come back after its reset in time",
-    (boards) =>
-      boards.find(
-        (b): b is Extract<Board, { state: "esp32" }> =>
-          b.state === "esp32" && isArduinoSketchPort(b) && matches(board, b)
-      )
+  const back = await waitFor(config, texts["sketch-not-back"], (boards) =>
+    boards.find(
+      (b): b is Extract<Board, { state: "esp32" }> =>
+        b.state === "esp32" && isArduinoSketchPort(b) && matches(board, b)
+    )
   )
   return {
     port: back.port,

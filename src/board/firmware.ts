@@ -3,7 +3,11 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** A MicroPython build pinned by its checksum. */
 export type Firmware = {
@@ -44,7 +48,7 @@ const FLAG_FAMILY_ID = 0x2000
  */
 export function checkUf2(bytes: Uint8Array, families: readonly number[]): void {
   if (bytes.length === 0 || bytes.length % BLOCK_BYTES !== 0) {
-    throw new CliError("the firmware isn't a UF2 file", "error")
+    throw new CliError(texts["not-uf2"], "error")
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   for (let at = 0; at < bytes.length; at += BLOCK_BYTES) {
@@ -54,16 +58,16 @@ export function checkUf2(bytes: Uint8Array, families: readonly number[]): void {
       view.getUint32(at + 4, true) !== MAGIC_START_1 ||
       view.getUint32(at + BLOCK_BYTES - 4, true) !== MAGIC_END
     ) {
-      throw new CliError(
-        `the firmware isn't a UF2 file: block ${String(block)} is malformed`,
-        "error"
-      )
+      throw new CliError(fillText(texts["uf2-block-malformed"], { block: String(block) }), "error")
     }
     const flags = view.getUint32(at + 8, true)
     const family = view.getUint32(at + 28, true)
     if ((flags & FLAG_FAMILY_ID) === 0 || !families.includes(family)) {
       throw new CliError(
-        `the firmware is for another chip: block ${String(block)} targets family 0x${family.toString(16)}`,
+        fillText(texts["uf2-for-another-chip"], {
+          block: String(block),
+          family: family.toString(16)
+        }),
         "error"
       )
     }
@@ -151,17 +155,24 @@ export async function loadPinned(
     response = await config.fetch(file.url)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    throw new CliError(`download ${file.label}: ${reason}`, "unavailable")
+    throw new CliError(
+      fillText(texts["download-failed"], { file: file.label, reason }),
+      "unavailable"
+    )
   }
   if (!response.ok) {
     throw new CliError(
-      `download ${file.label}: ${file.url} answered ${String(response.status)}`,
+      fillText(texts["download-refused"], {
+        file: file.label,
+        url: file.url,
+        status: String(response.status)
+      }),
       "unavailable"
     )
   }
   const bytes = new Uint8Array(await response.arrayBuffer())
   if (sha256(bytes) !== file.sha256) {
-    throw new CliError(`the ${file.label} download doesn't match its pinned checksum`, "error")
+    throw new CliError(fillText(texts["download-corrupt"], { file: file.label }), "error")
   }
   check(bytes)
   await mkdir(config.cache_dir, { recursive: true })
@@ -185,7 +196,7 @@ export async function loadFirmware(
   config: FirmwareConfig = defaultFirmwareConfig
 ): Promise<Uint8Array> {
   const pinned = {
-    label: `MicroPython ${firmware.version}`,
+    label: fillText(texts["firmware-name"], { version: firmware.version }),
     url: firmware.url,
     sha256: firmware.sha256,
     ext: ".uf2"

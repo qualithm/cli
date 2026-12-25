@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto"
 
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import { runCode } from "./pico.ts"
 import type { RawReplConfig } from "./raw-repl.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
+
+const { texts } = cliText["messages-board"]
 
 const SETUP = "/qualithm-setup.json"
 const CREDENTIAL = "/qualithm-credential.json"
@@ -67,7 +71,9 @@ export type Kept = {
  * @returns e.g. `Wi-Fi details and device credential`
  */
 export function keptNames(paths: readonly string[]): string {
-  return paths.map((p) => (p === SETUP ? "Wi-Fi details" : "device credential")).join(" and ")
+  const names = paths.map((p) => texts[p === SETUP ? "kept-wifi" : "kept-credential"])
+  const [first = "", second] = names
+  return second === undefined ? first : fillText(texts["kept-both"], { first, second })
 }
 
 /** Stops the board printing a file and reads away the rest, so none of it reaches its logs. */
@@ -107,7 +113,7 @@ export async function readKept(port: SerialPort, config: RawReplConfig): Promise
   }
   const [id = "", ...lines] = output.trim().split(/\r?\n/)
   if (lines.length !== KEPT.length || !/^[0-9a-f]+$/.test(id)) {
-    throw new CliError("the board's files were cut short", "error")
+    throw new CliError(texts["files-cut-short"], "error")
   }
   const files = KEPT.flatMap((path, i) => {
     const line = lines[i]?.trim()
@@ -116,7 +122,7 @@ export async function readKept(port: SerialPort, config: RawReplConfig): Promise
     }
     const [sha256 = "", base64 = ""] = line?.split(" ") ?? []
     if (createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex") !== sha256) {
-      throw new CliError(`the board's ${path} was cut short`, "error")
+      throw new CliError(fillText(texts["file-cut-short"], { path }), "error")
     }
     return [{ path, base64, sha256 }]
   })

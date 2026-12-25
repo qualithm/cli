@@ -1,5 +1,8 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
 import { PortClosedError, type SerialPort } from "./serial.ts"
+
+const { texts } = cliText["messages-board"]
 
 /** Timings for MicroPython's raw REPL. */
 export type RawReplConfig = {
@@ -78,7 +81,7 @@ export class RawRepl {
       await this.#write(`\r${CTRL_C}${CTRL_C}${CTRL_A}`)
       const wait = Math.min(this.#config.interrupt_retry_ms, deadline - Date.now())
       try {
-        await this.#readUntil(BANNER, Math.max(wait, 0), "enter the raw REPL")
+        await this.#readUntil(BANNER, Math.max(wait, 0), texts["repl-no-raw"])
         break
       } catch (error) {
         if (!(error instanceof CliError) || Date.now() >= deadline) {
@@ -87,8 +90,8 @@ export class RawRepl {
       }
     }
     await this.#write(CTRL_D)
-    await this.#readUntil(SOFT_REBOOT, this.#config.enter_timeout_ms, "soft-reset the board")
-    await this.#readUntil(BANNER, this.#config.enter_timeout_ms, "enter the raw REPL")
+    await this.#readUntil(SOFT_REBOOT, this.#config.enter_timeout_ms, texts["repl-no-reset"])
+    await this.#readUntil(BANNER, this.#config.enter_timeout_ms, texts["repl-no-raw"])
     await this.exec(LED_OFF)
   }
 
@@ -102,8 +105,8 @@ export class RawRepl {
   async exec(code: string): Promise<ExecOutput> {
     await this.#send(code)
     const timeout = this.#config.exec_timeout_ms
-    const stdout = await this.#readUntil(CTRL_D, timeout, "run code")
-    const stderr = await this.#readUntil(`${CTRL_D}>`, timeout, "run code")
+    const stdout = await this.#readUntil(CTRL_D, timeout, texts["repl-no-finish"])
+    const stderr = await this.#readUntil(`${CTRL_D}>`, timeout, texts["repl-no-finish"])
     return { stdout: stdout.toString("utf8"), stderr: stderr.toString("utf8") }
   }
 
@@ -132,8 +135,8 @@ export class RawRepl {
    */
   async reset(): Promise<void> {
     await this.#write(CTRL_D)
-    await this.#readUntil(SOFT_REBOOT, this.#config.enter_timeout_ms, "soft-reset the board")
-    await this.#readUntil(BANNER, this.#config.enter_timeout_ms, "enter the raw REPL")
+    await this.#readUntil(SOFT_REBOOT, this.#config.enter_timeout_ms, texts["repl-no-reset"])
+    await this.#readUntil(BANNER, this.#config.enter_timeout_ms, texts["repl-no-raw"])
   }
 
   /** Leaves the raw REPL for the normal one. */
@@ -148,12 +151,9 @@ export class RawRepl {
       await this.#config.sleep(this.#config.chunk_pause_ms)
     }
     await this.#write(CTRL_D)
-    const reply = await this.#readExactly(2, this.#config.enter_timeout_ms, "send code")
+    const reply = await this.#readExactly(2, this.#config.enter_timeout_ms, texts["repl-no-code"])
     if (reply.toString("latin1") !== "OK") {
-      throw new CliError(
-        "the board isn't ready to take code: plug it back in and try again",
-        "error"
-      )
+      throw new CliError(texts["repl-not-ready"], "error")
     }
   }
 
@@ -161,15 +161,15 @@ export class RawRepl {
     await this.#port.write(Buffer.from(text, "latin1"))
   }
 
-  async #fill(deadline: number, what: string): Promise<void> {
+  async #fill(deadline: number, timedOut: string): Promise<void> {
     if (Date.now() >= deadline) {
-      throw new CliError(`the board didn't answer in time: ${what}`, "unavailable")
+      throw new CliError(timedOut, "unavailable")
     }
     const bytes = await this.#port.read()
     this.#pending = Buffer.concat([this.#pending, bytes])
   }
 
-  async #readUntil(marker: string, timeoutMs: number, what: string): Promise<Buffer> {
+  async #readUntil(marker: string, timeoutMs: number, timedOut: string): Promise<Buffer> {
     const needle = Buffer.from(marker, "latin1")
     const deadline = Date.now() + timeoutMs
     for (;;) {
@@ -179,14 +179,14 @@ export class RawRepl {
         this.#pending = this.#pending.subarray(at + needle.length)
         return before
       }
-      await this.#fill(deadline, what)
+      await this.#fill(deadline, timedOut)
     }
   }
 
-  async #readExactly(count: number, timeoutMs: number, what: string): Promise<Buffer> {
+  async #readExactly(count: number, timeoutMs: number, timedOut: string): Promise<Buffer> {
     const deadline = Date.now() + timeoutMs
     while (this.#pending.length < count) {
-      await this.#fill(deadline, what)
+      await this.#fill(deadline, timedOut)
     }
     const bytes = this.#pending.subarray(0, count)
     this.#pending = this.#pending.subarray(count)

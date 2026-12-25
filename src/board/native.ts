@@ -1,4 +1,6 @@
+import { cliText } from "../_hub/cli-text.ts"
 import { CliError } from "../envelope.ts"
+import { fillText } from "../text.ts"
 import {
   type ControlSerialPort,
   defaultSerialConfig,
@@ -10,13 +12,15 @@ import {
   type SerialConfig
 } from "./serial.ts"
 
+const { texts } = cliText["messages-board"]
+
 const LIBC_PATHS: Readonly<Record<string, string>> = {
   darwin: "libc.dylib",
   linux: "libc.so.6"
 }
 
 function unsupported(platform: string): CliError {
-  return new CliError(`talking to a board isn't supported on ${platform}`, "error")
+  return new CliError(fillText(texts["serial-unsupported"], { platform }), "error")
 }
 
 /** Why a board can't be reached under node. Cores already installed answer with this text. */
