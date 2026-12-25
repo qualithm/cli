@@ -48,7 +48,6 @@ function exclusive(input: { payload?: unknown; template?: string }): void {
 /** Lists the team's automations. */
 export const listAutomations = defineTool({
   name: "list_automations",
-  description: "List automations for the token's team.",
   mutating: false,
   operations: ["listAutomations"],
   input: { ...pageInput },
@@ -66,8 +65,6 @@ export const listAutomations = defineTool({
 /** Creates an automation from a full payload or from a catalogue template. */
 export const createAutomation = defineTool({
   name: "create_automation",
-  description:
-    "Create an automation from a full trigger+chain payload, or from a catalogue template with slot values.",
   mutating: true,
   operations: ["createAutomation"],
   input: {
@@ -108,7 +105,6 @@ export const createAutomation = defineTool({
 /** Fetches one automation with its chain. */
 export const getAutomation = defineTool({
   name: "get_automation",
-  description: "Fetch a single automation by id, including its chain.",
   mutating: false,
   operations: ["getAutomation"],
   input: { automationId: automationId("to fetch") },
@@ -124,8 +120,6 @@ export const getAutomation = defineTool({
 /** Updates an automation; unset fields stay unchanged. */
 export const updateAutomation = defineTool({
   name: "update_automation",
-  description:
-    "Update an automation's name, scope, chain or template params, or enable or disable it.",
   mutating: true,
   operations: ["updateAutomation"],
   input: {
@@ -164,7 +158,6 @@ export const updateAutomation = defineTool({
 /** Deletes one automation. */
 export const deleteAutomation = defineTool({
   name: "delete_automation",
-  description: "Delete an automation by id.",
   mutating: true,
   operations: ["deleteAutomation"],
   input: { automationId: automationId("to delete"), ...dryRunInput },
@@ -180,8 +173,6 @@ export const deleteAutomation = defineTool({
 /** Queues a manual run of an automation. */
 export const runAutomation = defineTool({
   name: "run_automation",
-  description:
-    "Queue a manual run of an automation. Read its outcome with get_automation_run, using the id it returns.",
   mutating: true,
   operations: ["createAutomationRun"],
   input: { automationId: automationId("to run"), ...dryRunInput },
@@ -197,7 +188,6 @@ export const runAutomation = defineTool({
 /** Lists an automation's execution summaries. */
 export const listAutomationRuns = defineTool({
   name: "list_automation_runs",
-  description: "List execution summaries for an automation.",
   mutating: false,
   operations: ["listAutomationRuns"],
   input: { automationId: automationId("to list runs for"), ...pageInput },
@@ -228,8 +218,6 @@ export const listAutomationRuns = defineTool({
 /** Fetches one run of an automation, with each step's outcome. */
 export const getAutomationRun = defineTool({
   name: "get_automation_run",
-  description:
-    "Fetch one run of an automation by id, with its outcome and each step's: pending until the chain has run. A failed webhook step can be sent again with redeliver_webhook.",
   mutating: false,
   operations: ["getAutomationRun"],
   input: {
@@ -251,8 +239,6 @@ export const getAutomationRun = defineTool({
 /** Sends a run's failed webhook step again. */
 export const redeliverWebhook = defineTool({
   name: "redeliver_webhook",
-  description:
-    "Send a run's failed webhook step again, with the same body and idempotency key, to the step's current URL. The step is pending until the delivery settles; read it with get_automation_run. A failed delivery can be sent again for 7 days.",
   mutating: true,
   operations: ["createWebhookDelivery"],
   input: {
@@ -299,8 +285,6 @@ const sample = z
 /** Tests a saved automation, or a draft, against a device's latest reading or a sample. */
 export const testAutomation = defineTool({
   name: "test_automation",
-  description:
-    "Test what an automation would do with a device's latest reading, or a sample, without running it: whether it would fire, why not, each comparison and the actions it would take. Nothing is run, recorded or counted. Pass automationId for a saved automation, or a draft's payload or template.",
   mutating: false,
   operations: ["testAutomation", "testDraftAutomation"],
   input: {
@@ -380,8 +364,6 @@ export const testAutomation = defineTool({
 /** Lists the team's template catalogue, or the part a device's declared capabilities allow. */
 export const listAutomationTemplates = defineTool({
   name: "list_automation_templates",
-  description:
-    "List the automation template catalogue. Without deviceId, the team's whole catalogue: each template's needs (a reading to watch, a device to command, a schedule or a webhook), whether any of the team's devices can use it, and which. With deviceId, only the templates that device declared it can run.",
   mutating: false,
   operations: ["listAutomationTemplates", "listDeviceAutomationTemplates"],
   input: {
@@ -408,7 +390,6 @@ export const listAutomationTemplates = defineTool({
 /** Fires an automation's webhook trigger, authenticated by its trigger secret. */
 export const triggerAutomation = defineTool({
   name: "trigger_automation",
-  description: "Fire an automation's webhook trigger, authenticated by its trigger secret.",
   mutating: true,
   operations: ["triggerAutomation"],
   input: {
@@ -441,8 +422,6 @@ export const triggerAutomation = defineTool({
 /** Creates a webhook trigger secret for an automation; it is returned once. */
 export const createAutomationTriggerSecret = defineTool({
   name: "create_automation_trigger_secret",
-  description:
-    "Create a webhook trigger secret for an automation. The URL and secret are returned once.",
   mutating: true,
   operations: ["createAutomationTriggerSecret"],
   input: { automationId: automationId("to create a trigger secret for"), ...dryRunInput },

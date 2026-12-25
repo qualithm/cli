@@ -7,8 +7,6 @@ import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 /** Lists the team's devices, optionally only one scope's and the scopes under it. */
 export const listDevices = defineTool({
   name: "list_devices",
-  description:
-    "List the team's devices, optionally only those in one scope and every scope under it.",
   mutating: false,
   operations: ["listDevices", "listScopeDevices"],
   input: {
@@ -36,7 +34,6 @@ export const listDevices = defineTool({
 /** Fetches one device. */
 export const getDevice = defineTool({
   name: "get_device",
-  description: "Fetch a single device by id.",
   mutating: false,
   operations: ["getDevice"],
   input: { deviceId: z.string().min(1).describe("id of the device to fetch") },
@@ -52,7 +49,6 @@ export const getDevice = defineTool({
 /** Creates a device in a scope. */
 export const createDevice = defineTool({
   name: "create_device",
-  description: "Create a device in a scope.",
   mutating: true,
   operations: ["createDevice"],
   input: {
@@ -71,7 +67,6 @@ export const createDevice = defineTool({
 /** Renames a device, moves it to another scope, or parks or unparks it. */
 export const updateDevice = defineTool({
   name: "update_device",
-  description: "Update a device's name or scope, or park or unpark it.",
   mutating: true,
   operations: ["updateDevice"],
   input: {
@@ -108,7 +103,6 @@ export const updateDevice = defineTool({
 /** Deletes a device. */
 export const deleteDevice = defineTool({
   name: "delete_device",
-  description: "Delete a device by id.",
   mutating: true,
   operations: ["deleteDevice"],
   input: { deviceId: z.string().min(1).describe("id of the device to delete"), ...dryRunInput },

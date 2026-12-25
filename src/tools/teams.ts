@@ -6,7 +6,6 @@ import { defineTool, dryRunInput, pageInput, type Tool } from "./tool.ts"
 /** Lists the teams the token's member belongs to. */
 export const listTeams = defineTool({
   name: "list_teams",
-  description: "List the teams the token's member belongs to.",
   mutating: false,
   operations: ["listTeams"],
   input: { ...pageInput },
@@ -19,8 +18,6 @@ export const listTeams = defineTool({
 /** Fetches a team with the caller's role and permissions in it. */
 export const getTeam = defineTool({
   name: "get_team",
-  description:
-    "Fetch a team with your role and the permissions you hold in it, so you can check before acting. Without an id, it's the team this server acts on.",
   mutating: false,
   operations: ["getTeam"],
   input: {
@@ -40,7 +37,6 @@ export const getTeam = defineTool({
 /** Renames a team. */
 export const updateTeam = defineTool({
   name: "update_team",
-  description: "Rename a team.",
   mutating: true,
   operations: ["updateTeam"],
   input: {
@@ -59,7 +55,6 @@ export const updateTeam = defineTool({
 /** Deletes a team. */
 export const deleteTeam = defineTool({
   name: "delete_team",
-  description: "Delete a team by id.",
   mutating: true,
   operations: ["deleteTeam"],
   input: {
@@ -75,8 +70,6 @@ export const deleteTeam = defineTool({
 /** Reads the latest state of every device in a team. */
 export const getTeamDeviceState = defineTool({
   name: "get_team_device_state",
-  description:
-    "Read whether each device in a team is online, when it was last seen, and its latest metrics. Without an id, it's the team this server acts on.",
   mutating: false,
   operations: ["listTeamDeviceStates"],
   input: {

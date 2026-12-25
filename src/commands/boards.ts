@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util"
 
+import { cliText } from "../_hub/cli-text.ts"
 import type { ImageFlashResult } from "../board/esp32.ts"
 import { keptNames } from "../board/keep.ts"
 import type { Board } from "../board/pico.ts"
@@ -12,6 +13,7 @@ import { VIRTUAL_PREFIX } from "../core/virtual.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "../envelope.ts"
 import { callTool, type SessionFactory } from "../mcp.ts"
 import { dash, table } from "../table.ts"
+import { fillText } from "../text.ts"
 import { boardTools, type ConsoleReply, type ReportedBoard, tail } from "../tools/boards.ts"
 import { type Ask, type Provisioned, terminalWifi, type WifiLookup } from "../tools/provision.ts"
 import type { Decision } from "../tools/receipt.ts"
@@ -45,28 +47,7 @@ export type BoardIo = {
 /** The platform flags a deploy takes. */
 export type PlatformFlags = { url?: string; token?: string; team?: string }
 
-export const BOARD_USAGE = `Usage:
-  qualithm deploy [dir] [--serial S]        put a MicroPython project folder on a board and restart it
-  qualithm deploy [dir] --virtual           run it on this computer as a virtual device instead
-  qualithm board list                       the boards plugged into this computer
-  qualithm board flash [--serial S]         put MicroPython on a board, blank or running
-  qualithm board flash --image FILE         write a whole-flash image, such as a compiled sketch, to an ESP32
-  qualithm board reset [--serial S]         restart a running board
-  qualithm board logs [--serial S] [-f]     print what a board has printed; -f keeps following
-  qualithm board console [--serial S]       type into a board's prompt; Ctrl-] leaves
-  qualithm board console --input TEXT       type TEXT and print what the board answers
-  qualithm board release --serial S         let another program, such as mpremote, use a board
-  qualithm board reconnect --serial S       use a released board again
-
-Flags:
-  --serial string  the board's serial number, needed when more than one is plugged in;
-                   virtual:<folder> for a virtual device
-  --virtual        deploy to a virtual device on this computer, not a board
-  --image string   the ESP32 image board flash writes in place of MicroPython
-  --erase          with board flash, also erase an ESP32's Wi-Fi details and credential
-  --json           print one JSON envelope line
-  --dry-run        name the board a flash, reset, release or console input would act on
-`
+export const BOARD_USAGE = fillText(cliText.help.texts.board, {})
 
 /** Ctrl-], the key that leaves the console, as telnet and screen use it. */
 const LEAVE = 0x1d

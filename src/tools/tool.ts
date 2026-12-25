@@ -1,6 +1,8 @@
 import { z } from "zod"
 
+import { type CliText, cliText } from "../_hub/cli-text.ts"
 import type { Session } from "../platform.ts"
+import { fillText, type IsPlain, type TextValues } from "../text.ts"
 
 /** The input every mutating tool takes, so an agent can plan a change before making it. */
 export const dryRunInput = {
@@ -47,13 +49,41 @@ export type Tool<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   run: (session: Session, input: z.infer<z.ZodObject<Shape>>) => Promise<unknown>
 }
 
+/** The groups of tool descriptions: `tools-devices`, `tools-scopes` and the rest. */
+type ToolGroup = Extract<keyof CliText, `tools-${string}`>
+
+/** A tool with a description, so a tool without one fails the build. */
+export type ToolName = { [Group in ToolGroup]: keyof CliText[Group]["texts"] }[ToolGroup]
+
+/** The text under a tool's name. */
+type Description<Name extends ToolName> = {
+  [Group in ToolGroup]: Name extends keyof CliText[Group]["texts"]
+    ? Extract<CliText[Group]["texts"][Name], string>
+    : never
+}[ToolGroup]
+
+/** The values a tool's description needs, and none for one without placeholders. */
+type DescriptionValues<Name extends ToolName> =
+  IsPlain<Description<Name>> extends true
+    ? { describe?: undefined }
+    : { describe: TextValues<Description<Name>> }
+
+const DESCRIPTIONS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.values(cliText).flatMap(({ texts }) => Object.entries(texts))
+)
+
 /**
  * Declares a tool, checking its handler against its input, and widens it so every tool fits one
  * list. `callTool` parses input with the tool's own schema before `run` sees it.
  *
- * @param tool - the tool
- * @returns the same tool
+ * @param tool - the tool, whose description is the synced text under its name; `describe` holds the
+ * values that text needs
+ * @returns the tool with its description
  */
-export function defineTool<Shape extends z.ZodRawShape>(tool: Tool<Shape>): Tool {
-  return tool as unknown as Tool
+export function defineTool<Shape extends z.ZodRawShape, Name extends ToolName>({
+  describe,
+  ...tool
+}: Omit<Tool<Shape>, "description" | "name"> & { name: Name } & DescriptionValues<Name>): Tool {
+  const description = fillText(DESCRIPTIONS[tool.name] ?? "", describe ?? {})
+  return { ...tool, description } as unknown as Tool
 }
