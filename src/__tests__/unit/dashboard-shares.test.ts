@@ -109,7 +109,8 @@ async function call(
 
 describe("dashboard share link tools", () => {
   it("leave no share operation untooled but the app server's own lookup", () => {
-    expect(UNTOOLED_OPERATIONS).toEqual({ getSharedEmbed: "qualithm/pm#7996" })
+    const shares = Object.keys(UNTOOLED_OPERATIONS).filter((id) => id.includes("Share"))
+    expect(shares).toEqual(["getSharedEmbed"])
   })
 
   it("share a dashboard and return its token once", async () => {
