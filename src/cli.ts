@@ -19,6 +19,7 @@ import { credentialCommands } from "./commands/credentials.ts"
 import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
+import { exportCommands } from "./commands/export.ts"
 import { invoiceCommands } from "./commands/invoices.ts"
 import { scopeCommands } from "./commands/scopes.ts"
 import { supportCommands } from "./commands/support.ts"
@@ -78,7 +79,8 @@ export const COMMANDS: readonly Command[] = [
   ...scopeCommands,
   ...supportCommands,
   ...tokenCommands,
-  ...applyCommands
+  ...applyCommands,
+  ...exportCommands
 ]
 
 const RESOURCE_ALIASES: Readonly<Record<string, string>> = {

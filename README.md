@@ -86,6 +86,25 @@ qualithm --help
 Every verb takes `--url`, `--token`, `--team`, `--json` and `--dry-run`, before or after its
 arguments. `--team` defaults to the team you signed in to, or the token's team.
 
+### Save a copy of your team
+
+```bash
+qualithm export
+```
+
+This writes a new folder, `qualithm-export-<date>`, with one JSON file for each kind of record:
+devices, scopes, dashboards, automations and their runs, commands, members, support tickets,
+invoices and the audit log. Name the folder yourself with `qualithm export <folder>`. An export
+never writes into a folder that already exists, and only you can open what it writes. On Windows,
+the folder takes its permissions from the folder it is in.
+
+An export doesn't include device readings or usage in past months yet. It never includes secrets,
+deleted items, invoice documents, what Qualithm decided when a device was claimed, or Qualithm's
+working records. `manifest.json` lists what the folder holds, what is left out, and anything that
+couldn't be read this time. A folder without one is unfinished: delete it and export again.
+
+Keep the folder private: webhook addresses and support messages can hold a key.
+
 ### Run a project as a virtual device
 
 A virtual device runs a MicroPython project on this computer, with no board. It claims, connects and

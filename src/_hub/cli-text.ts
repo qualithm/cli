@@ -15,7 +15,7 @@ export const cliText = {
         "Usage:\n  qualithm deploy [dir] [--serial S]        put a MicroPython project folder on a board and restart it\n  qualithm deploy [dir] --virtual           run it on this computer as a virtual device instead\n  qualithm board list                       the boards plugged into this computer\n  qualithm board flash [--serial S]         put MicroPython on a board, blank or running\n  qualithm board flash --image FILE         write a whole-flash image, such as a compiled sketch, to an ESP32\n  qualithm board reset [--serial S]         restart a running board\n  qualithm board logs [--serial S] [-f]     print what a board has printed; -f keeps following\n  qualithm board console [--serial S]       type into a board's prompt; Ctrl-] leaves\n  qualithm board console --input TEXT       type TEXT and print what the board answers\n  qualithm board release --serial S         let another program, such as mpremote, use a board\n  qualithm board reconnect --serial S       use a released board again\n\nFlags:\n  --serial string  the board's serial number, needed when more than one is plugged in;\n                   virtual:<folder> for a virtual device\n  --virtual        deploy to a virtual device on this computer, not a board\n  --image string   the ESP32 image board flash writes in place of MicroPython\n  --erase          with board flash, also erase an ESP32's Wi-Fi details and credential\n  --json           print one JSON envelope line\n  --dry-run        name the board a flash, reset, release or console input would act on\n",
       core: "Usage:\n  qualithm core run      run the device core in the foreground\n  qualithm core status   report whether a core is running, and its version\n  qualithm core stop     stop the running core\n\nA device command starts the core when none is running, so these are rarely needed.\n\nFlags:\n  --socket string  the socket path (default: the current user's)\n  --json           print one JSON envelope line\n",
       qualithm:
-        'qualithm: the Qualithm CLI and MCP server.\n\nUsage:\n  qualithm login                        sign in with your browser; the keychain keeps it\n  qualithm logout | whoami              sign out, or show the team and role in use\n  qualithm <resource> <verb> [flags]\n  qualithm apply <manifest.yaml> [flags]\n  qualithm mcp                          serve every tool over stdio, for an agent\n  qualithm deploy [dir]                 put a MicroPython project on a plugged-in board\n  qualithm board <verb> [flags]         a board plugged into this computer (see board --help)\n  qualithm core run | status | stop     the local device core (started for you when needed)\n  qualithm agents connect | disconnect  add qualithm mcp to Claude and Codex (see agents --help)\n  qualithm upgrade                      replace this qualithm with the latest release\n\nFlags, accepted by every verb before or after its arguments:\n  --url string     API base URL (env QUALITHM_API_URL)\n  --token string   API token, used instead of your sign-in (env QUALITHM_API_TOKEN)\n  --team string    team to act on; defaults to the credential\'s team (env QUALITHM_TEAM)\n  --json           print one JSON envelope line instead of a table\n  --dry-run        report the planned change without applying it\n\nResources and verbs:\n  authority  list | create | revoke <id>\n  automation runs <id> | run <id> <run-id> | redeliver <id> <run-id> --step <n>\n             test <id> [--device <id>] | templates [--device <id>]\n  credential list | create | cert | rotate | revoke\n  dashboard  list | share <id> | unshare <id>\n             embed <id> --site a,b | embed <id> --clear\n  device     list | get <id> | state | wait <id> | create | update <id> | delete <id>\n             command <id> <command-id>\n  enrollment list | create | revoke <id> | wait <id>\n  invoice    document <id>\n  scope      list | get <id> | create | update <id> | delete <id>\n  support    known [error-code] | subscribe <id> | unsubscribe <id>\n             open | list | show <id> | reply <id> | close <id>\n             open --subject --message [--error-code a,b] [--request-id x,y] [--no-recent]\n  token      list | revoke <id>\n  board      list | flash | reset | logs | console\n  apply      <manifest.yaml>            idempotent device-as-code reconcile\n  version                               print the CLI version\n\nExamples:\n  qualithm login\n  qualithm enrollment create --scope scp_defraa_123 --label lab-floor-2\n  qualithm enrollment wait enr_defraa_123 --timeout 600\n  qualithm device list --json\n  qualithm credential create --device dvc_defraa_123 --json\n  qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run\n  qualithm dashboard embed dsh_defraa_123 --site https://www.example.com\n  qualithm authority create --name fleet --dry-run\n  qualithm apply fleet.yaml --dry-run\n  qualithm support known zone_closed\n  qualithm support open --subject "writes refused" --message "..." --dry-run\n  qualithm board flash\n  qualithm board logs --follow\n\nExit codes:\n  0 ok (incl. dry-run)  1 error  2 usage  3 auth  4 not-found  5 conflict\n  6 rate-limited        7 api    8 unavailable  9 timeout\n',
+        "qualithm: the Qualithm CLI and MCP server.\n\nUsage:\n  qualithm login                        sign in with your browser; the keychain keeps it\n  qualithm logout | whoami              sign out, or show the team and role in use\n  qualithm <resource> <verb> [flags]\n  qualithm apply <manifest.yaml> [flags]\n  qualithm export [folder]              save a copy of what your team owns, as JSON\n  qualithm mcp                          serve every tool over stdio, for an agent\n  qualithm deploy [dir]                 put a MicroPython project on a plugged-in board\n  qualithm board <verb> [flags]         a board plugged into this computer (see board --help)\n  qualithm core run | status | stop     the local device core (started for you when needed)\n  qualithm agents connect | disconnect  add qualithm mcp to Claude and Codex (see agents --help)\n  qualithm upgrade                      replace this qualithm with the latest release\n\nFlags, accepted by every verb before or after its arguments:\n  --url string     API base URL (env QUALITHM_API_URL)\n  --token string   API token, used instead of your sign-in (env QUALITHM_API_TOKEN)\n  --team string    team to act on; defaults to the credential's team (env QUALITHM_TEAM)\n  --json           print one JSON envelope line instead of a table\n  --dry-run        report the planned change without applying it\n\nResources and verbs:\n  authority  list | create | revoke <id>\n  automation runs <id> | run <id> <run-id> | redeliver <id> <run-id> --step <n>\n             test <id> [--device <id>] | templates [--device <id>]\n  credential list | create | cert | rotate | revoke\n  dashboard  list | share <id> | unshare <id>\n             embed <id> --site a,b | embed <id> --clear\n  device     list | get <id> | state | wait <id> | create | update <id> | delete <id>\n             command <id> <command-id>\n  enrollment list | create | revoke <id> | wait <id>\n  invoice    document <id>\n  scope      list | get <id> | create | update <id> | delete <id>\n  support    known [error-code] | subscribe <id> | unsubscribe <id>\n             open | list | show <id> | reply <id> | close <id>\n             open --subject --message [--error-code a,b] [--request-id x,y] [--no-recent]\n  token      list | revoke <id>\n  board      list | flash | reset | logs | console\n  apply      <manifest.yaml>            idempotent device-as-code reconcile\n  export     [folder]                   a new folder only you can open\n  version                               print the CLI version\n\nExamples:\n  qualithm login\n  qualithm enrollment create --scope scp_defraa_123 --label lab-floor-2\n  qualithm enrollment wait enr_defraa_123 --timeout 600\n  qualithm device list --json\n  qualithm credential create --device dvc_defraa_123 --json\n  qualithm credential revoke --device dvc_defraa_123 --credential crd_defraa_123 --dry-run\n  qualithm dashboard embed dsh_defraa_123 --site https://www.example.com\n  qualithm authority create --name fleet --dry-run\n  qualithm apply fleet.yaml --dry-run\n  qualithm export my-team --dry-run\n  qualithm support known zone_closed\n  qualithm support open --subject \"writes refused\" --message \"...\" --dry-run\n  qualithm board flash\n  qualithm board logs --follow\n\nAn export doesn't include device readings or usage in past months yet. It never includes secrets,\ndeleted items, invoice documents, what Qualithm decided when a device was claimed, or Qualithm's\nworking records. manifest.json in the folder lists what is there and what isn't; a folder without\none is unfinished.\n\nExit codes:\n  0 ok (incl. dry-run)  1 error  2 usage  3 auth  4 not-found  5 conflict\n  6 rate-limited        7 api    8 unavailable  9 timeout\n",
       upgrade:
         "Usage:\n  qualithm upgrade [--version <version>]   replace this qualithm with the latest release\n\nReads the release from the npm registry, checks the download against the registry's sha512 and\nreplaces this binary in place. QUALITHM_VERSION picks a version when --version isn't given.\n\nFlags:\n  --version string   the version or dist-tag to install (default: latest)\n  --json             print one JSON envelope line\n  --dry-run          show the version it would install without installing it\n"
     },
@@ -286,6 +286,13 @@ export const cliText = {
       "embedding-allowed": "dashboard {id} can be embedded on {sites}",
       "embedding-ended": "no site can embed dashboard {id}; its share link still works",
       "expires-at-invalid": "--expires-at must be an RFC 3339 time, like 2026-12-31T00:00:00Z",
+      "export-incomplete": "incomplete: {file}: {reason}",
+      "export-omits": "Not included:",
+      "export-planned": "would export team {name} to {folder}",
+      "export-private":
+        "Keep this folder private: webhook addresses and support messages can hold a key.",
+      exported: "team {name} exported to {folder}",
+      "exported-in-part": "team {name} exported in part to {folder}",
       fingerprint: "fingerprint: {fingerprint}",
       "fix-certificate": "Connect the device with a certificate, then revoke its tokens.",
       "fix-expiring-credential": "Revoke each credential that never expires.",
@@ -529,6 +536,8 @@ export const cliText = {
       "dry-run-input-dry-run": "plan the mutation without applying it",
       "error-code-invalid": "error code is lowercase snake_case",
       "expires-at": "optional expiry time in the future, RFC 3339",
+      "export-team-folder":
+        "the new folder to write, as a full path; it must not exist yet, and the folder it goes in must",
       "flash-board-erase":
         "also erase an ESP32's Wi-Fi details and device credential, as before giving it away",
       "flash-board-image":
@@ -711,6 +720,27 @@ export const cliText = {
         "device {id} not online: check it is powered and has its credentials, then wait again. If the team is at its plan's connected-device limit, get_usage shows it",
       "device-parked":
         "device {id} is parked by a member: unpark it with update_device, then wait again",
+      "export-folder-exists": "{folder} already exists: name a new folder",
+      "export-folder-failed": "create {folder}: {reason}",
+      "export-omits-claim-decisions": "What Qualithm decided for each device when it was claimed.",
+      "export-omits-deleted":
+        "Anything deleted or revoked, invites that expired, and the commands and runs of deleted devices and automations.",
+      "export-omits-invoices":
+        "Invoice lines and documents. qualithm invoice document <id> links to each document.",
+      "export-omits-queued": "Commands still waiting to reach a device.",
+      "export-omits-readings":
+        "Device readings. An export doesn't include them yet; device-states.json has each device's latest.",
+      "export-omits-secrets":
+        "Secrets: API tokens, device credentials, claim codes, webhook signing secrets and share link tokens.",
+      "export-omits-usage":
+        "Usage in past months. An export doesn't include it yet; usage.json covers this month.",
+      "export-omits-working-records":
+        "Qualithm's own working records, such as billing adjustments and staff access records.",
+      "export-own-tokens": "your role sees only your own API tokens",
+      "export-parent-incomplete": "{file} is incomplete, so this is too",
+      "export-role-refused": "your role can't read this",
+      "export-unavailable": "the platform couldn't answer for all of it: export again",
+      "export-zones-missing": "no answer from {zones}, so this may stop early: export again",
       "no-known-wifi":
         "this computer knows no Wi-Fi network for the board: run `qualithm deploy` once in a terminal, which can ask for them; later deploys keep them",
       "no-scope": "your team has no scope for the board yet: create one in the app, then deploy",
@@ -936,6 +966,18 @@ export const cliText = {
         "Create a one-time device claim code. The plaintext code is returned once.",
       list_enrollments: "List one-time device claim codes for the token's team.",
       revoke_enrollment: "Revoke a device claim code by id."
+    },
+    type: "cli-text"
+  },
+  "tools-export": {
+    area: "product",
+    audience: "external",
+    id: "tools-export",
+    owner: "joshdoesthis",
+    perspectives: ["product", "marketing"],
+    texts: {
+      export_team:
+        "Save a copy of what the team owns to a new folder on this computer, as JSON: devices, scopes, dashboards, automations and their runs, commands, members, support tickets, invoices and the audit log. A large team takes many minutes. Not included: device readings, usage in past months, secrets, deleted items, invoice documents, what was decided when a device was claimed, and Qualithm's working records. When complete is false, incomplete names what couldn't be read. Webhook addresses and support messages can hold a key, so keep the folder private."
     },
     type: "cli-text"
   },
