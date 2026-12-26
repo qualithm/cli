@@ -4,8 +4,8 @@
  *
  *   bun run scripts/build-binaries.ts build --version <v> [--target <platform>-<arch>]... [--out dist/npm]
  *       compile each target (every target when none is named) into its platform package under
- *       --out, write the package's package.json, and copy the binary to <out>/assets/ under its
- *       release asset name. A darwin binary built on macOS is ad-hoc signed, as Apple silicon
+ *       --out, write the package's package.json and the notices of what the binary bundles, and
+ *       copy the binary to <out>/assets/ under its release asset name, with the notices beside it. A darwin binary built on macOS is ad-hoc signed, as Apple silicon
  *       requires; a darwin binary cross-compiled elsewhere is refused.
  *   bun run scripts/build-binaries.ts sums [--out dist/npm]
  *       write <out>/assets/SHA256SUMS over every asset there
@@ -14,7 +14,7 @@
  */
 import { spawnSync } from "node:child_process"
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
 import {
@@ -24,6 +24,7 @@ import {
   sha256sums,
   stampMain
 } from "../src/release/build.ts"
+import { bundledPackages, NOTICES_FILE, noticesText, readNotice } from "../src/release/notices.ts"
 import {
   binaryName,
   bunTarget,
@@ -33,6 +34,7 @@ import {
 } from "../src/release/packages.ts"
 
 const root = join(import.meta.dir, "..")
+const ENTRY = "src/bin/qualithm.ts"
 
 function fail(message: string): never {
   process.stderr.write(`build-binaries: ${message}\n`)
@@ -50,10 +52,39 @@ function mainManifest(): PackageManifest {
   return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as PackageManifest
 }
 
-function build(version: string, targets: readonly Target[], out: string): void {
+/** The notices of every package the binary bundles, and of the Bun runtime inside it. */
+async function notices(): Promise<string> {
+  const bundle = await Bun.build({
+    entrypoints: [join(root, ENTRY)],
+    target: "bun",
+    metafile: true
+  })
+  const packages = bundledPackages(Object.keys(bundle.metafile?.inputs ?? {}))
+  if (packages.length === 0) {
+    fail("the bundle names no package, so its notices can't be written")
+  }
+  const url = `https://raw.githubusercontent.com/oven-sh/bun/bun-v${Bun.version}/LICENSE.md`
+  const response = await fetch(url)
+  if (!response.ok) {
+    fail(`${url} answered ${String(response.status)}`)
+  }
+  return noticesText(
+    packages.map((folder) => readNotice(resolve(root, folder))),
+    {
+      name: "Bun",
+      version: Bun.version,
+      license: "MIT, and those of the libraries it links",
+      text: (await response.text()).trim()
+    }
+  )
+}
+
+async function build(version: string, targets: readonly Target[], out: string): Promise<void> {
   const main = mainManifest()
   const assets = join(out, "assets")
   mkdirSync(assets, { recursive: true })
+  const notice = await notices()
+  writeFileSync(join(assets, NOTICES_FILE), notice)
   for (const target of targets) {
     if (target.platform === "darwin" && process.platform !== "darwin") {
       fail(
@@ -69,7 +100,7 @@ function build(version: string, targets: readonly Target[], out: string): void {
       `--target=${bunTarget(target)}`,
       "--no-compile-autoload-dotenv",
       "--no-compile-autoload-bunfig",
-      "src/bin/qualithm.ts",
+      ENTRY,
       "--outfile",
       binary
     ])
@@ -80,6 +111,7 @@ function build(version: string, targets: readonly Target[], out: string): void {
       join(dir, "package.json"),
       `${JSON.stringify(platformManifest(target, version, main), null, 2)}\n`
     )
+    writeFileSync(join(dir, NOTICES_FILE), notice)
     copyFileSync(binary, join(assets, assetName(target)))
   }
 }
@@ -123,7 +155,7 @@ switch (positionals[0]) {
             const target = TARGETS.find((t) => `${t.platform}-${t.arch}` === n)
             return target ?? fail(`unknown target ${n}`)
           })
-    build(version, targets, out)
+    await build(version, targets, out)
     break
   }
   case "sums":
