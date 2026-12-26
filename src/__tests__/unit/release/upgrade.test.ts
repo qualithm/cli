@@ -142,7 +142,7 @@ describe("release packages", () => {
       repository: main.repository,
       os: ["darwin"],
       cpu: ["arm64"],
-      files: ["bin/qualithm"]
+      files: ["bin/qualithm", "THIRD_PARTY_NOTICES.txt"]
     })
     expect(platformManifest(MAC, "1.2.3", main).libc).toBeUndefined()
     expect(platformManifest({ platform: "linux", arch: "x64" }, "1.2.3", main).libc).toEqual([

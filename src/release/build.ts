@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto"
 
+import { NOTICES_FILE } from "./notices.ts"
 import { binaryName, MAIN_PACKAGE, platformPackage, type Target, TARGETS } from "./packages.ts"
 
 /** A `package.json`, as far as a release reads or writes it. */
@@ -13,7 +14,7 @@ export type PackageManifest = Record<string, unknown> & {
 }
 
 /**
- * A platform package's `package.json`: only the binary, installable only on its platform. It
+ * A platform package's `package.json`: the binary and its notices, installable only on its platform. It
  * carries the main package's license, repository and homepage, since provenance checks the
  * repository. A Linux binary links glibc, so npm skips the package on musl and the launcher
  * runs the JavaScript build.
@@ -38,7 +39,7 @@ export function platformManifest(
     os: [target.platform],
     cpu: [target.arch],
     ...(target.platform === "linux" ? { libc: ["glibc"] } : {}),
-    files: [`bin/${binaryName(target)}`],
+    files: [`bin/${binaryName(target)}`, NOTICES_FILE],
     preferUnplugged: true
   }
 }
