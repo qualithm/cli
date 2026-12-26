@@ -64,6 +64,24 @@ describe("keychainStore on macOS", () => {
     expect(await keychainStore(host("darwin", () => '{"a":1}')).read(ORIGIN)).toBeUndefined()
   })
 
+  it("keeps a sandboxed app's sign-in in an entry of its own", async () => {
+    const mac = host("darwin", () => JSON.stringify(LOGIN))
+    const store = keychainStore({ ...mac, container: "com.qualithm.desktop" })
+    await store.read(ORIGIN)
+    await store.write(ORIGIN, LOGIN)
+    await store.clear(ORIGIN)
+    const [read, write, clear] = mac.calls
+    expect(read?.args.slice(1, 3)).toEqual(["-s", "qualithm:com.qualithm.desktop"])
+    expect(write?.input).toContain(`-s qualithm:com.qualithm.desktop -a "${ORIGIN}"`)
+    expect(clear?.args.slice(1, 3)).toEqual(["-s", "qualithm:com.qualithm.desktop"])
+  })
+
+  it("keeps a container's name from adding to the command", async () => {
+    const mac = host("darwin", () => "")
+    await keychainStore({ ...mac, container: 'a" -T /x\ny' }).write(ORIGIN, LOGIN)
+    expect(mac.calls[0]?.input).toMatch(/^add-generic-password -U -s qualithm:a---T--x-y -a "/)
+  })
+
   it("reports a keychain that refuses", async () => {
     const refusing = keychainStore(host("darwin", () => ({ code: 51 })))
     await expect(refusing.read(ORIGIN)).rejects.toThrow(
