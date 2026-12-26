@@ -15,6 +15,7 @@ import { dashboardTools } from "./dashboards.ts"
 import { deviceCommandTools } from "./device-commands.ts"
 import { createDevice, deleteDevice, getDevice, listDevices, updateDevice } from "./devices.ts"
 import { createEnrollment, listEnrollments, revokeEnrollment } from "./enrollments.ts"
+import { exportTeamTool } from "./export.ts"
 import { memberTools } from "./members.ts"
 import { observabilityTools } from "./observability.ts"
 import { createScope, deleteScope, getScope, listScopes, updateScope } from "./scopes.ts"
@@ -55,6 +56,7 @@ export const TOOLS: readonly Tool[] = [
   listApiTokens,
   revokeApiToken,
   ...teamTools,
+  exportTeamTool,
   ...memberTools,
   ...dashboardTools,
   ...deviceCommandTools,

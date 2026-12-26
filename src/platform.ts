@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks"
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
@@ -166,6 +167,7 @@ export class RecentFailures {
   private readonly store: FailureStore
   private readonly now: () => number
   private readonly windowMs: number
+  private readonly expected = new AsyncLocalStorage<ReadonlySet<number>>()
 
   /**
    * @param config - the store, clock and window
@@ -181,11 +183,26 @@ export class RecentFailures {
   }
 
   /**
+   * Runs work whose own requests are expected to be refused, so a later ticket doesn't carry those
+   * refusals. Failures of any other call are still noted.
+   *
+   * @param statuses - the HTTP statuses the work expects
+   * @param work - the work
+   * @returns what the work returns
+   */
+  async expecting<T>(statuses: readonly number[], work: () => Promise<T>): Promise<T> {
+    return this.expected.run(new Set(statuses), work)
+  }
+
+  /**
    * Notes a failed response's error code and request ID.
    *
    * @param response - a non-2xx response; its body is read from a clone
    */
   async record(response: Response): Promise<void> {
+    if (this.expected.getStore()?.has(response.status) === true) {
+      return
+    }
     let body: unknown
     try {
       body = await response.clone().json()
