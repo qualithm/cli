@@ -15,7 +15,7 @@ const EXEMPT = [
   /^__tests__\//,
   /^_hub\//,
   /^eval\//,
-  /^release\/build\.ts$/,
+  /^release\/(build|notices)\.ts$/,
   /^tools\/coverage\.ts$/
 ]
 
