@@ -82,7 +82,10 @@ export const defaultSecretHost: SecretHost = {
           } else {
             // Node's own message repeats the whole command line; the command's first line says why.
             const [why = ""] = stderr.trim().split(/\r?\n/)
-            const message = why === "" ? `${command} exited with ${String(error.code)}` : why
+            const message =
+              why === ""
+                ? fillText(texts["keychain-command-exited"], { command, code: String(error.code) })
+                : why
             reject(Object.assign(new Error(message), { code: error.code }))
           }
         }
@@ -94,8 +97,7 @@ export const defaultSecretHost: SecretHost = {
           child.stdout?.destroy()
           child.stderr?.destroy()
           child.unref()
-          const message = `no answer in ${String(timeoutMs / 1000)} seconds`
-          reject(Object.assign(new Error(message), { code: "ETIMEDOUT" }))
+          reject(Object.assign(new Error(), { code: "ETIMEDOUT" }))
         }, timeoutMs)
       }
       // A command that exits before reading its stdin closes the pipe; its exit code says why.
@@ -373,16 +375,10 @@ function windowsStore(host: SecretHost): CredentialStore {
       )
     } catch (error) {
       if (exitOf(error) === NO_LOGON_SESSION) {
-        throw new CliError(
-          "this Windows session has no keychain, because it isn't a desktop sign-in: set QUALITHM_API_TOKEN",
-          "error"
-        )
+        throw new CliError(texts["no-windows-keychain-session"], "error")
       }
       if (exitOf(error) === "ETIMEDOUT") {
-        throw new CliError(
-          "this computer's keychain didn't answer: run the command from a desktop sign-in, or set QUALITHM_API_TOKEN",
-          "error"
-        )
+        throw new CliError(texts["keychain-no-answer"], "error")
       }
       throw failed(error)
     }
