@@ -32,6 +32,8 @@ export type SecretHost = {
   platform: NodeJS.Platform
   /** Whether this CLI runs inside its own snap, where only the secret portal is in reach. */
   ownSnap?: boolean
+  /** The App Sandbox container this CLI runs in on macOS, such as `com.qualithm.desktop`. */
+  container?: string
   /**
    * Runs a command, writing `input` to its stdin, and returns its stdout. Rejects with the
    * process's exit `code` (a number, or `ENOENT` when the command is missing).
@@ -59,6 +61,7 @@ export function secretEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export const defaultSecretHost: SecretHost = {
   platform: process.platform,
   ownSnap: process.env.SNAP_NAME === SNAP,
+  container: process.env.APP_SANDBOX_CONTAINER_ID,
   run: async (command, args, input) =>
     new Promise<string>((resolve, reject) => {
       const child = execFile(
@@ -143,9 +146,25 @@ const unreadable = keychainError("keychain-read-failed")
 const unwritable = keychainError("keychain-save-failed")
 const uncleared = keychainError("keychain-clear-failed")
 
+/**
+ * The keychain service name on macOS. A sandboxed app's CLI shares the login keychain with the
+ * terminal's, but has a home folder of its own, and with it a refresh lock of its own. Two CLIs that
+ * share an entry and not its lock can spend one refresh token twice, which ends the sign-in, so
+ * each container has its own entry.
+ *
+ * @param container - the App Sandbox container, if any
+ * @returns the service name, safe inside a `security` command
+ */
+function macService(container: string | undefined): string {
+  return container === undefined || container === ""
+    ? SERVICE
+    : `${SERVICE}:${container.replaceAll(/[^A-Za-z0-9._-]/g, "-")}`
+}
+
 /** macOS: the login keychain, through `security`. Writes go over stdin, never argv. */
 function macStore(host: SecretHost): CredentialStore {
-  const item = (origin: string): string[] => ["-s", SERVICE, "-a", checkedOrigin(origin)]
+  const service = macService(host.container)
+  const item = (origin: string): string[] => ["-s", service, "-a", checkedOrigin(origin)]
   return {
     read: async (origin) => {
       try {
@@ -160,7 +179,7 @@ function macStore(host: SecretHost): CredentialStore {
     },
     write: async (origin, login) => {
       const hex = Buffer.from(serialize(login), "utf8").toString("hex")
-      const line = `add-generic-password -U -s ${SERVICE} -a "${checkedOrigin(origin)}" -l "${LABEL}" -X ${hex}\n`
+      const line = `add-generic-password -U -s ${service} -a "${checkedOrigin(origin)}" -l "${LABEL}" -X ${hex}\n`
       try {
         await host.run("security", ["-i"], line)
       } catch (error) {
