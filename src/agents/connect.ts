@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -259,10 +260,19 @@ function envDir(host: AgentHost, name: string, fallback: string): string {
   return value === undefined || value === "" ? fallback : value
 }
 
+/** The mode of the file at `path`, or owner-only when there is none: these files can hold tokens. */
+function modeFor(path: string): number {
+  const stats = statSync(path, { throwIfNoEntry: false })
+  return stats === undefined ? 0o600 : stats.mode & 0o777
+}
+
 function writeAtomic(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true })
+  const mode = modeFor(path)
   const temp = `${path}.${String(process.pid)}.${Math.random().toString(36).slice(2)}.tmp`
-  writeFileSync(temp, text)
+  writeFileSync(temp, text, { mode: 0o600, flag: "wx" })
+  // The umask narrows a mode given at creation, so set it on the finished file.
+  chmodSync(temp, mode)
   renameSync(temp, path)
 }
 
