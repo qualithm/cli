@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from "node:fs"
@@ -1012,6 +1013,33 @@ describe("failures", () => {
     const f = fake({ codex: true, chatgpt: true, fail: "codex" })
     const result = await connectAgents(f.host, { dryRun: false })
     expect(result.agents[2]).toMatchObject({ status: "failed", via: "codex-cli" })
+  })
+})
+
+describe.skipIf(process.platform === "win32")("config file modes", () => {
+  const modeOf = (path: string): number => statSync(path).mode & 0o777
+  let umask: number
+
+  beforeEach(() => {
+    umask = process.umask(0o022)
+  })
+
+  afterEach(() => {
+    process.umask(umask)
+  })
+
+  it("creates a config only its owner can read", async () => {
+    const f = fake({ cursor: true })
+    await connectAgents(f.host, { dryRun: false })
+    expect(modeOf(f.file(...CURSOR))).toBe(0o600)
+  })
+
+  it.each([0o600, 0o644, 0o664])("keeps an existing config's mode %o", async (mode) => {
+    const f = fake({ cursor: true })
+    put(f.file(...CURSOR), "{}")
+    chmodSync(f.file(...CURSOR), mode)
+    await connectAgents(f.host, { dryRun: false })
+    expect(modeOf(f.file(...CURSOR))).toBe(mode)
   })
 })
 
