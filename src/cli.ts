@@ -18,6 +18,7 @@ import { type BoardIo, runBoard } from "./commands/boards.ts"
 import { capabilityCommands } from "./commands/capabilities.ts"
 import { type Command, stringOption, type ToolCommand } from "./commands/command.ts"
 import { askingTerminal, confirmDelete, type PersonTerminal } from "./commands/confirm.ts"
+import { runConnect } from "./commands/connect.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
@@ -401,6 +402,15 @@ const SUBPROGRAMS: Readonly<
   whoami: async (args, io) => runAuth("whoami", args, authIo(io)),
   board: async (args, io) => runBoard(args, boardIo(io)),
   deploy: async (args, io) => runBoard(["deploy", ...args], boardIo(io)),
+  connect: async (args, io) =>
+    runConnect(args, {
+      auth: authIo(io),
+      board: boardIo(io),
+      signedIn: async (values) =>
+        pick(io, values, "token", "QUALITHM_API_TOKEN") !== undefined ||
+        loginSource(io, values).present(),
+      app: (values) => appOrigin(apiOrigin(io, values))
+    }),
   agents: async (args, io) =>
     runAgents(args, {
       stdout: io.stdout,

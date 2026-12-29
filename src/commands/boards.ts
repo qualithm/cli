@@ -427,8 +427,13 @@ async function interactive(
   return EXIT_CODES.ok
 }
 
-/** The terminal to ask on, when the CLI has one. */
-function defaultAsk(io: BoardIo): Ask | undefined {
+/**
+ * The terminal to ask on, when the CLI has one.
+ *
+ * @param io - where keys and prompts go
+ * @returns the asker, or `undefined` when nobody is there to answer
+ */
+export function defaultAsk(io: Pick<BoardIo, "stdin" | "stderr">): Ask | undefined {
   if (io.stdin !== undefined || !process.stdin.isTTY) {
     return undefined
   }
