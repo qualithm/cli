@@ -7,28 +7,33 @@ import { cliText } from "./_hub/cli-text.ts"
 import type { AgentHost } from "./agents/connect.ts"
 import { fileLock, LoginSource, NOT_LOGGED_IN, type RefreshLock } from "./auth/login.ts"
 import { type CredentialStore, keychainStore } from "./auth/store.ts"
+import { accountCommands } from "./commands/account.ts"
 import { runAgents } from "./commands/agents.ts"
 import { applyCommands } from "./commands/apply.ts"
 import { type AuthIo, runAuth } from "./commands/auth.ts"
 import { authorityCommands } from "./commands/authorities.ts"
 import { automationCommands } from "./commands/automations.ts"
+import { billingCommands } from "./commands/billing.ts"
 import { type BoardIo, runBoard } from "./commands/boards.ts"
 import { capabilityCommands } from "./commands/capabilities.ts"
-import type { Command, ToolCommand } from "./commands/command.ts"
+import { type Command, stringOption, type ToolCommand } from "./commands/command.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
 import { exportCommands } from "./commands/export.ts"
 import { invoiceCommands } from "./commands/invoices.ts"
+import { inviteCommands, memberCommands } from "./commands/members.ts"
 import { scopeCommands } from "./commands/scopes.ts"
 import { supportCommands } from "./commands/support.ts"
+import { roleCommands, teamCommands, zoneCommands } from "./commands/teams.ts"
 import { tokenCommands } from "./commands/tokens.ts"
 import { runUpgrade } from "./commands/upgrade.ts"
+import { activityCommands, eventCommands, usageCommands } from "./commands/usage.ts"
 import { type CoreIo, runCore } from "./core/command.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "./envelope.ts"
 import { buildMcpServer, callTool, type SessionFactory } from "./mcp.ts"
-import { appOrigin } from "./next.ts"
+import { appOrigin, carryFlags } from "./next.ts"
 import {
   type FetchAPI,
   fileFailureStore,
@@ -69,17 +74,27 @@ export type CliIo = {
 
 /** Every command, in the order help lists them. */
 export const COMMANDS: readonly Command[] = [
+  ...accountCommands,
+  ...activityCommands,
   ...authorityCommands,
   ...automationCommands,
+  ...billingCommands,
   ...capabilityCommands,
   ...credentialCommands,
   ...dashboardCommands,
   ...deviceCommands,
   ...enrollmentCommands,
+  ...eventCommands,
+  ...inviteCommands,
   ...invoiceCommands,
+  ...memberCommands,
+  ...roleCommands,
   ...scopeCommands,
   ...supportCommands,
+  ...teamCommands,
   ...tokenCommands,
+  ...usageCommands,
+  ...zoneCommands,
   ...applyCommands,
   ...exportCommands
 ]
@@ -92,10 +107,16 @@ const RESOURCE_ALIASES: Readonly<Record<string, string>> = {
   dashboards: "dashboard",
   devices: "device",
   enrollments: "enrollment",
+  events: "event",
+  invites: "invite",
   invoices: "invoice",
+  members: "member",
+  roles: "role",
   scopes: "scope",
+  teams: "team",
   tokens: "token",
-  "api-token": "token"
+  "api-token": "token",
+  zones: "zone"
 }
 
 const COMMON_OPTIONS = {
@@ -292,9 +313,21 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   }
   const config = sessionConfig(io, values, `qualithm/${VERSION}`)
   const newSession: SessionFactory = (dryRun) => new Session({ ...config, dryRun })
+  if (command.inTeam === true) {
+    try {
+      input.teamId = await newSession(false).teamId()
+    } catch (error) {
+      return report(io, json, failure(error), () => "")
+    }
+  }
   const result = await callTool(command.tool, newSession, input)
   return report(io, json, result, () => {
-    const text = command.human(result.data, input, appOrigin(config.baseUrl ?? DEFAULT_BASE_URL))
+    const app = appOrigin(config.baseUrl ?? DEFAULT_BASE_URL)
+    // Only what was typed: the environment still holds the rest when the next command runs.
+    const text = carryFlags(command.human(result.data, input, app), {
+      team: stringOption(values, "team"),
+      url: stringOption(values, "url")
+    })
     return "cursor" in command.options
       ? text + missingZones(result.data) + nextPage(result.data)
       : text

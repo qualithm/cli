@@ -76,6 +76,16 @@ export function dash(value: string | null | undefined): string {
 }
 
 /**
+ * A cell for a yes or no.
+ *
+ * @param value - the value
+ * @returns `yes` or `no`
+ */
+export function yesNo(value: boolean): string {
+  return value ? "yes" : "no"
+}
+
+/**
  * A cell for an optional time, as ISO 8601, or `-` when it's missing.
  *
  * @param value - the time, as a `Date` or the API's ISO 8601 string

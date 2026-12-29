@@ -16,7 +16,8 @@ const EXEMPT = [
   /^_hub\//,
   /^eval\//,
   /^release\/(build|notices)\.ts$/,
-  /^tools\/coverage\.ts$/
+  /^tools\/coverage\.ts$/,
+  /^commands\/parity\.ts$/
 ]
 
 /** Python for a board, scripts for the OS, and HTML. */

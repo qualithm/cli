@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs"
 
+import { parse } from "yaml"
+
 import { CliError } from "../envelope.ts"
 import { nextSteps, toRun } from "../next.ts"
 import { fillText, textsOf } from "../text.ts"
@@ -26,6 +28,8 @@ export type ToolCommand = {
   tool: Tool
   /** Flags beyond the common ones. */
   options: Readonly<Record<string, OptionSpec>>
+  /** Whether the tool takes a `teamId`: it is filled with the team every other command acts on. */
+  inTeam?: boolean
   /**
    * Maps flags and positionals to the tool's input; `dryRun` is added for mutating tools.
    *
@@ -130,4 +134,72 @@ export function readFileArg(path: string, what: string): string {
     const reason = error instanceof Error ? error.message : String(error)
     throw new CliError(fillText(texts["read-failed"], { what, reason }), "error")
   }
+}
+
+/**
+ * Reads a JSON or YAML file a flag names. YAML is a superset of JSON, so one parser reads both.
+ *
+ * @param path - the path
+ * @param what - what the file holds, for the error
+ * @returns the parsed document, unchecked
+ * @throws {CliError} when the file can't be read (`error`) or parsed (`usage`)
+ */
+export function readDocumentArg(path: string, what: string): unknown {
+  const text = readFileArg(path, what)
+  try {
+    return parse(text) as unknown
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new CliError(fillText(texts["document-invalid"], { path, reason }))
+  }
+}
+
+/** The paging flags every list takes. */
+export const PAGE_OPTIONS = {
+  cursor: { type: "string" },
+  limit: { type: "string" }
+} as const satisfies Record<string, OptionSpec>
+
+/**
+ * Reads the paging flags.
+ *
+ * @param values - the parsed flags
+ * @returns the tool input they make
+ */
+export function pageArgs(values: ParsedArgs["values"]): { cursor?: string; limit?: number } {
+  const cursor = stringOption(values, "cursor")
+  const limit = intOption(values, "limit")
+  return {
+    ...(cursor === undefined ? {} : { cursor }),
+    ...(limit === undefined ? {} : { limit })
+  }
+}
+
+/**
+ * Reads a required string flag.
+ *
+ * @param values - the parsed flags
+ * @param name - the flag
+ * @returns the value
+ * @throws {CliError} when it's missing
+ */
+export function requireOption(values: ParsedArgs["values"], name: string): string {
+  const value = stringOption(values, name)
+  if (value === undefined) {
+    throw new CliError(fillText(texts["argument-missing"], { argument: `--${name}` }))
+  }
+  return value
+}
+
+/**
+ * Splits a comma-separated value.
+ *
+ * @param raw - the value
+ * @returns its items, trimmed, without empty ones
+ */
+export function commaList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "")
 }

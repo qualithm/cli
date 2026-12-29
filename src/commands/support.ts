@@ -1,4 +1,3 @@
-import { CliError } from "../envelope.ts"
 import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
@@ -17,32 +16,21 @@ import {
   unsubscribeKnownProblem
 } from "../tools/support.ts"
 import {
+  commaList,
   type Command,
-  intOption,
+  PAGE_OPTIONS,
+  pageArgs,
   type ParsedArgs,
+  requireOption,
   requirePositional,
   stringOption
 } from "./command.ts"
 
 const texts = textsOf("messages-commands")
 
-const PAGE_OPTIONS = { cursor: { type: "string" }, limit: { type: "string" } } as const
-
 function listOption(values: ParsedArgs["values"], name: string): string[] | undefined {
-  const raw = stringOption(values, name)
-  const items = raw
-    ?.split(",")
-    .map((item) => item.trim())
-    .filter((item) => item !== "")
-  return items === undefined || items.length === 0 ? undefined : items
-}
-
-function requireOption(values: ParsedArgs["values"], name: string): string {
-  const value = stringOption(values, name)
-  if (value === undefined) {
-    throw new CliError(fillText(texts["argument-missing"], { argument: `--${name}` }))
-  }
-  return value
+  const items = commaList(stringOption(values, name) ?? "")
+  return items.length === 0 ? undefined : items
 }
 
 function ticketSteps(app: string | undefined, id: string): string {
@@ -113,8 +101,7 @@ export const supportCommands: readonly Command[] = [
     options: { status: { type: "string" }, ...PAGE_OPTIONS },
     toInput: ({ values }) => ({
       status: stringOption(values, "status"),
-      cursor: stringOption(values, "cursor"),
-      limit: intOption(values, "limit")
+      ...pageArgs(values)
     }),
     human: (data: unknown): string => {
       const page = data as CursorPage<SupportTicket>
@@ -167,8 +154,7 @@ export const supportCommands: readonly Command[] = [
     toInput: ({ values, positionals }) => ({
       errorCode: positionals[0] === "" ? undefined : positionals[0],
       status: stringOption(values, "status"),
-      cursor: stringOption(values, "cursor"),
-      limit: intOption(values, "limit")
+      ...pageArgs(values)
     }),
     human: (data: unknown, input: Record<string, unknown>): string => {
       const page = data as CursorPage<KnownProblem>

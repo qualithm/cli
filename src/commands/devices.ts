@@ -1,17 +1,29 @@
+import { randomUUID } from "node:crypto"
+
 import type {
+  CapabilityPage,
   Device,
   DeviceCheck,
   DeviceCommand,
+  DeviceCommandPage,
   DevicePage,
   DeviceState,
-  DeviceStatePage
+  DeviceStatePage,
+  QueuedCommand,
+  TelemetryPointPage
 } from "@qualithm/platform"
+import { z } from "zod"
 
 import { CliError } from "../envelope.ts"
 import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
-import { getDeviceCommand } from "../tools/device-commands.ts"
+import {
+  getDeviceCapabilities,
+  getDeviceCommand,
+  listDeviceCommands,
+  sendDeviceCommand
+} from "../tools/device-commands.ts"
 import {
   createDevice,
   deleteDevice,
@@ -19,13 +31,18 @@ import {
   listDevices,
   updateDevice
 } from "../tools/devices.ts"
+import { getTelemetry } from "../tools/observability.ts"
 import type { Decision } from "../tools/receipt.ts"
 import { getTeamDeviceState } from "../tools/teams.ts"
 import { waitForDevice } from "../tools/waits.ts"
+import { capabilitiesTable } from "./capabilities.ts"
 import {
   type Command,
   intOption,
+  PAGE_OPTIONS,
+  pageArgs,
   type ParsedArgs,
+  requireOption,
   requirePositional,
   seeOne,
   stringOption
@@ -128,7 +145,34 @@ export function deviceLink(
   return appLink(app, "scopes", device.scopeId, "devices", device.id, "overview")
 }
 
-/** `qualithm device …`: list, inspect, create, update and delete devices, read their state, wait for one to come online and read a command's outcome. */
+/** What a command carries: the JSON it spells, such as `true` or `21.5`, else the words as typed. */
+function commandValue(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    return raw
+  }
+}
+
+const DAY_MS = 86_400_000
+
+/** A time flag, checked, so a bad one is refused under its own name. */
+function timeOption(values: ParsedArgs["values"], name: string): string | undefined {
+  const value = stringOption(values, name)
+  if (value !== undefined && !z.iso.datetime({ offset: true }).safeParse(value).success) {
+    throw new CliError(fillText(texts["time-invalid"], { flag: `--${name}` }))
+  }
+  return value
+}
+
+/** The readings to ask for: up to now, and from a day before the end, unless the flags say. */
+function readingsRange(values: ParsedArgs["values"]): { from: string; to: string } {
+  const to = timeOption(values, "to") ?? new Date().toISOString()
+  const from = timeOption(values, "from") ?? new Date(Date.parse(to) - DAY_MS).toISOString()
+  return { from, to }
+}
+
+/** `qualithm device …`: list, inspect, create, update and delete devices, read what they report, send them commands and wait for one to come online. */
 export const deviceCommands: readonly Command[] = [
   {
     path: ["device", "list"],
@@ -209,9 +253,132 @@ export const deviceCommands: readonly Command[] = [
         decisionLines(device) +
         nextSteps(
           [texts["open-it"], deviceLink(app, device)],
-          [texts["see-readings"], toRun("device", "state")]
+          [texts["see-reports"], toRun("device", "capabilities", device.id)]
         )
       )
+    }
+  },
+  {
+    path: ["device", "capabilities"],
+    tool: getDeviceCapabilities,
+    options: {},
+    toInput: ({ positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"])
+    }),
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const { items } = data as CapabilityPage
+      const id = String(input.deviceId)
+      const sensor = items.find((c) => c.type === "sensor")
+      const metric = sensor?.config.metric as unknown
+      const control = items.find((c) => c.type !== "sensor")
+      return (
+        capabilitiesTable(items) +
+        nextSteps(
+          [
+            texts["see-readings"],
+            sensor === undefined
+              ? undefined
+              : toRun(
+                  "device",
+                  "readings",
+                  id,
+                  "--metric",
+                  typeof metric === "string" ? metric : sensor.key
+                )
+          ],
+          [
+            texts["control-it"],
+            control === undefined
+              ? undefined
+              : toRun(
+                  "device",
+                  "send",
+                  id,
+                  control.key,
+                  ...(control.type === "trigger" ? [] : ["<value>"])
+                )
+          ]
+        )
+      )
+    }
+  },
+  {
+    path: ["device", "readings"],
+    tool: getTelemetry,
+    options: {
+      metric: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      bucket: { type: "string" },
+      agg: { type: "string" },
+      fill: { type: "boolean" }
+    },
+    toInput: ({ values, positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
+      metric: requireOption(values, "metric"),
+      ...readingsRange(values),
+      bucketSeconds: intOption(values, "bucket"),
+      agg: stringOption(values, "agg"),
+      fillLocf: values.fill === true
+    }),
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const { items } = data as TelemetryPointPage
+      return items.length === 0
+        ? `${fillText(texts["no-readings"], { metric: String(input.metric), from: String(input.from), to: String(input.to) })}\n`
+        : table([
+            ["TIME", String(input.metric).toUpperCase()],
+            ...items.map((point) => [
+              when(point.bucketStartAt),
+              point.value === null ? "-" : String(point.value)
+            ])
+          ])
+    }
+  },
+  {
+    path: ["device", "commands"],
+    tool: listDeviceCommands,
+    options: PAGE_OPTIONS,
+    toInput: ({ values, positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
+      ...pageArgs(values)
+    }),
+    human: (data: unknown): string => {
+      const { items } = data as DeviceCommandPage
+      const [first] = items
+      return (
+        table([
+          ["ID", "TOPIC", "SOURCE", "OUTCOME", "SENT"],
+          ...items.map((c) => [c.id, c.topic, c.source, c.status, when(c.enqueuedAt)])
+        ]) +
+        nextSteps([
+          texts["see-one"],
+          first === undefined ? undefined : toRun("device", "command", first.deviceId, first.id)
+        ])
+      )
+    }
+  },
+  {
+    path: ["device", "send"],
+    tool: sendDeviceCommand,
+    options: { text: { type: "boolean" }, "dedup-key": { type: "string" } },
+    toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
+      const value = positionals[2]
+      return {
+        deviceId: requirePositional(positionals, 0, texts["device-id"]),
+        capability: requirePositional(positionals, 1, texts.capability),
+        ...(value === undefined
+          ? {}
+          : { value: values.text === true ? value : commandValue(value) }),
+        dedupKey: stringOption(values, "dedup-key") ?? randomUUID()
+      }
+    },
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const command = data as QueuedCommand
+      const id = String(input.deviceId)
+      const text = command.duplicate ? texts["command-already-sent"] : texts["command-queued"]
+      return `${fillText(text, { id: command.id, device: id, status: command.status })}\n${nextSteps(
+        [texts["see-outcome"], toRun("device", "command", id, command.id)]
+      )}`
     }
   },
   {

@@ -44,3 +44,35 @@ export function nextSteps(...steps: readonly (readonly [string, string | undefin
   const known = steps.flatMap(([label, value]) => (value === undefined ? [] : [[label, value]]))
   return known.length === 0 ? "" : `\n${table(known)}`
 }
+
+/**
+ * Adds the flags a command was given to the commands its result suggests, so they act on the same
+ * team and API.
+ *
+ * @param text - the result, whose last block holds the suggestions
+ * @param flags - each flag's value; one not given is left out
+ * @returns the result with the flags on every suggested command that doesn't set them
+ */
+export function carryFlags(
+  text: string,
+  flags: Readonly<Record<string, string | undefined>>
+): string {
+  const given = Object.entries(flags).filter(([, value]) => value !== undefined)
+  const start = text.lastIndexOf("\n\n") + 2
+  if (given.length === 0 || start < 2) {
+    return text
+  }
+  const steps = text.slice(start).replace(/^(.+: {2,})(qualithm .+)$/gm, (_line, label, run) => {
+    const missing = given.filter(([flag]) => !String(run).includes(` --${flag} `))
+    return [
+      `${String(label)}${String(run)}`,
+      ...missing.map(([flag, value]) => `--${flag} ${shellWord(value ?? "")}`)
+    ].join(" ")
+  })
+  return text.slice(0, start) + steps
+}
+
+/** A value as a shell takes it back: as it is when plain, else in single quotes. */
+function shellWord(value: string): string {
+  return /^[\w.:/@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`
+}

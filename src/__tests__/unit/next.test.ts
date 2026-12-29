@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { COMMANDS, run } from "../../cli.ts"
-import { appLink, appOrigin, nextSteps, toRun } from "../../next.ts"
+import { appLink, appOrigin, carryFlags, nextSteps, toRun } from "../../next.ts"
 import { capture, DEFAULT_ROUTES, DEVICE } from "./fake-platform.ts"
 
 const COMMANDS_DIR = join(import.meta.dirname, "../../commands")
@@ -27,7 +27,31 @@ describe("nextSteps", () => {
   })
 })
 
+describe("carryFlags", () => {
+  it("adds the flags given to each suggested command that doesn't set them", () => {
+    const text =
+      "one\n\nqualithm in the data\n\nOpen it:  https://x\nSee it:   qualithm team get a\n"
+    expect(carryFlags(text, { team: "t 1", url: undefined })).toBe(
+      text.replace("team get a", "team get a --team 't 1'")
+    )
+    const set = "\n\nSee:  qualithm member list --team t\n"
+    expect(carryFlags(set, { team: "t" })).toBe(set)
+    expect(carryFlags("deleted\n", { team: "t" })).toBe("deleted\n")
+  })
+})
+
 describe("results", () => {
+  it("suggest commands for the team and API that were named, never with the token", async () => {
+    const c = capture()
+    const args = ["device", "get", "dev_1", "--team", "team_1", "--token", "qm_tok_y"]
+    expect(await run([...args, "--url", "https://api.example.com"], c.io)).toBe(0)
+    expect(c.out()).toContain("Open it:              https://app.example.com/scopes/")
+    expect(c.out()).toContain(
+      "qualithm device capabilities dev_1 --team team_1 --url https://api.example.com\n"
+    )
+    expect(c.out()).not.toContain("qm_tok_y")
+  })
+
   it("end a device with its app link and what to run next", async () => {
     const c = capture()
     expect(await run(["device", "get", "dev_1"], c.io)).toBe(0)
@@ -36,8 +60,8 @@ describe("results", () => {
       c
         .out()
         .endsWith(
-          "\n\nOpen it:                  https://app.qualithm.com/scopes/spc_1/devices/dev_1/overview\n" +
-            "See the latest readings:  qualithm device state\n"
+          "\n\nOpen it:              https://app.qualithm.com/scopes/spc_1/devices/dev_1/overview\n" +
+            "See what it reports:  qualithm device capabilities dev_1\n"
         )
     ).toBe(true)
   })
@@ -47,7 +71,7 @@ describe("results", () => {
     const args = ["device", "get", "dev_1", "--url", "http://localhost:3000"]
     expect(await run(args, c.io)).toBe(0)
     expect(c.out()).not.toContain("Open it:")
-    expect(c.out()).toContain("qualithm device state")
+    expect(c.out()).toContain("qualithm device capabilities dev_1")
   })
 
   it("end a list with the command that shows one of it, and an empty one with nothing", async () => {

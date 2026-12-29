@@ -18,9 +18,10 @@ import {
 } from "../auth/oauth.ts"
 import type { CredentialStore } from "../auth/store.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
-import { nextSteps, toRun } from "../next.ts"
+import { carryFlags, nextSteps, toRun } from "../next.ts"
 import type { FetchAPI, Session } from "../platform.ts"
 import { fillText, textsOf } from "../text.ts"
+import { stringOption } from "./command.ts"
 
 const texts = textsOf("messages-commands")
 
@@ -294,7 +295,8 @@ export async function runAuth(
       `${fillText(texts["dry-run-request"], { method: result.action.method, path: result.action.path })}\n`
     )
   } else {
-    io.stdout(human(verb, result.data as Record<string, unknown>))
+    const text = human(verb, result.data as Record<string, unknown>)
+    io.stdout(carryFlags(text, { url: stringOption(values, "url") }))
   }
   return exitCode(result)
 }

@@ -126,7 +126,7 @@ describe("qualithm dashboard share, unshare and list", () => {
     })
     expect(await run(["dashboard", "list"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "ID     NAME  SCOPE  UPDATED\ndsh_1  lab   -      2026-12-02T00:00:00.000Z\n"
+      "ID     NAME  SCOPE  UPDATED\ndsh_1  lab   -      2026-12-02T00:00:00.000Z\n\nSee one:  qualithm dashboard get dsh_1\n"
     )
   })
 })
