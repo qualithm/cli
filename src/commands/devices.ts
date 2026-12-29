@@ -8,6 +8,7 @@ import type {
 } from "@qualithm/platform"
 
 import { CliError } from "../envelope.ts"
+import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import { getDeviceCommand } from "../tools/device-commands.ts"
@@ -26,6 +27,7 @@ import {
   intOption,
   type ParsedArgs,
   requirePositional,
+  seeOne,
   stringOption
 } from "./command.ts"
 
@@ -114,6 +116,18 @@ export function metricsCell(metrics: Readonly<Record<string, number>>): string {
   return pairs.length === 0 ? "-" : pairs.join(" ")
 }
 
+/**
+ * @param app - the app's origin, if the API has one
+ * @param device - the device
+ * @returns the device's page in the app
+ */
+export function deviceLink(
+  app: string | undefined,
+  device: { id: string; scopeId: string }
+): string | undefined {
+  return appLink(app, "scopes", device.scopeId, "devices", device.id, "overview")
+}
+
 /** `qualithm device …`: list, inspect, create, update and delete devices, read their state, wait for one to come online and read a command's outcome. */
 export const deviceCommands: readonly Command[] = [
   {
@@ -126,16 +140,15 @@ export const deviceCommands: readonly Command[] = [
       cursor: stringOption(values, "cursor"),
       limit: intOption(values, "limit")
     }),
-    human: (data: unknown): string =>
-      table([
-        ["ID", "NAME", "SCOPE", "LEVEL"],
-        ...(data as DevicePage).items.map((d) => [
-          d.id,
-          dash(d.name),
-          d.scopeId,
-          levelName(d.level)
-        ])
-      ])
+    human: (data: unknown): string => {
+      const { items } = data as DevicePage
+      return (
+        table([
+          ["ID", "NAME", "SCOPE", "LEVEL"],
+          ...items.map((d) => [d.id, dash(d.name), d.scopeId, levelName(d.level)])
+        ]) + seeOne("device", items)
+      )
+    }
   },
   {
     path: ["device", "state"],
@@ -165,9 +178,12 @@ export const deviceCommands: readonly Command[] = [
       deviceId: requirePositional(positionals, 0, texts["device-id"]),
       timeoutSeconds: intOption(values, "timeout")
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const state = data as DeviceState
-      return `${fillText(texts["device-online"], { id: state.deviceId, time: when(state.lastSeenAt) })}\n`
+      return `${fillText(texts["device-online"], { id: state.deviceId, time: when(state.lastSeenAt) })}\n${nextSteps(
+        [texts["open-it"], deviceLink(app, { id: state.deviceId, scopeId: state.scopeId })],
+        [texts["see-it"], toRun("device", "get", state.deviceId)]
+      )}`
     }
   },
   {
@@ -178,7 +194,7 @@ export const deviceCommands: readonly Command[] = [
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       deviceId: requirePositional(positionals, 0, texts["device-id"])
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const device = data as Device & { decisions?: Decision[] }
       return (
         table([
@@ -190,7 +206,11 @@ export const deviceCommands: readonly Command[] = [
           ["createdAt", when(device.createdAt)]
         ]) +
         levelLines(device) +
-        decisionLines(device)
+        decisionLines(device) +
+        nextSteps(
+          [texts["open-it"], deviceLink(app, device)],
+          [texts["see-readings"], toRun("device", "state")]
+        )
       )
     }
   },
@@ -204,17 +224,19 @@ export const deviceCommands: readonly Command[] = [
     }),
     human: (data: unknown): string => {
       const command = data as DeviceCommand
-      return table([
-        ["id", command.id],
-        ["device", command.deviceId],
-        ["topic", command.topic],
-        ["source", command.source],
-        ["outcome", command.status],
-        ["lastError", dash(command.lastError)],
-        ["enqueuedAt", when(command.enqueuedAt)],
-        ["expiresAt", when(command.expiresAt)],
-        ["settledAt", when(command.settledAt)]
-      ])
+      return (
+        table([
+          ["id", command.id],
+          ["device", command.deviceId],
+          ["topic", command.topic],
+          ["source", command.source],
+          ["outcome", command.status],
+          ["lastError", dash(command.lastError)],
+          ["enqueuedAt", when(command.enqueuedAt)],
+          ["expiresAt", when(command.expiresAt)],
+          ["settledAt", when(command.settledAt)]
+        ]) + nextSteps([texts["see-device"], toRun("device", "get", command.deviceId)])
+      )
     }
   },
   {
@@ -229,9 +251,12 @@ export const deviceCommands: readonly Command[] = [
       }
       return { scopeId }
     },
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const device = data as Device
-      return `${fillText(texts["device-created"], { id: device.id, name: device.name, scope: device.scopeId })}\n`
+      return `${fillText(texts["device-created"], { id: device.id, name: device.name, scope: device.scopeId })}\n${nextSteps(
+        [texts["open-it"], deviceLink(app, device)],
+        [texts["give-key"], toRun("credential", "create", "--device", device.id)]
+      )}`
     }
   },
   {
@@ -258,7 +283,10 @@ export const deviceCommands: readonly Command[] = [
       return input
     },
     human: (_data, input) =>
-      `${fillText(texts["device-updated"], { id: String(input.deviceId) })}\n`
+      `${fillText(texts["device-updated"], { id: String(input.deviceId) })}\n${nextSteps([
+        texts["see-it"],
+        toRun("device", "get", String(input.deviceId))
+      ])}`
   },
   {
     path: ["device", "delete"],

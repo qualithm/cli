@@ -6,6 +6,7 @@ import type {
 } from "@qualithm/platform"
 
 import { CliError } from "../envelope.ts"
+import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import {
@@ -49,6 +50,9 @@ function stepLines(steps: readonly AutomationRunStep[]): string {
   ])}`
 }
 
+const automationLink = (app: string | undefined, id: string): string | undefined =>
+  appLink(app, "automations", id)
+
 /** `qualithm automation …`: run history and outcomes, webhook redelivery, a test against a reading, and the template catalogue. */
 export const automationCommands: readonly Command[] = [
   {
@@ -81,7 +85,7 @@ export const automationCommands: readonly Command[] = [
       automationId: requirePositional(positionals, 0, texts["automation-id"]),
       runId: requirePositional(positionals, 1, texts["run-id"])
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, input: Record<string, unknown>, app?: string): string => {
       const run = data as RunWithDecisions
       return (
         table([
@@ -93,7 +97,11 @@ export const automationCommands: readonly Command[] = [
           ["lastError", dash(run.lastError)]
         ]) +
         stepLines(run.steps) +
-        decisionLines(run, fillText(texts["decided-for-run"], { id: run.id }))
+        decisionLines(run, fillText(texts["decided-for-run"], { id: run.id })) +
+        nextSteps(
+          [texts["open-it"], automationLink(app, String(input.automationId))],
+          [texts["see-runs"], toRun("automation", "runs", String(input.automationId))]
+        )
       )
     }
   },

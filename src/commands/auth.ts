@@ -18,6 +18,7 @@ import {
 } from "../auth/oauth.ts"
 import type { CredentialStore } from "../auth/store.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result, success } from "../envelope.ts"
+import { nextSteps, toRun } from "../next.ts"
 import type { FetchAPI, Session } from "../platform.ts"
 import { fillText, textsOf } from "../text.ts"
 
@@ -249,7 +250,7 @@ function human(verb: string, data: Record<string, unknown>): string {
       ? team
       : fillText(texts["member-in-team"], { email: who.member.email, team })
   return verb === "login"
-    ? `${fillText(texts["logged-in"], { who: line })}\n`
+    ? `${fillText(texts["logged-in"], { who: line })}\n${nextSteps([texts["see-your-devices"], toRun("device", "list")])}`
     : `${fillText(texts.whoami, { who: line, api: who.api, credential: who.credential === "login" ? texts["your-sign-in"] : (who.credential ?? "") })}\n`
 }
 

@@ -2,6 +2,7 @@ import type { CredentialPage, CredentialSecret, IssuedCertificate } from "@quali
 import { z } from "zod"
 
 import { CliError } from "../envelope.ts"
+import { nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import {
@@ -78,7 +79,10 @@ export const credentialCommands: readonly Command[] = [
       const { credential, secret } = data as CredentialSecret
       return (
         `${fillText(texts["credential-created"], { id: credential.id, device: credential.deviceId })}\n` +
-        `${fillText(texts["secret-shown-once"], { secret })}\n`
+        `${fillText(texts["secret-shown-once"], { secret })}\n${nextSteps([
+          texts["wait-for-device"],
+          toRun("device", "wait", credential.deviceId)
+        ])}`
       )
     }
   },
@@ -132,7 +136,10 @@ export const credentialCommands: readonly Command[] = [
       const { credential, secret } = data as CredentialSecret
       return (
         `${fillText(texts["credential-rotated"], { from: dash(credential.rotatedFrom), to: credential.id })}\n` +
-        `${fillText(texts["secret-shown-once"], { secret })}\n`
+        `${fillText(texts["secret-shown-once"], { secret })}\n${nextSteps([
+          texts["see-device"],
+          toRun("device", "get", credential.deviceId)
+        ])}`
       )
     }
   },

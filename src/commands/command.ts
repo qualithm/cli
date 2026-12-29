@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 
 import { CliError } from "../envelope.ts"
+import { nextSteps, toRun } from "../next.ts"
 import { fillText, textsOf } from "../text.ts"
 import type { Tool } from "../tools/tool.ts"
 
@@ -31,8 +32,11 @@ export type ToolCommand = {
    * @throws {CliError} when a required argument is missing or malformed
    */
   toInput: (args: ParsedArgs) => Record<string, unknown>
-  /** Renders a successful payload for a person. */
-  human: (data: unknown, input: Record<string, unknown>) => string
+  /**
+   * Renders a successful payload for a person: the answer, then where to open it and what to run
+   * next. `app` is the app's origin, or `undefined` for an API that has none.
+   */
+  human: (data: unknown, input: Record<string, unknown>, app?: string) => string
 }
 
 /** A verb the CLI recognises only to say where the action lives instead. */
@@ -97,6 +101,18 @@ export function requirePositional(
     throw new CliError(fillText(texts["argument-missing"], { argument: label }))
   }
   return value
+}
+
+/**
+ * The line under a list naming the command that shows one of its items.
+ *
+ * @param resource - the resource, whose `get` verb takes an id
+ * @param items - the listed items; the first one's id is in the command
+ * @returns the line, or nothing for an empty list
+ */
+export function seeOne(resource: string, items: readonly { id: string }[]): string {
+  const [first] = items
+  return first === undefined ? "" : nextSteps([texts["see-one"], toRun(resource, "get", first.id)])
 }
 
 /**

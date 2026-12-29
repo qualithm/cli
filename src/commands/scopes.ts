@@ -1,6 +1,7 @@
 import type { Scope, ScopePage } from "@qualithm/platform"
 
 import { CliError } from "../envelope.ts"
+import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import { createScope, deleteScope, getScope, listScopes, updateScope } from "../tools/scopes.ts"
@@ -9,10 +10,14 @@ import {
   intOption,
   type ParsedArgs,
   requirePositional,
+  seeOne,
   stringOption
 } from "./command.ts"
 
 const texts = textsOf("messages-commands")
+
+const scopeLink = (app: string | undefined, id: string): string | undefined =>
+  appLink(app, "scopes", id, "overview")
 
 /** `qualithm scope …`: list, inspect, create, rename and delete scopes. */
 export const scopeCommands: readonly Command[] = [
@@ -32,17 +37,15 @@ export const scopeCommands: readonly Command[] = [
       cursor: stringOption(values, "cursor"),
       limit: intOption(values, "limit")
     }),
-    human: (data: unknown): string =>
-      table([
-        ["ID", "NAME", "ZONE", "PARENT", "DEVICES"],
-        ...(data as ScopePage).items.map((s) => [
-          s.id,
-          s.name,
-          s.zone,
-          dash(s.parentId),
-          String(s.deviceTotal ?? 0)
-        ])
-      ])
+    human: (data: unknown): string => {
+      const { items } = data as ScopePage
+      return (
+        table([
+          ["ID", "NAME", "ZONE", "PARENT", "DEVICES"],
+          ...items.map((s) => [s.id, s.name, s.zone, dash(s.parentId), String(s.deviceTotal ?? 0)])
+        ]) + seeOne("scope", items)
+      )
+    }
   },
   {
     path: ["scope", "get"],
@@ -52,16 +55,22 @@ export const scopeCommands: readonly Command[] = [
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       scopeId: requirePositional(positionals, 0, texts["scope-id"])
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const scope = data as Scope
-      return table([
-        ["id", scope.id],
-        ["name", scope.name],
-        ["zone", scope.zone],
-        ["parentId", dash(scope.parentId)],
-        ["deviceTotal", String(scope.deviceTotal ?? 0)],
-        ["createdAt", when(scope.createdAt)]
-      ])
+      return (
+        table([
+          ["id", scope.id],
+          ["name", scope.name],
+          ["zone", scope.zone],
+          ["parentId", dash(scope.parentId)],
+          ["deviceTotal", String(scope.deviceTotal ?? 0)],
+          ["createdAt", when(scope.createdAt)]
+        ]) +
+        nextSteps(
+          [texts["open-it"], scopeLink(app, scope.id)],
+          [texts["see-devices"], toRun("device", "list", "--scope", scope.id)]
+        )
+      )
     }
   },
   {
@@ -81,9 +90,12 @@ export const scopeCommands: readonly Command[] = [
       }
       return { name, zone, parentId }
     },
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const scope = data as Scope
-      return `${fillText(texts["scope-created"], { id: scope.id, name: scope.name, zone: scope.zone })}\n`
+      return `${fillText(texts["scope-created"], { id: scope.id, name: scope.name, zone: scope.zone })}\n${nextSteps(
+        [texts["open-it"], scopeLink(app, scope.id)],
+        [texts["add-board"], toRun("enrollment", "create", "--scope", scope.id)]
+      )}`
     }
   },
   {
@@ -99,8 +111,11 @@ export const scopeCommands: readonly Command[] = [
       }
       return { scopeId, name }
     },
-    human: (_data, input) =>
-      `${fillText(texts["scope-renamed"], { id: String(input.scopeId), name: String(input.name) })}\n`
+    human: (_data: unknown, input: Record<string, unknown>, app?: string): string =>
+      `${fillText(texts["scope-renamed"], { id: String(input.scopeId), name: String(input.name) })}\n${nextSteps(
+        [texts["open-it"], scopeLink(app, String(input.scopeId))],
+        [texts["see-it"], toRun("scope", "get", String(input.scopeId))]
+      )}`
   },
   {
     path: ["scope", "delete"],

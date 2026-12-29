@@ -69,7 +69,9 @@ describe("qualithm dashboard embed", () => {
   it("plans the change on a dry run", async () => {
     const c = cli(patched([]))
     expect(await run(["dashboard", "embed", "dsh_1", "--clear", "--dry-run"], c.io)).toBe(0)
-    expect(c.out()).toBe(`dry-run: would PATCH ${SHARE_PATH}\n  body: {"embedOrigins":[]}\n`)
+    expect(c.out()).toBe(
+      `Nothing was changed. This would:\n\n  PATCH ${SHARE_PATH}\n  body: {"embedOrigins":[]}\n`
+    )
   })
 
   it("shows the platform's refusal below the plan that includes embedding", async () => {

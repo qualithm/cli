@@ -28,6 +28,7 @@ import { runUpgrade } from "./commands/upgrade.ts"
 import { type CoreIo, runCore } from "./core/command.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "./envelope.ts"
 import { buildMcpServer, callTool, type SessionFactory } from "./mcp.ts"
+import { appOrigin } from "./next.ts"
 import {
   type FetchAPI,
   fileFailureStore,
@@ -106,7 +107,45 @@ const COMMON_OPTIONS = {
   help: { type: "boolean", short: "h" }
 } as const satisfies ParseArgsOptionsConfig
 
+/** What `qualithm` on its own prints: the common tasks, on one screen. */
+export const START = fillText(cliText.help.texts.start, {})
+
+/** Every command, as `qualithm help all` prints it. */
 export const USAGE = fillText(cliText.help.texts.qualithm, {})
+
+/** What an export leaves out. */
+const EXPORT_NOTES = fillText(cliText.help.texts.export, {})
+
+// The full help's paragraphs, after its title and how to call it. A test holds the order.
+const [, , FLAGS = "", VERBS = "", EXAMPLES = ""] = USAGE.trimEnd().split("\n\n")
+
+/**
+ * The full help's lines about one resource: its verbs, and the examples that use it.
+ *
+ * @param resource - the resource's own name, such as `device`
+ * @returns the lines, with the flags every verb takes
+ */
+function resourceHelp(resource: string): string {
+  const command = "qualithm "
+  const verbs: string[] = []
+  let inside = false
+  for (const line of VERBS.split("\n").slice(1)) {
+    const name = /^ {2}(\S+)/.exec(line)?.[1]
+    inside = name === undefined ? inside : name === resource
+    if (inside) {
+      // A continuation line moves along with the verbs above it.
+      verbs.push(`  ${name === undefined ? " ".repeat(command.length) : command}${line.slice(2)}`)
+    }
+  }
+  const [heading = "", ...every] = EXAMPLES.split("\n")
+  const examples = every.filter((line) => line.startsWith(`  ${command}${resource} `))
+  return `${[
+    verbs.join("\n"),
+    FLAGS,
+    ...(examples.length === 0 ? [] : [[heading, ...examples].join("\n")]),
+    ...(resource === "export" ? [EXPORT_NOTES.trimEnd()] : [])
+  ].join("\n\n")}\n`
+}
 
 function findCommand(resource: string, verb: string): Command | undefined {
   const name = RESOURCE_ALIASES[resource] ?? resource
@@ -239,7 +278,7 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   }
   const json = values.json === true
   if (values.help === true) {
-    io.stdout(USAGE)
+    io.stdout(resourceHelp(command.path[0]))
     return EXIT_CODES.ok
   }
   let input: Record<string, unknown>
@@ -255,7 +294,7 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   const newSession: SessionFactory = (dryRun) => new Session({ ...config, dryRun })
   const result = await callTool(command.tool, newSession, input)
   return report(io, json, result, () => {
-    const text = command.human(result.data, input)
+    const text = command.human(result.data, input, appOrigin(config.baseUrl ?? DEFAULT_BASE_URL))
     return "cursor" in command.options
       ? text + missingZones(result.data) + nextPage(result.data)
       : text
@@ -323,6 +362,33 @@ const SUBPROGRAMS: Readonly<
     })
 }
 
+function unknownCommand(command: string, help: string, io: CliIo): number {
+  io.stderr(`qualithm: ${fillText(texts["unknown-command"], { command })}\n\n${help}`)
+  return EXIT_CODES.usage
+}
+
+/** `qualithm help [command]`: the common tasks, `all` the commands, or one command's own help. */
+async function runHelp(topic: string | undefined, io: CliIo): Promise<number> {
+  if (topic === undefined || topic === "help") {
+    io.stdout(START)
+    return EXIT_CODES.ok
+  }
+  if (topic === "all" || topic === "mcp") {
+    io.stdout(USAGE)
+    return EXIT_CODES.ok
+  }
+  const subprogram = SUBPROGRAMS[topic]
+  if (subprogram !== undefined) {
+    return subprogram(["--help"], io)
+  }
+  const resource = RESOURCE_ALIASES[topic] ?? topic
+  if (!COMMANDS.some((c) => c.path[0] === resource)) {
+    return unknownCommand(topic, START, io)
+  }
+  io.stdout(resourceHelp(resource))
+  return EXIT_CODES.ok
+}
+
 /**
  * Runs one CLI invocation. Never throws: every failure becomes an exit code and a message.
  *
@@ -334,13 +400,13 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const [first, second, ...rest] = argv
   switch (first) {
     case undefined:
-      io.stderr(USAGE)
+      io.stderr(START)
       return EXIT_CODES.usage
     case "-h":
     case "--help":
+      return runHelp(undefined, io)
     case "help":
-      io.stdout(USAGE)
-      return EXIT_CODES.ok
+      return runHelp(second, io)
     case "version":
     case "--version":
     case "-v":
@@ -358,21 +424,20 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   if (single !== undefined) {
     return runToolCommand(single, argv.slice(1), io)
   }
-  if (second === undefined || second === "-h" || second === "--help" || second === "help") {
-    const known = COMMANDS.some((c) => c.path[0] === (RESOURCE_ALIASES[first] ?? first))
-    if (!known) {
-      io.stderr(`qualithm: ${fillText(texts["unknown-command"], { command: first })}\n\n${USAGE}`)
-      return EXIT_CODES.usage
-    }
-    ;(second === undefined ? io.stderr : io.stdout)(USAGE)
-    return second === undefined ? EXIT_CODES.usage : EXIT_CODES.ok
+  const resource = RESOURCE_ALIASES[first] ?? first
+  if (!COMMANDS.some((c) => c.path[0] === resource)) {
+    return unknownCommand(second === undefined ? first : `${first} ${second}`, START, io)
+  }
+  if (second === undefined) {
+    io.stderr(resourceHelp(resource))
+    return EXIT_CODES.usage
+  }
+  if (second === "-h" || second === "--help" || second === "help") {
+    return runHelp(first, io)
   }
   const command = findCommand(first, second)
   if (command === undefined) {
-    io.stderr(
-      `qualithm: ${fillText(texts["unknown-command"], { command: `${first} ${second}` })}\n\n${USAGE}`
-    )
-    return EXIT_CODES.usage
+    return unknownCommand(`${first} ${second}`, resourceHelp(resource), io)
   }
   if ("refuse" in command) {
     io.stderr(`qualithm: ${command.refuse}\n`)

@@ -13,7 +13,9 @@ describe("device", () => {
   it("lists devices, optionally one scope's", async () => {
     const c = capture()
     expect(await run(["devices", "ls"], c.io)).toBe(0)
-    expect(c.out()).toMatch(/^ID\s+NAME\s+SCOPE\s+LEVEL\ndev_1\s+sensor\s+spc_1\s+-\n$/)
+    expect(c.out()).toMatch(
+      /^ID\s+NAME\s+SCOPE\s+LEVEL\ndev_1\s+sensor\s+spc_1\s+-\n\nSee one: {2}qualithm device get dev_1\n$/
+    )
     expect(c.requests.at(-1)?.path).toBe("/v1/teams/team_1/devices")
     const one = capture()
     expect(await run(["device", "list", "--scope", "spc_1", "--limit", "5"], one.io)).toBe(0)
@@ -230,7 +232,9 @@ describe("device", () => {
   it("creates a device in a scope", async () => {
     const c = capture()
     expect(await run(["device", "new", "--scope", "spc_1"], c.io)).toBe(0)
-    expect(c.out()).toBe("device dev_1 (sensor) created in scope spc_1\n")
+    expect(c.out()).toBe(
+      "device dev_1 (sensor) created in scope spc_1\n\nOpen it:        https://app.qualithm.com/scopes/spc_1/devices/dev_1/overview\nGive it a key:  qualithm credential create --device dev_1\n"
+    )
   })
 
   it("requires a scope to create", async () => {
@@ -243,7 +247,7 @@ describe("device", () => {
     const c = capture()
     const args = ["device", "patch", "dev_1", "--name", "probe", "--scope", "spc_2", "--park"]
     expect(await run(args, c.io)).toBe(0)
-    expect(c.out()).toBe("device dev_1 updated\n")
+    expect(c.out()).toBe("device dev_1 updated\n\nSee it:  qualithm device get dev_1\n")
     expect(c.requests.at(-1)).toMatchObject({
       method: "PATCH",
       body: { name: "probe", scopeId: "spc_2", parked: true }
@@ -283,7 +287,9 @@ describe("device", () => {
     expect(c.out()).toBe("device dev_1 deleted\n")
     const dry = capture()
     expect(await run(["device", "delete", "dev_1", "--dry-run"], dry.io)).toBe(0)
-    expect(dry.out()).toBe("dry-run: would DELETE /v1/teams/team_1/devices/dev_1\n")
+    expect(dry.out()).toBe(
+      "Nothing was changed. This would:\n\n  DELETE /v1/teams/team_1/devices/dev_1\n"
+    )
   })
 })
 
@@ -292,7 +298,7 @@ describe("scope", () => {
     const c = capture()
     expect(await run(["scopes", "ls", "--zone", "de-fra-a"], c.io)).toBe(0)
     expect(c.out()).toMatch(
-      /^ID\s+NAME\s+ZONE\s+PARENT\s+DEVICES\nspc_1\s+lab\s+de-fra-a\s+-\s+1\n$/
+      /^ID\s+NAME\s+ZONE\s+PARENT\s+DEVICES\nspc_1\s+lab\s+de-fra-a\s+-\s+1\n\nSee one: {2}qualithm scope get spc_1\n$/
     )
     const children = capture()
     expect(await run(["scope", "list", "--parent", "spc_1"], children.io)).toBe(0)
@@ -317,7 +323,9 @@ describe("scope", () => {
   it("creates a scope in a zone or under a parent", async () => {
     const c = capture()
     expect(await run(["scope", "new", "--name", "lab", "--zone", "de-fra-a"], c.io)).toBe(0)
-    expect(c.out()).toBe("scope spc_1 (lab) created in zone de-fra-a\n")
+    expect(c.out()).toBe(
+      "scope spc_1 (lab) created in zone de-fra-a\n\nOpen it:            https://app.qualithm.com/scopes/spc_1/overview\nAdd a board to it:  qualithm enrollment create --scope spc_1\n"
+    )
     expect(c.requests.at(-1)?.body).toEqual({ name: "lab", zone: "de-fra-a" })
     const child = capture()
     expect(await run(["scope", "new", "--name", "bench", "--parent", "spc_1"], child.io)).toBe(0)
@@ -345,7 +353,9 @@ describe("scope", () => {
   it("renames a scope", async () => {
     const c = capture()
     expect(await run(["scope", "patch", "spc_1", "--name", "bench"], c.io)).toBe(0)
-    expect(c.out()).toBe("scope spc_1 renamed to bench\n")
+    expect(c.out()).toBe(
+      "scope spc_1 renamed to bench\n\nOpen it:  https://app.qualithm.com/scopes/spc_1/overview\nSee it:   qualithm scope get spc_1\n"
+    )
     const missing = capture()
     expect(await run(["scope", "update", "spc_1"], missing.io)).toBe(2)
     expect(missing.err()).toBe("qualithm: --name is required\n")
