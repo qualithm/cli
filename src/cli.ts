@@ -17,6 +17,7 @@ import { billingCommands } from "./commands/billing.ts"
 import { type BoardIo, runBoard } from "./commands/boards.ts"
 import { capabilityCommands } from "./commands/capabilities.ts"
 import { type Command, stringOption, type ToolCommand } from "./commands/command.ts"
+import { askingTerminal, confirmDelete, type PersonTerminal } from "./commands/confirm.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
@@ -56,6 +57,8 @@ export type CliIo = {
   env?: Readonly<Record<string, string | undefined>>
   /** The `fetch` platform calls go through; defaults to the global one. */
   fetch?: FetchAPI
+  /** The terminal a person may be at, to ask before a delete; without it, none asks. @internal */
+  terminal?: PersonTerminal
   /** Serves `qualithm mcp`; defaults to stdio. */
   serveMcp?: (server: ReturnType<typeof buildMcpServer>) => Promise<void>
   /** What `qualithm board` talks to; defaults to the user's core and terminal. @internal */
@@ -125,6 +128,7 @@ const COMMON_OPTIONS = {
   team: { type: "string" },
   json: { type: "boolean" },
   "dry-run": { type: "boolean" },
+  yes: { type: "boolean" },
   help: { type: "boolean", short: "h" }
 } as const satisfies ParseArgsOptionsConfig
 
@@ -316,6 +320,23 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   if (command.inTeam === true) {
     try {
       input.teamId = await newSession(false).teamId()
+    } catch (error) {
+      return report(io, json, failure(error), () => "")
+    }
+  }
+  const terminal = askingTerminal({
+    env: io.env ?? process.env,
+    values,
+    ...(io.terminal === undefined ? {} : { terminal: io.terminal })
+  })
+  if (command.deletes !== undefined && terminal !== undefined) {
+    try {
+      const { dryRun: _dryRun, ...which } = input
+      const found = await callTool(command.deletes.look, newSession, which)
+      if (!found.ok) {
+        return report(io, json, found, () => "")
+      }
+      await confirmDelete(terminal, io.stderr, command.deletes, found.data)
     } catch (error) {
       return report(io, json, failure(error), () => "")
     }

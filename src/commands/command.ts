@@ -28,6 +28,8 @@ export type ToolCommand = {
   tool: Tool
   /** Flags beyond the common ones. */
   options: Readonly<Record<string, OptionSpec>>
+  /** For a delete: what reads the thing first, and what a person is told goes with it. */
+  deletes?: { look: Tool; warning: (name: string) => string }
   /** Whether the tool takes a `teamId`: it is filled with the team every other command acts on. */
   inTeam?: boolean
   /**

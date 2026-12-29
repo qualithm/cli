@@ -72,6 +72,10 @@ export const teamCommands: readonly Command[] = [
     path: ["team", "delete"],
     aliases: ["rm"],
     tool: deleteTeam,
+    deletes: {
+      look: getTeam,
+      warning: (name) => fillText(texts["delete-team"], { name })
+    },
     options: {},
     toInput: ({ positionals }) => ({
       teamId: requirePositional(positionals, 0, texts["team-id"])

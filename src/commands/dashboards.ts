@@ -163,6 +163,10 @@ export const dashboardCommands: readonly Command[] = [
     path: ["dashboard", "delete"],
     aliases: ["rm"],
     tool: deleteDashboard,
+    deletes: {
+      look: getDashboard,
+      warning: (name) => fillText(texts["delete-dashboard"], { name })
+    },
     options: {},
     toInput: dashboardInput,
     human: (_data, input) =>

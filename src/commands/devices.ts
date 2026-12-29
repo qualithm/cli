@@ -459,6 +459,10 @@ export const deviceCommands: readonly Command[] = [
     path: ["device", "delete"],
     aliases: ["rm"],
     tool: deleteDevice,
+    deletes: {
+      look: getDevice,
+      warning: (name) => fillText(texts["delete-device"], { name })
+    },
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       deviceId: requirePositional(positionals, 0, texts["device-id"])

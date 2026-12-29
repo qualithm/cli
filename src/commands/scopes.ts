@@ -121,6 +121,10 @@ export const scopeCommands: readonly Command[] = [
     path: ["scope", "delete"],
     aliases: ["rm"],
     tool: deleteScope,
+    deletes: {
+      look: getScope,
+      warning: (name) => fillText(texts["delete-scope"], { name })
+    },
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       scopeId: requirePositional(positionals, 0, texts["scope-id"])

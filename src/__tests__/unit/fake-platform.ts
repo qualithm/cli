@@ -1,5 +1,8 @@
+import { EventEmitter } from "node:events"
+
 import type { CredentialStore, StoredLogin } from "../../auth/store.ts"
 import type { CliIo } from "../../cli.ts"
+import type { Terminal } from "../../commands/ask.ts"
 import { type FetchAPI, RecentFailures } from "../../platform.ts"
 
 /** One request the fake platform received. */
@@ -281,5 +284,41 @@ export function memoryStore(
       entries.delete(origin)
       return Promise.resolve()
     }
+  }
+}
+
+/**
+ * A terminal that types `keys` once a question is asked, recording what is shown.
+ *
+ * @param keys - what each read gets
+ * @returns the terminal, with what it showed
+ */
+export function typingTerminal(keys: string[]): Terminal & { shown: () => string; raw: boolean[] } {
+  let shown = ""
+  const raw: boolean[] = []
+  const input = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    setRawMode: (mode: boolean) => {
+      raw.push(mode)
+      return input
+    },
+    resume: () => {
+      setTimeout(() => {
+        const next = keys.shift()
+        if (next !== undefined) {
+          input.emit("data", Buffer.from(next))
+        }
+      }, 0)
+      return input
+    },
+    pause: () => input
+  })
+  return {
+    input: input as unknown as Terminal["input"],
+    output: (text) => {
+      shown += text
+    },
+    shown: () => shown,
+    raw
   }
 }

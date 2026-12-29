@@ -222,6 +222,10 @@ export const automationCommands: readonly Command[] = [
     path: ["automation", "delete"],
     aliases: ["rm"],
     tool: deleteAutomation,
+    deletes: {
+      look: getAutomation,
+      warning: (name) => fillText(texts["delete-automation"], { name })
+    },
     options: {},
     toInput: automationInput,
     human: (_data, input) =>
