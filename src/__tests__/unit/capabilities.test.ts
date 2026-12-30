@@ -82,7 +82,7 @@ describe("qualithm capability update", () => {
     const c = capture({}, ROUTES)
     expect(await run(["capability", "update", "cap_1", "--tags", "lab", "--dry-run"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      'dry-run: would PATCH /v1/teams/team_1/capabilities/cap_1\n  body: {"tags":["lab"]}\n'
+      'Nothing was changed. This would:\n\n  PATCH /v1/teams/team_1/capabilities/cap_1\n  body: {"tags":["lab"]}\n'
     )
     expect(c.requests.some((r) => r.method === "PATCH")).toBe(false)
   })

@@ -303,7 +303,8 @@ function inputFor(
   return input
 }
 
-const TOOL_NAMES: Readonly<Record<string, string | undefined>> = {
+/** The tool each `qualithm board` verb runs, and `qualithm deploy`. */
+export const BOARD_TOOLS: Readonly<Record<string, string | undefined>> = {
   deploy: "deploy_project",
   list: "list_boards",
   flash: "flash_board",
@@ -533,7 +534,7 @@ export async function runBoard(args: readonly string[], io: BoardIo): Promise<nu
     io.stdout(BOARD_USAGE)
     return EXIT_CODES.ok
   }
-  const name = verb === undefined ? undefined : TOOL_NAMES[verb]
+  const name = verb === undefined ? undefined : BOARD_TOOLS[verb]
   if (verb === undefined || name === undefined) {
     const what =
       verb === undefined ? texts["verb-missing"] : fillText(texts["verb-unknown"], { verb })

@@ -366,7 +366,7 @@ describe("qualithm automation redeliver", () => {
     ).toBe(0)
 
     expect(c.out()).toContain(
-      "dry-run: would POST /v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries"
+      "Nothing was changed. This would:\n\n  POST /v1/teams/team_1/automations/auto_1/runs/run_3/webhook-deliveries"
     )
     expect(c.requests.some((r) => r.method === "POST")).toBe(false)
   })

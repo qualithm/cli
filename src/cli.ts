@@ -7,27 +7,34 @@ import { cliText } from "./_hub/cli-text.ts"
 import type { AgentHost } from "./agents/connect.ts"
 import { fileLock, LoginSource, NOT_LOGGED_IN, type RefreshLock } from "./auth/login.ts"
 import { type CredentialStore, keychainStore } from "./auth/store.ts"
+import { accountCommands } from "./commands/account.ts"
 import { runAgents } from "./commands/agents.ts"
 import { applyCommands } from "./commands/apply.ts"
 import { type AuthIo, runAuth } from "./commands/auth.ts"
 import { authorityCommands } from "./commands/authorities.ts"
 import { automationCommands } from "./commands/automations.ts"
+import { billingCommands } from "./commands/billing.ts"
 import { type BoardIo, runBoard } from "./commands/boards.ts"
 import { capabilityCommands } from "./commands/capabilities.ts"
-import type { Command, ToolCommand } from "./commands/command.ts"
+import { type Command, stringOption, type ToolCommand } from "./commands/command.ts"
+import { askingTerminal, confirmDelete, type PersonTerminal } from "./commands/confirm.ts"
 import { credentialCommands } from "./commands/credentials.ts"
 import { dashboardCommands } from "./commands/dashboards.ts"
 import { deviceCommands } from "./commands/devices.ts"
 import { enrollmentCommands } from "./commands/enrollments.ts"
 import { exportCommands } from "./commands/export.ts"
 import { invoiceCommands } from "./commands/invoices.ts"
+import { inviteCommands, memberCommands } from "./commands/members.ts"
 import { scopeCommands } from "./commands/scopes.ts"
 import { supportCommands } from "./commands/support.ts"
+import { roleCommands, teamCommands, zoneCommands } from "./commands/teams.ts"
 import { tokenCommands } from "./commands/tokens.ts"
 import { runUpgrade } from "./commands/upgrade.ts"
+import { activityCommands, eventCommands, usageCommands } from "./commands/usage.ts"
 import { type CoreIo, runCore } from "./core/command.ts"
 import { CliError, EXIT_CODES, exitCode, failure, type Result } from "./envelope.ts"
 import { buildMcpServer, callTool, type SessionFactory } from "./mcp.ts"
+import { appOrigin, carryFlags } from "./next.ts"
 import {
   type FetchAPI,
   fileFailureStore,
@@ -50,6 +57,8 @@ export type CliIo = {
   env?: Readonly<Record<string, string | undefined>>
   /** The `fetch` platform calls go through; defaults to the global one. */
   fetch?: FetchAPI
+  /** The terminal a person may be at, to ask before a delete; without it, none asks. @internal */
+  terminal?: PersonTerminal
   /** Serves `qualithm mcp`; defaults to stdio. */
   serveMcp?: (server: ReturnType<typeof buildMcpServer>) => Promise<void>
   /** What `qualithm board` talks to; defaults to the user's core and terminal. @internal */
@@ -68,17 +77,27 @@ export type CliIo = {
 
 /** Every command, in the order help lists them. */
 export const COMMANDS: readonly Command[] = [
+  ...accountCommands,
+  ...activityCommands,
   ...authorityCommands,
   ...automationCommands,
+  ...billingCommands,
   ...capabilityCommands,
   ...credentialCommands,
   ...dashboardCommands,
   ...deviceCommands,
   ...enrollmentCommands,
+  ...eventCommands,
+  ...inviteCommands,
   ...invoiceCommands,
+  ...memberCommands,
+  ...roleCommands,
   ...scopeCommands,
   ...supportCommands,
+  ...teamCommands,
   ...tokenCommands,
+  ...usageCommands,
+  ...zoneCommands,
   ...applyCommands,
   ...exportCommands
 ]
@@ -91,10 +110,16 @@ const RESOURCE_ALIASES: Readonly<Record<string, string>> = {
   dashboards: "dashboard",
   devices: "device",
   enrollments: "enrollment",
+  events: "event",
+  invites: "invite",
   invoices: "invoice",
+  members: "member",
+  roles: "role",
   scopes: "scope",
+  teams: "team",
   tokens: "token",
-  "api-token": "token"
+  "api-token": "token",
+  zones: "zone"
 }
 
 const COMMON_OPTIONS = {
@@ -103,10 +128,49 @@ const COMMON_OPTIONS = {
   team: { type: "string" },
   json: { type: "boolean" },
   "dry-run": { type: "boolean" },
+  yes: { type: "boolean" },
   help: { type: "boolean", short: "h" }
 } as const satisfies ParseArgsOptionsConfig
 
+/** What `qualithm` on its own prints: the common tasks, on one screen. */
+export const START = fillText(cliText.help.texts.start, {})
+
+/** Every command, as `qualithm help all` prints it. */
 export const USAGE = fillText(cliText.help.texts.qualithm, {})
+
+/** What an export leaves out. */
+const EXPORT_NOTES = fillText(cliText.help.texts.export, {})
+
+// The full help's paragraphs, after its title and how to call it. A test holds the order.
+const [, , FLAGS = "", VERBS = "", EXAMPLES = ""] = USAGE.trimEnd().split("\n\n")
+
+/**
+ * The full help's lines about one resource: its verbs, and the examples that use it.
+ *
+ * @param resource - the resource's own name, such as `device`
+ * @returns the lines, with the flags every verb takes
+ */
+function resourceHelp(resource: string): string {
+  const command = "qualithm "
+  const verbs: string[] = []
+  let inside = false
+  for (const line of VERBS.split("\n").slice(1)) {
+    const name = /^ {2}(\S+)/.exec(line)?.[1]
+    inside = name === undefined ? inside : name === resource
+    if (inside) {
+      // A continuation line moves along with the verbs above it.
+      verbs.push(`  ${name === undefined ? " ".repeat(command.length) : command}${line.slice(2)}`)
+    }
+  }
+  const [heading = "", ...every] = EXAMPLES.split("\n")
+  const examples = every.filter((line) => line.startsWith(`  ${command}${resource} `))
+  return `${[
+    verbs.join("\n"),
+    FLAGS,
+    ...(examples.length === 0 ? [] : [[heading, ...examples].join("\n")]),
+    ...(resource === "export" ? [EXPORT_NOTES.trimEnd()] : [])
+  ].join("\n\n")}\n`
+}
 
 function findCommand(resource: string, verb: string): Command | undefined {
   const name = RESOURCE_ALIASES[resource] ?? resource
@@ -239,7 +303,7 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   }
   const json = values.json === true
   if (values.help === true) {
-    io.stdout(USAGE)
+    io.stdout(resourceHelp(command.path[0]))
     return EXIT_CODES.ok
   }
   let input: Record<string, unknown>
@@ -253,9 +317,38 @@ async function runToolCommand(command: ToolCommand, args: string[], io: CliIo): 
   }
   const config = sessionConfig(io, values, `qualithm/${VERSION}`)
   const newSession: SessionFactory = (dryRun) => new Session({ ...config, dryRun })
+  if (command.inTeam === true) {
+    try {
+      input.teamId = await newSession(false).teamId()
+    } catch (error) {
+      return report(io, json, failure(error), () => "")
+    }
+  }
+  const terminal = askingTerminal({
+    env: io.env ?? process.env,
+    values,
+    ...(io.terminal === undefined ? {} : { terminal: io.terminal })
+  })
+  if (command.deletes !== undefined && terminal !== undefined) {
+    try {
+      const { dryRun: _dryRun, ...which } = input
+      const found = await callTool(command.deletes.look, newSession, which)
+      if (!found.ok) {
+        return report(io, json, found, () => "")
+      }
+      await confirmDelete(terminal, io.stderr, command.deletes, found.data)
+    } catch (error) {
+      return report(io, json, failure(error), () => "")
+    }
+  }
   const result = await callTool(command.tool, newSession, input)
   return report(io, json, result, () => {
-    const text = command.human(result.data, input)
+    const app = appOrigin(config.baseUrl ?? DEFAULT_BASE_URL)
+    // Only what was typed: the environment still holds the rest when the next command runs.
+    const text = carryFlags(command.human(result.data, input, app), {
+      team: stringOption(values, "team"),
+      url: stringOption(values, "url")
+    })
     return "cursor" in command.options
       ? text + missingZones(result.data) + nextPage(result.data)
       : text
@@ -323,6 +416,33 @@ const SUBPROGRAMS: Readonly<
     })
 }
 
+function unknownCommand(command: string, help: string, io: CliIo): number {
+  io.stderr(`qualithm: ${fillText(texts["unknown-command"], { command })}\n\n${help}`)
+  return EXIT_CODES.usage
+}
+
+/** `qualithm help [command]`: the common tasks, `all` the commands, or one command's own help. */
+async function runHelp(topic: string | undefined, io: CliIo): Promise<number> {
+  if (topic === undefined || topic === "help") {
+    io.stdout(START)
+    return EXIT_CODES.ok
+  }
+  if (topic === "all" || topic === "mcp") {
+    io.stdout(USAGE)
+    return EXIT_CODES.ok
+  }
+  const subprogram = SUBPROGRAMS[topic]
+  if (subprogram !== undefined) {
+    return subprogram(["--help"], io)
+  }
+  const resource = RESOURCE_ALIASES[topic] ?? topic
+  if (!COMMANDS.some((c) => c.path[0] === resource)) {
+    return unknownCommand(topic, START, io)
+  }
+  io.stdout(resourceHelp(resource))
+  return EXIT_CODES.ok
+}
+
 /**
  * Runs one CLI invocation. Never throws: every failure becomes an exit code and a message.
  *
@@ -334,13 +454,13 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const [first, second, ...rest] = argv
   switch (first) {
     case undefined:
-      io.stderr(USAGE)
+      io.stderr(START)
       return EXIT_CODES.usage
     case "-h":
     case "--help":
+      return runHelp(undefined, io)
     case "help":
-      io.stdout(USAGE)
-      return EXIT_CODES.ok
+      return runHelp(second, io)
     case "version":
     case "--version":
     case "-v":
@@ -358,21 +478,20 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   if (single !== undefined) {
     return runToolCommand(single, argv.slice(1), io)
   }
-  if (second === undefined || second === "-h" || second === "--help" || second === "help") {
-    const known = COMMANDS.some((c) => c.path[0] === (RESOURCE_ALIASES[first] ?? first))
-    if (!known) {
-      io.stderr(`qualithm: ${fillText(texts["unknown-command"], { command: first })}\n\n${USAGE}`)
-      return EXIT_CODES.usage
-    }
-    ;(second === undefined ? io.stderr : io.stdout)(USAGE)
-    return second === undefined ? EXIT_CODES.usage : EXIT_CODES.ok
+  const resource = RESOURCE_ALIASES[first] ?? first
+  if (!COMMANDS.some((c) => c.path[0] === resource)) {
+    return unknownCommand(second === undefined ? first : `${first} ${second}`, START, io)
+  }
+  if (second === undefined) {
+    io.stderr(resourceHelp(resource))
+    return EXIT_CODES.usage
+  }
+  if (second === "-h" || second === "--help" || second === "help") {
+    return runHelp(first, io)
   }
   const command = findCommand(first, second)
   if (command === undefined) {
-    io.stderr(
-      `qualithm: ${fillText(texts["unknown-command"], { command: `${first} ${second}` })}\n\n${USAGE}`
-    )
-    return EXIT_CODES.usage
+    return unknownCommand(`${first} ${second}`, resourceHelp(resource), io)
   }
   if ("refuse" in command) {
     io.stderr(`qualithm: ${command.refuse}\n`)

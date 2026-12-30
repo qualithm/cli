@@ -1,16 +1,29 @@
+import { randomUUID } from "node:crypto"
+
 import type {
+  CapabilityPage,
   Device,
   DeviceCheck,
   DeviceCommand,
+  DeviceCommandPage,
   DevicePage,
   DeviceState,
-  DeviceStatePage
+  DeviceStatePage,
+  QueuedCommand,
+  TelemetryPointPage
 } from "@qualithm/platform"
+import { z } from "zod"
 
 import { CliError } from "../envelope.ts"
+import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
-import { getDeviceCommand } from "../tools/device-commands.ts"
+import {
+  getDeviceCapabilities,
+  getDeviceCommand,
+  listDeviceCommands,
+  sendDeviceCommand
+} from "../tools/device-commands.ts"
 import {
   createDevice,
   deleteDevice,
@@ -18,14 +31,20 @@ import {
   listDevices,
   updateDevice
 } from "../tools/devices.ts"
+import { getTelemetry } from "../tools/observability.ts"
 import type { Decision } from "../tools/receipt.ts"
 import { getTeamDeviceState } from "../tools/teams.ts"
 import { waitForDevice } from "../tools/waits.ts"
+import { capabilitiesTable } from "./capabilities.ts"
 import {
   type Command,
   intOption,
+  PAGE_OPTIONS,
+  pageArgs,
   type ParsedArgs,
+  requireOption,
   requirePositional,
+  seeOne,
   stringOption
 } from "./command.ts"
 
@@ -114,7 +133,46 @@ export function metricsCell(metrics: Readonly<Record<string, number>>): string {
   return pairs.length === 0 ? "-" : pairs.join(" ")
 }
 
-/** `qualithm device …`: list, inspect, create, update and delete devices, read their state, wait for one to come online and read a command's outcome. */
+/**
+ * @param app - the app's origin, if the API has one
+ * @param device - the device
+ * @returns the device's page in the app
+ */
+export function deviceLink(
+  app: string | undefined,
+  device: { id: string; scopeId: string }
+): string | undefined {
+  return appLink(app, "scopes", device.scopeId, "devices", device.id, "overview")
+}
+
+/** What a command carries: the JSON it spells, such as `true` or `21.5`, else the words as typed. */
+function commandValue(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    return raw
+  }
+}
+
+const DAY_MS = 86_400_000
+
+/** A time flag, checked, so a bad one is refused under its own name. */
+function timeOption(values: ParsedArgs["values"], name: string): string | undefined {
+  const value = stringOption(values, name)
+  if (value !== undefined && !z.iso.datetime({ offset: true }).safeParse(value).success) {
+    throw new CliError(fillText(texts["time-invalid"], { flag: `--${name}` }))
+  }
+  return value
+}
+
+/** The readings to ask for: up to now, and from a day before the end, unless the flags say. */
+function readingsRange(values: ParsedArgs["values"]): { from: string; to: string } {
+  const to = timeOption(values, "to") ?? new Date().toISOString()
+  const from = timeOption(values, "from") ?? new Date(Date.parse(to) - DAY_MS).toISOString()
+  return { from, to }
+}
+
+/** `qualithm device …`: list, inspect, create, update and delete devices, read what they report, send them commands and wait for one to come online. */
 export const deviceCommands: readonly Command[] = [
   {
     path: ["device", "list"],
@@ -126,16 +184,15 @@ export const deviceCommands: readonly Command[] = [
       cursor: stringOption(values, "cursor"),
       limit: intOption(values, "limit")
     }),
-    human: (data: unknown): string =>
-      table([
-        ["ID", "NAME", "SCOPE", "LEVEL"],
-        ...(data as DevicePage).items.map((d) => [
-          d.id,
-          dash(d.name),
-          d.scopeId,
-          levelName(d.level)
-        ])
-      ])
+    human: (data: unknown): string => {
+      const { items } = data as DevicePage
+      return (
+        table([
+          ["ID", "NAME", "SCOPE", "LEVEL"],
+          ...items.map((d) => [d.id, dash(d.name), d.scopeId, levelName(d.level)])
+        ]) + seeOne("device", items)
+      )
+    }
   },
   {
     path: ["device", "state"],
@@ -165,9 +222,12 @@ export const deviceCommands: readonly Command[] = [
       deviceId: requirePositional(positionals, 0, texts["device-id"]),
       timeoutSeconds: intOption(values, "timeout")
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const state = data as DeviceState
-      return `${fillText(texts["device-online"], { id: state.deviceId, time: when(state.lastSeenAt) })}\n`
+      return `${fillText(texts["device-online"], { id: state.deviceId, time: when(state.lastSeenAt) })}\n${nextSteps(
+        [texts["open-it"], deviceLink(app, { id: state.deviceId, scopeId: state.scopeId })],
+        [texts["see-it"], toRun("device", "get", state.deviceId)]
+      )}`
     }
   },
   {
@@ -178,7 +238,7 @@ export const deviceCommands: readonly Command[] = [
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       deviceId: requirePositional(positionals, 0, texts["device-id"])
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const device = data as Device & { decisions?: Decision[] }
       return (
         table([
@@ -190,8 +250,135 @@ export const deviceCommands: readonly Command[] = [
           ["createdAt", when(device.createdAt)]
         ]) +
         levelLines(device) +
-        decisionLines(device)
+        decisionLines(device) +
+        nextSteps(
+          [texts["open-it"], deviceLink(app, device)],
+          [texts["see-reports"], toRun("device", "capabilities", device.id)]
+        )
       )
+    }
+  },
+  {
+    path: ["device", "capabilities"],
+    tool: getDeviceCapabilities,
+    options: {},
+    toInput: ({ positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"])
+    }),
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const { items } = data as CapabilityPage
+      const id = String(input.deviceId)
+      const sensor = items.find((c) => c.type === "sensor")
+      const metric = sensor?.config.metric as unknown
+      const control = items.find((c) => c.type !== "sensor")
+      return (
+        capabilitiesTable(items) +
+        nextSteps(
+          [
+            texts["see-readings"],
+            sensor === undefined
+              ? undefined
+              : toRun(
+                  "device",
+                  "readings",
+                  id,
+                  "--metric",
+                  typeof metric === "string" ? metric : sensor.key
+                )
+          ],
+          [
+            texts["control-it"],
+            control === undefined
+              ? undefined
+              : toRun(
+                  "device",
+                  "send",
+                  id,
+                  control.key,
+                  ...(control.type === "trigger" ? [] : ["<value>"])
+                )
+          ]
+        )
+      )
+    }
+  },
+  {
+    path: ["device", "readings"],
+    tool: getTelemetry,
+    options: {
+      metric: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      bucket: { type: "string" },
+      agg: { type: "string" },
+      fill: { type: "boolean" }
+    },
+    toInput: ({ values, positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
+      metric: requireOption(values, "metric"),
+      ...readingsRange(values),
+      bucketSeconds: intOption(values, "bucket"),
+      agg: stringOption(values, "agg"),
+      fillLocf: values.fill === true
+    }),
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const { items } = data as TelemetryPointPage
+      return items.length === 0
+        ? `${fillText(texts["no-readings"], { metric: String(input.metric), from: String(input.from), to: String(input.to) })}\n`
+        : table([
+            ["TIME", String(input.metric).toUpperCase()],
+            ...items.map((point) => [
+              when(point.bucketStartAt),
+              point.value === null ? "-" : String(point.value)
+            ])
+          ])
+    }
+  },
+  {
+    path: ["device", "commands"],
+    tool: listDeviceCommands,
+    options: PAGE_OPTIONS,
+    toInput: ({ values, positionals }) => ({
+      deviceId: requirePositional(positionals, 0, texts["device-id"]),
+      ...pageArgs(values)
+    }),
+    human: (data: unknown): string => {
+      const { items } = data as DeviceCommandPage
+      const [first] = items
+      return (
+        table([
+          ["ID", "TOPIC", "SOURCE", "OUTCOME", "SENT"],
+          ...items.map((c) => [c.id, c.topic, c.source, c.status, when(c.enqueuedAt)])
+        ]) +
+        nextSteps([
+          texts["see-one"],
+          first === undefined ? undefined : toRun("device", "command", first.deviceId, first.id)
+        ])
+      )
+    }
+  },
+  {
+    path: ["device", "send"],
+    tool: sendDeviceCommand,
+    options: { text: { type: "boolean" }, "dedup-key": { type: "string" } },
+    toInput: ({ values, positionals }: ParsedArgs): Record<string, unknown> => {
+      const value = positionals[2]
+      return {
+        deviceId: requirePositional(positionals, 0, texts["device-id"]),
+        capability: requirePositional(positionals, 1, texts.capability),
+        ...(value === undefined
+          ? {}
+          : { value: values.text === true ? value : commandValue(value) }),
+        dedupKey: stringOption(values, "dedup-key") ?? randomUUID()
+      }
+    },
+    human: (data: unknown, input: Record<string, unknown>): string => {
+      const command = data as QueuedCommand
+      const id = String(input.deviceId)
+      const text = command.duplicate ? texts["command-already-sent"] : texts["command-queued"]
+      return `${fillText(text, { id: command.id, device: id, status: command.status })}\n${nextSteps(
+        [texts["see-outcome"], toRun("device", "command", id, command.id)]
+      )}`
     }
   },
   {
@@ -204,17 +391,19 @@ export const deviceCommands: readonly Command[] = [
     }),
     human: (data: unknown): string => {
       const command = data as DeviceCommand
-      return table([
-        ["id", command.id],
-        ["device", command.deviceId],
-        ["topic", command.topic],
-        ["source", command.source],
-        ["outcome", command.status],
-        ["lastError", dash(command.lastError)],
-        ["enqueuedAt", when(command.enqueuedAt)],
-        ["expiresAt", when(command.expiresAt)],
-        ["settledAt", when(command.settledAt)]
-      ])
+      return (
+        table([
+          ["id", command.id],
+          ["device", command.deviceId],
+          ["topic", command.topic],
+          ["source", command.source],
+          ["outcome", command.status],
+          ["lastError", dash(command.lastError)],
+          ["enqueuedAt", when(command.enqueuedAt)],
+          ["expiresAt", when(command.expiresAt)],
+          ["settledAt", when(command.settledAt)]
+        ]) + nextSteps([texts["see-device"], toRun("device", "get", command.deviceId)])
+      )
     }
   },
   {
@@ -229,9 +418,12 @@ export const deviceCommands: readonly Command[] = [
       }
       return { scopeId }
     },
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const device = data as Device
-      return `${fillText(texts["device-created"], { id: device.id, name: device.name, scope: device.scopeId })}\n`
+      return `${fillText(texts["device-created"], { id: device.id, name: device.name, scope: device.scopeId })}\n${nextSteps(
+        [texts["open-it"], deviceLink(app, device)],
+        [texts["give-key"], toRun("credential", "create", "--device", device.id)]
+      )}`
     }
   },
   {
@@ -258,12 +450,19 @@ export const deviceCommands: readonly Command[] = [
       return input
     },
     human: (_data, input) =>
-      `${fillText(texts["device-updated"], { id: String(input.deviceId) })}\n`
+      `${fillText(texts["device-updated"], { id: String(input.deviceId) })}\n${nextSteps([
+        texts["see-it"],
+        toRun("device", "get", String(input.deviceId))
+      ])}`
   },
   {
     path: ["device", "delete"],
     aliases: ["rm"],
     tool: deleteDevice,
+    deletes: {
+      look: getDevice,
+      warning: (name) => fillText(texts["delete-device"], { name })
+    },
     options: {},
     toInput: ({ positionals }: ParsedArgs): Record<string, unknown> => ({
       deviceId: requirePositional(positionals, 0, texts["device-id"])

@@ -236,7 +236,9 @@ describe("wait commands", () => {
   it("prints an online device and exits 0", async () => {
     const c = capture({}, { ...DEFAULT_ROUTES, [STATES]: states([state("dev_1", true)]) })
     expect(await run(["device", "wait", "dev_1", "--timeout", "5"], c.io)).toBe(0)
-    expect(c.out()).toBe("device dev_1 is online, last seen 2026-10-20T10:00:00.000Z\n")
+    expect(c.out()).toBe(
+      "device dev_1 is online, last seen 2026-10-20T10:00:00.000Z\n\nOpen it:  https://app.qualithm.com/scopes/spc_1/devices/dev_1/overview\nSee it:   qualithm device get dev_1\n"
+    )
   })
 
   it("exits 9 on a time-out", async () => {
@@ -248,7 +250,9 @@ describe("wait commands", () => {
   it("prints the device that claimed an enrollment", async () => {
     const c = capture({}, { ...DEFAULT_ROUTES, [ENROLLMENTS]: enrollments([CLAIMED]) })
     expect(await run(["enrollment", "wait", "enr_1"], c.io)).toBe(0)
-    expect(c.out()).toBe(`device dev_1 (${DEVICE.name}) used claim code enr_1\n`)
+    expect(c.out()).toBe(
+      `device dev_1 (${DEVICE.name}) used claim code enr_1\n\nOpen it:  https://app.qualithm.com/scopes/spc_1/devices/dev_1/overview\nSee it:   qualithm device get dev_1\n`
+    )
   })
 
   it("needs an id", async () => {
