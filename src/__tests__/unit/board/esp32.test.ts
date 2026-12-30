@@ -153,7 +153,7 @@ function rig(
           roms.push("connect")
           return Promise.resolve(chip)
         },
-        id: async () => Promise.resolve("441bf6f5521c"),
+        id: async () => Promise.resolve("48ca432f08a8"),
         size: async () => Promise.resolve(0x400000),
         read: async (_address, size) => Promise.resolve(new Uint8Array(size).fill(0xff)),
         write: async (bytes) => {
@@ -259,7 +259,9 @@ describe("flashEsp32", () => {
   })
 
   it("asks an ESP32-S3's MicroPython for the bootloader, then finds it by its ROM serial", async () => {
-    const r = rig()
+    const r = rig("ESP32-C3", "1.29.0", {
+      id: async () => Promise.resolve("441bf6f5521c")
+    })
     const s3: Board = {
       state: "micropython",
       port: "/dev/cu.usbmodem1",
@@ -466,9 +468,25 @@ describe("reaching the ROM of a chip that keeps restarting", () => {
     expect(r.roms.filter((call) => call.startsWith("write"))).toHaveLength(1)
   })
 
+  it("finds the same chip again by its serial number when its port changed", async () => {
+    const { rom } = flaky(1)
+    const r = rig("ESP32-C3", "1.29.0", rom)
+    const opened: string[] = []
+    const { open } = r.config
+    r.config.open = async (path) => {
+      opened.push(path)
+      return open(path)
+    }
+    const other = { ...own, serialNumber: "AA:BB:CC:DD:EE:FF" }
+    r.lists.push([other], [other, { ...own, port: "/dev/cu.usbmodem1301" }])
+    await expect(flashEsp32(r.config, own)).resolves.toMatchObject({ version: "1.29.0" })
+    expect(opened.slice(0, 2)).toEqual([own.port, "/dev/cu.usbmodem1301"])
+  })
+
   it("gives up after a few tries, and never retries behind a bridge", async () => {
     const own4 = flaky(Infinity)
     const r = rig("ESP32-C3", "1.29.0", own4.rom)
+    r.lists.push([own])
     await expect(flashEsp32(r.config, own)).rejects.toThrow(PortClosedError)
     expect(own4.tries()).toBe(4)
     const bridged = flaky(Infinity)
@@ -477,6 +495,16 @@ describe("reaching the ROM of a chip that keeps restarting", () => {
       PortClosedError
     )
     expect(bridged.tries()).toBe(1)
+  })
+
+  it("erases nothing when another chip answers on the port", async () => {
+    const r = rig("ESP32-C3", "1.29.0", { id: async () => Promise.resolve("aabbccddeeff") })
+    r.lists.push([own])
+    for (const flash of [flashEsp32(r.config, own), flashEsp32Image(r.config, own, whole(5))]) {
+      await expect(flash).rejects.toThrow("another board answered on this port")
+    }
+    expect(r.roms.filter((call) => call.startsWith("write"))).toEqual([])
+    expect(r.roms).toContain("restart")
   })
 
   it("never writes a second time when the write itself fails", async () => {
@@ -572,7 +600,7 @@ describe("the check before an ESP32 is erased", () => {
     r.config.firmware.fetch = async () => Promise.reject(new Error("offline"))
     r.config.firmware.cache_dir = join(tmpdir(), `qualithm-esp32-${randomUUID()}`)
     await expect(flashEsp32(r.config, bridge() as Esp32Board, refuse)).rejects.toThrow()
-    expect(asked).toEqual(["441bf6f5521c", "441bf6f5521c"])
+    expect(asked).toEqual(["48ca432f08a8", "48ca432f08a8"])
   })
 
   it("tells an image flash which chip it erases, and whether it holds files", async () => {

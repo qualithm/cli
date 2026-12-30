@@ -310,8 +310,26 @@ export function boardOps(deps: BoardDeps): BoardOps {
       throw error
     }
   }
-  const open = async (board: Running): Promise<SerialPort> =>
-    acrossGap(deps, isPortGap, async () => openOnce(board))
+  /** Opens a board's port, listing the boards again before each new try: its path can be another's. */
+  const open = async (board: Running): Promise<SerialPort> => {
+    let missed: Error | undefined
+    return acrossGap(deps, isPortGap, async () => {
+      let at = board
+      if (missed !== undefined) {
+        const back = (await deps.list()).find((b): b is Running => same(board, b))
+        if (back === undefined) {
+          throw missed
+        }
+        at = back
+      }
+      try {
+        return await openOnce(at)
+      } catch (error) {
+        missed = error instanceof Error ? error : undefined
+        throw error
+      }
+    })
+  }
   const taps = new Taps({ ...deps, open: openOnce, pick: pickRunning })
   const restartedSince = async (board: Running, at: number): Promise<boolean> => {
     const port = await openOnce(board)
@@ -429,7 +447,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     erase: boolean
   ): Promise<KeptFlash> => {
     if (!isEsp32(target)) {
-      return deps.flash(serialNumber)
+      return deps.flash(serialNumber ?? target.serialNumber)
     }
     const found = erase ? undefined : await toKeep(target)
     let chip = ""
@@ -459,17 +477,19 @@ export function boardOps(deps: BoardDeps): BoardOps {
         unrestored.set(id, files)
       }
     }
-    const flash = await deps.flash(serialNumber, beforeErase).catch((error: unknown) => {
-      const held = namesHeld(chip)
-      if (held === "") {
-        throw error
-      }
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new CliError(
-        fillText(texts["flash-failed-held"], { reason, kept: held }),
-        error instanceof CliError ? error.code : "error"
-      )
-    })
+    const flash = await deps
+      .flash(serialNumber ?? target.serialNumber, beforeErase)
+      .catch((error: unknown) => {
+        const held = namesHeld(chip)
+        if (held === "") {
+          throw error
+        }
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new CliError(
+          fillText(texts["flash-failed-held"], { reason, kept: held }),
+          error instanceof CliError ? error.code : "error"
+        )
+      })
     return { ...flash, kept: await restore(flash.serialNumber ?? serialNumber, chip) }
   }
   /**
@@ -501,15 +521,15 @@ export function boardOps(deps: BoardDeps): BoardOps {
       }),
     flashImage: async (serialNumber, path) =>
       taps.hold(async () => {
-        refuse(await findBoard(deps, (boards) => pickBoard(boards, serialNumber)))
-        return deps.flashImage(serialNumber, path, async ({ id }) => {
+        const target = await findBoard(deps, (boards) => pickBoard(boards, serialNumber))
+        refuse(target)
+        return deps.flashImage(serialNumber ?? target.serialNumber, path, async ({ id }) => {
           unrestored.delete(id)
           return Promise.resolve()
         })
       }),
     reset: async (serialNumber) =>
       taps.hold(async () => {
-        const resetAt = Date.now()
         const board = await findBoard(deps, (boards) => pickRunning(boards, serialNumber))
         refuse(board)
         if (board.state === "esp32" && isArduinoSketchPort(board)) {
@@ -519,6 +539,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
           return deps.restartSketch(board.serialNumber)
         }
         const port = await open(board)
+        const resetAt = Date.now()
         try {
           await resetBoard(port, deps.repl)
           if (board.state === "esp32") {
@@ -547,7 +568,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
         await refuseUnrestored(target)
         const flashes = !(await runsMicroPython(target))
         try {
-          const { result } = await withBoard(serialNumber, async (port) =>
+          const { result } = await withBoard(serialNumber ?? target.serialNumber, async (port) =>
             probeBoard(port, deps.repl)
           )
           // On another MicroPython release, what the board holds is kept through the flash.
@@ -580,6 +601,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
           // A deploy that named no board took the only blank one; it now has an ID to name.
           serialNumber ??= flash.serialNumber
         }
+        serialNumber ??= target.serialNumber
         const { board, result } = await withBoard(serialNumber, async (port, running) =>
           syncProject(port, files, sdk, {
             dryRun,
