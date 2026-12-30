@@ -1,0 +1,43 @@
+name: Windows Keychain
+
+# Unit tests fake the keychain. This stores a made-up sign-in in the real one on Windows, and shows
+# that no window opens and that a session with no keychain is told why.
+on:
+  pull_request:
+    paths:
+      - "src/auth/store.ts"
+      - "scripts/check-keychain.ts"
+      - "scripts/windows/**"
+      - ".github/workflows/windows-keychain.yaml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-keychain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  keychain:
+    name: Windows Keychain
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the check
+        run: bun build --compile scripts/check-keychain.ts --outfile check-keychain.exe
+
+      - name: Check the keychain
+        shell: powershell
+        run: ./scripts/windows/check-keychain.ps1 -Exe check-keychain.exe
