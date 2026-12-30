@@ -1,6 +1,7 @@
 import { DashboardsApi, GetSharedDashboardTelemetryWindowEnum } from "@qualithm/platform"
 import { z } from "zod"
 
+import { appOrigin } from "../next.ts"
 import { textsOf } from "../text.ts"
 import { dashboardWidgets } from "./definition.ts"
 import { DEFAULT_STREAM_TIMEOUT_MS, readEvents } from "./observability.ts"
@@ -116,19 +117,6 @@ export const deleteDashboard = defineTool({
     return undefined
   }
 })
-
-/**
- * The app that serves an API's share links: `app.<domain>` for an API at `api.<domain>`.
- *
- * @param baseUrl - the API's base URL
- * @returns the app's origin, or `undefined` for an API at any other address
- */
-function appOrigin(baseUrl: string): string | undefined {
-  const url = new URL(baseUrl)
-  return url.hostname.startsWith("api.")
-    ? `${url.protocol}//app.${url.host.slice("api.".length)}`
-    : undefined
-}
 
 /** Creates a dashboard's share link; the token, link and embed code are returned this once. */
 export const shareDashboard = defineTool({

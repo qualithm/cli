@@ -1,4 +1,4 @@
-import { CliError } from "../envelope.ts"
+import { appLink, nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import {
@@ -16,35 +16,31 @@ import {
   unsubscribeKnownProblem
 } from "../tools/support.ts"
 import {
+  commaList,
   type Command,
-  intOption,
+  PAGE_OPTIONS,
+  pageArgs,
   type ParsedArgs,
+  requireOption,
   requirePositional,
   stringOption
 } from "./command.ts"
 
 const texts = textsOf("messages-commands")
 
-const PAGE_OPTIONS = { cursor: { type: "string" }, limit: { type: "string" } } as const
-
 function listOption(values: ParsedArgs["values"], name: string): string[] | undefined {
-  const raw = stringOption(values, name)
-  const items = raw
-    ?.split(",")
-    .map((item) => item.trim())
-    .filter((item) => item !== "")
-  return items === undefined || items.length === 0 ? undefined : items
+  const items = commaList(stringOption(values, name) ?? "")
+  return items.length === 0 ? undefined : items
 }
 
-function requireOption(values: ParsedArgs["values"], name: string): string {
-  const value = stringOption(values, name)
-  if (value === undefined) {
-    throw new CliError(fillText(texts["argument-missing"], { argument: `--${name}` }))
-  }
-  return value
+function ticketSteps(app: string | undefined, id: string): string {
+  return nextSteps(
+    [texts["open-it"], appLink(app, "support", id)],
+    [texts["reply-to-it"], toRun("support", "reply", id, "--message", '"..."')]
+  )
 }
 
-function thread(data: unknown): string {
+function thread(data: unknown, _input: unknown, app?: string): string {
   const { ticket, messages } = data as SupportTicketThread
   const head = [
     fillText(texts["ticket-title"], { id: ticket.id, subject: ticket.subject }),
@@ -59,7 +55,7 @@ function thread(data: unknown): string {
       : [fillText(texts["ticket-known-problem"], { id: ticket.knownProblemId })])
   ]
   const body = messages.map((m) => `\n${when(m.createdAt)} ${m.authorKind}\n${m.body}\n`)
-  return `${head.join("\n")}\n${body.join("")}`
+  return `${head.join("\n")}\n${body.join("")}${ticketSteps(app, ticket.id)}`
 }
 
 /** `qualithm support …`: tickets and known problems. */
@@ -90,11 +86,12 @@ export const supportCommands: readonly Command[] = [
       firmwareVersion: stringOption(values, "firmware-version"),
       attachRecent: values["no-recent"] !== true
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const { ticket, joined } = data as { ticket: SupportTicket; joined: boolean }
-      return joined
-        ? `${fillText(texts["ticket-joined"], { id: ticket.id })}\n`
-        : `${fillText(texts["ticket-opened"], { id: ticket.id, severity: ticket.severity })}\n`
+      const outcome = joined
+        ? fillText(texts["ticket-joined"], { id: ticket.id })
+        : fillText(texts["ticket-opened"], { id: ticket.id, severity: ticket.severity })
+      return `${outcome}\n${ticketSteps(app, ticket.id)}`
     }
   },
   {
@@ -104,8 +101,7 @@ export const supportCommands: readonly Command[] = [
     options: { status: { type: "string" }, ...PAGE_OPTIONS },
     toInput: ({ values }) => ({
       status: stringOption(values, "status"),
-      cursor: stringOption(values, "cursor"),
-      limit: intOption(values, "limit")
+      ...pageArgs(values)
     }),
     human: (data: unknown): string => {
       const page = data as CursorPage<SupportTicket>
@@ -158,8 +154,7 @@ export const supportCommands: readonly Command[] = [
     toInput: ({ values, positionals }) => ({
       errorCode: positionals[0] === "" ? undefined : positionals[0],
       status: stringOption(values, "status"),
-      cursor: stringOption(values, "cursor"),
-      limit: intOption(values, "limit")
+      ...pageArgs(values)
     }),
     human: (data: unknown, input: Record<string, unknown>): string => {
       const page = data as CursorPage<KnownProblem>

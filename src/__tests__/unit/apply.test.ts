@@ -4,7 +4,7 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { run, USAGE } from "../../cli.ts"
+import { run } from "../../cli.ts"
 import type { FetchAPI } from "../../platform.ts"
 import { table } from "../../table.ts"
 import { capture, DEFAULT_ROUTES, DEVICE, type Reply, type Route } from "./fake-platform.ts"
@@ -266,7 +266,7 @@ describe("apply", () => {
   it("prints usage on --help", async () => {
     const c = capture()
     expect(await run(["apply", "--help"], c.io)).toBe(0)
-    expect(c.out()).toBe(USAGE)
+    expect(c.out()).toMatch(/^ {2}qualithm apply .*<manifest\.yaml>/)
   })
 
   it("fails to read a missing manifest", async () => {

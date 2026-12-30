@@ -55,7 +55,9 @@ describe("qualithm support", () => {
       c.io
     )
     expect(code).toBe(0)
-    expect(c.out()).toBe("ticket tkt_1 opened, severity production_down\n")
+    expect(c.out()).toBe(
+      'ticket tkt_1 opened, severity production_down\n\nOpen it:      https://app.qualithm.com/support/tkt_1\nReply to it:  qualithm support reply tkt_1 --message "..."\n'
+    )
     expect(c.requests.at(-1)?.body).toEqual({
       subject: "writes refused",
       message: "it fails",
@@ -83,7 +85,7 @@ describe("qualithm support", () => {
     )
     expect(await run(["support", "open", "--subject", "s", "--message", "m"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "ticket tkt_1 already reports this failure: your message joined it as a +1\n"
+      'ticket tkt_1 already reports this failure: your message joined it as a +1\n\nOpen it:      https://app.qualithm.com/support/tkt_1\nReply to it:  qualithm support reply tkt_1 --message "..."\n'
     )
   })
 
@@ -119,7 +121,7 @@ describe("qualithm support", () => {
     const c = capture({}, SUPPORT_ROUTES)
     expect(await run(["support", "show", "tkt_1"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "ticket tkt_1: writes refused\nstatus open, severity production_down, category technical, plan pro\n\n2026-11-01T00:00:00.000Z customer\nit fails\n"
+      'ticket tkt_1: writes refused\nstatus open, severity production_down, category technical, plan pro\n\n2026-11-01T00:00:00.000Z customer\nit fails\n\nOpen it:      https://app.qualithm.com/support/tkt_1\nReply to it:  qualithm support reply tkt_1 --message "..."\n'
     )
     const r = capture(
       {},

@@ -1,6 +1,7 @@
 import type { Device, Enrollment, EnrollmentCode, EnrollmentPage } from "@qualithm/platform"
 
 import { CliError } from "../envelope.ts"
+import { nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
 import { createEnrollment, listEnrollments, revokeEnrollment } from "../tools/enrollments.ts"
@@ -12,6 +13,7 @@ import {
   requirePositional,
   stringOption
 } from "./command.ts"
+import { deviceLink } from "./devices.ts"
 
 const texts = textsOf("messages-commands")
 
@@ -58,7 +60,10 @@ export const enrollmentCommands: readonly Command[] = [
       const { enrollment, code } = data as EnrollmentCode
       return (
         `${fillText(texts["claim-code-created"], { id: enrollment.id, scope: enrollment.scopeId })}\n` +
-        `${fillText(texts["claim-code-shown-once"], { code })}\n`
+        `${fillText(texts["claim-code-shown-once"], { code })}\n${nextSteps([
+          texts["wait-for-use"],
+          toRun("enrollment", "wait", enrollment.id)
+        ])}`
       )
     }
   },
@@ -81,9 +86,12 @@ export const enrollmentCommands: readonly Command[] = [
       enrollmentId: requirePositional(positionals, 0, texts["claim-code-id"]),
       timeoutSeconds: intOption(values, "timeout")
     }),
-    human: (data: unknown): string => {
+    human: (data: unknown, _input: Record<string, unknown>, app?: string): string => {
       const { enrollment, device } = data as { enrollment: Enrollment; device: Device }
-      return `${fillText(texts["claim-code-used"], { id: device.id, name: device.name, code: enrollment.id })}\n`
+      return `${fillText(texts["claim-code-used"], { id: device.id, name: device.name, code: enrollment.id })}\n${nextSteps(
+        [texts["open-it"], deviceLink(app, device)],
+        [texts["see-it"], toRun("device", "get", device.id)]
+      )}`
     }
   }
 ]

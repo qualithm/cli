@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs"
 
 import { describe, expect, it } from "vitest"
 
-import { run, USAGE } from "../../cli.ts"
+import { COMMANDS, run, START, USAGE } from "../../cli.ts"
+import { BOARD_USAGE } from "../../commands/boards.ts"
 import { dash, table, when } from "../../table.ts"
 import { VERSION } from "../../version.ts"
 import { capture, DEFAULT_ROUTES, fakePlatform, TOKEN } from "./fake-platform.ts"
@@ -18,13 +19,38 @@ describe("top level", () => {
     }
   })
 
-  it("prints help on request and on stderr with usage exit when bare", async () => {
-    const help = capture()
-    expect(await run(["--help"], help.io)).toBe(0)
-    expect(help.out()).toBe(USAGE)
+  it("starts with common tasks on request, and on stderr with usage exit when bare", async () => {
+    for (const args of [["--help"], ["-h"], ["help"]]) {
+      const help = capture()
+      expect(await run(args, help.io)).toBe(0)
+      expect(help.out()).toBe(START)
+    }
     const bare = capture()
     expect(await run([], bare.io)).toBe(2)
-    expect(bare.err()).toBe(USAGE)
+    expect(bare.err()).toBe(START)
+  })
+
+  it("fits the common tasks on one 80 by 24 screen, and names the full list", async () => {
+    const lines = START.trimEnd().split("\n")
+    // One line of the screen holds the prompt that comes back.
+    expect(lines.length).toBeLessThan(24)
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(80)
+    expect(START).toContain("qualithm help all")
+    const all = capture()
+    expect(await run(["help", "all"], all.io)).toBe(0)
+    expect(all.out()).toBe(USAGE)
+  })
+
+  it("names only commands that exist among the common tasks", async () => {
+    const named = [...START.matchAll(/^ {2}qualithm (\S+)(?: (\w+))?/gm)]
+    expect(named.length).toBeGreaterThan(5)
+    for (const [, first = "", second] of named) {
+      const c = capture()
+      expect(await run(["help", first], c.io), first).toBe(0)
+      if (first !== "help") {
+        expect(c.out()).toContain(second ?? first)
+      }
+    }
   })
 
   it("rejects an unknown command or verb", async () => {
@@ -36,13 +62,45 @@ describe("top level", () => {
     expect(v.err()).toMatch(/^qualithm: unknown command "token frob"/)
   })
 
-  it("prints a resource's help, or usage when the verb is missing", async () => {
-    const help = capture()
-    expect(await run(["tokens", "help"], help.io)).toBe(0)
-    expect(help.out()).toBe(USAGE)
+  it("prints one command's help: its verbs, the common flags and its examples", async () => {
+    for (const args of [
+      ["help", "devices"],
+      ["device", "help"],
+      ["device", "list", "-h"]
+    ]) {
+      const c = capture()
+      expect(await run(args, c.io)).toBe(0)
+      expect(c.out()).toMatch(/^ {2}qualithm device +list \| get <id>/)
+      expect(c.out()).toContain("\n\nFlags, accepted by every verb")
+      expect(c.out()).toContain("\n\nExamples:\n  qualithm device list --json\n")
+      expect(c.out()).not.toContain("invoice")
+    }
+    const board = capture()
+    expect(await run(["help", "board"], board.io)).toBe(0)
+    expect(board.out()).toBe(BOARD_USAGE)
+    const mcp = capture()
+    expect(await run(["help", "mcp"], mcp.io)).toBe(0)
+    expect(mcp.out()).toBe(USAGE)
+    const exported = capture()
+    expect(await run(["export", "--help"], exported.io)).toBe(0)
+    expect(exported.out()).toContain("It never includes secrets")
+    const unknown = capture()
+    expect(await run(["help", "gadget"], unknown.io)).toBe(2)
+    expect(unknown.err()).toBe(`qualithm: unknown command "gadget"\n\n${START}`)
+  })
+
+  it("has help for every resource with a command", async () => {
+    for (const resource of new Set(COMMANDS.map((command) => command.path[0]))) {
+      const c = capture()
+      expect(await run(["help", resource], c.io)).toBe(0)
+      expect(c.out(), resource).toMatch(new RegExp(`^ {2}qualithm ${resource} `))
+    }
+  })
+
+  it("prints a resource's help with usage exit when the verb is missing", async () => {
     const bare = capture()
     expect(await run(["token"], bare.io)).toBe(2)
-    expect(bare.err()).toBe(USAGE)
+    expect(bare.err()).toMatch(/^ {2}qualithm token +list \| revoke <id>/)
   })
 })
 
@@ -96,7 +154,7 @@ describe("token list", () => {
   it("prints help for a verb", async () => {
     const c = capture()
     expect(await run(["token", "list", "-h"], c.io)).toBe(0)
-    expect(c.out()).toBe(USAGE)
+    expect(c.out()).toMatch(/^ {2}qualithm token +list/)
   })
 
   it("exits with the usage code when no token is set", async () => {
@@ -131,7 +189,9 @@ describe("token revoke", () => {
   it("prints the planned request on a dry run", async () => {
     const c = capture()
     expect(await run(["token", "rm", "--dry-run", "tok_1"], c.io)).toBe(0)
-    expect(c.out()).toBe("dry-run: would DELETE /v1/teams/team_1/api-tokens/tok_1\n")
+    expect(c.out()).toBe(
+      "Nothing was changed. This would:\n\n  DELETE /v1/teams/team_1/api-tokens/tok_1\n"
+    )
   })
 
   it("requires an id", async () => {

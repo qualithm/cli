@@ -48,7 +48,9 @@ describe("qualithm login", () => {
     expect(stored?.refreshToken).toMatch(/^qm_oar_/)
     expect(stored?.expiresAt).toBe(c.clock.now + HOUR)
     expect(stored?.scope).toBe("manager")
-    expect(c.out()).toBe("logged in: ada@example.com in team Acme (team_1) as manager\n")
+    expect(c.out()).toBe(
+      "logged in: ada@example.com in team Acme (team_1) as manager\n\nSee your devices:  qualithm device list\n"
+    )
     expect(c.err()).toContain("Approve the Qualithm CLI in your browser")
   })
 
@@ -74,7 +76,9 @@ describe("qualithm login", () => {
     const c = authCapture(fake)
     expect(await run(["login", "--role", "viewer"], c.io)).toBe(0)
     expect(fake.opened[0]?.searchParams.get("scope")).toBe("viewer")
-    expect(c.out()).toBe("logged in: ada@example.com in team Acme (team_1) as viewer\n")
+    expect(c.out()).toBe(
+      "logged in: ada@example.com in team Acme (team_1) as viewer\n\nSee your devices:  qualithm device list\n"
+    )
   })
 
   it("refuses an unknown role", async () => {
@@ -398,7 +402,7 @@ describe("qualithm logout", () => {
   it("plans the sign-out on a dry run without revoking or clearing", async () => {
     const { fake, c } = await loggedIn()
     expect(await run(["logout", "--dry-run"], c.io)).toBe(0)
-    expect(c.out()).toMatch(/dry-run: would POST \/oauth\/revoke\n$/)
+    expect(c.out()).toMatch(/This would:\n\n {2}POST \/oauth\/revoke\n$/)
     expect(fake.grants.get("grant_1")?.revoked).toBe(false)
     expect(c.store.entries.has(API)).toBe(true)
   })
