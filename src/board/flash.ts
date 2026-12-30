@@ -210,6 +210,11 @@ export async function flashMicroPython(
   let serial: string | undefined
   if (board.state === "micropython") {
     serial = board.serialNumber
+    // Another blank Pico's drive, which must not take this board's build. Listed after the download,
+    // which can take long enough for one to be plugged in.
+    const others = new Set(
+      (await config.list()).flatMap((b) => (b.state === "bootsel" ? [b.drive] : []))
+    )
     await withPort(config, board.port, async (port) => enterBootsel(port, config.repl))
     // On macOS the drive can fail to mount until the board is plugged in again.
     const late = texts["no-bootsel-drive"]
@@ -217,9 +222,9 @@ export async function flashMicroPython(
       const found = boards.find(
         (b) =>
           b.state === "bootsel" &&
-          (serial === undefined ||
-            b.serialNumber === undefined ||
-            sameSerial(b.serialNumber, serial))
+          (serial === undefined || b.serialNumber === undefined
+            ? !others.has(b.drive)
+            : sameSerial(b.serialNumber, serial))
       )
       return found?.state === "bootsel" ? found.drive : undefined
     })
