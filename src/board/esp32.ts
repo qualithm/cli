@@ -618,6 +618,16 @@ async function withRom<T>(
       try {
         const chip = await connectRom(rom, at.port)
         reached.add("rom")
+        // On its own USB a chip's serial number is its ID. A long wait for the port to open could
+        // have ended on another board, so ask before anything is erased.
+        if (
+          ownUsb &&
+          target.serialNumber !== undefined &&
+          !sameSerial(await rom.id(), target.serialNumber)
+        ) {
+          await rom.restart()
+          throw new CliError(textsOf("messages-core")["flash-another-board"], "conflict")
+        }
         const state = { writing: false }
         const write = async (image: Uint8Array): Promise<void> => {
           state.writing = true

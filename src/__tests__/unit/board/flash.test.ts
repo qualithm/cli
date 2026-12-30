@@ -230,6 +230,16 @@ describe("flashMicroPython", () => {
     expect(r.copies.map((c) => c.drive)).toEqual(["/Volumes/RP2350 1"])
   })
 
+  it("never copies to a drive that was there before the restart, when drives give no ID", async () => {
+    const r = rig()
+    const other: Board = { state: "bootsel", drive: "D:\\" }
+    const restarted: Board = { state: "bootsel", drive: "E:\\" }
+    const mine = running(chip.toLowerCase())
+    r.lists.push([mine, other], [other], [other, restarted], [other, mine])
+    await flashMicroPython(r.config, chip, FIRMWARE)
+    expect(r.copies.map((c) => c.drive)).toEqual(["E:\\"])
+  })
+
   it("refuses a serial number no board has", async () => {
     const r = rig()
     r.lists.push([running()])
