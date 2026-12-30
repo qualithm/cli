@@ -114,6 +114,7 @@ describe("flashMicroPython", () => {
     const r = rig()
     r.lists.push(
       [running("other", "/dev/cu.other"), running()],
+      [running("other", "/dev/cu.other"), running()],
       [running("other", "/dev/cu.other"), waiting],
       [running("other", "/dev/cu.other"), running()]
     )
@@ -223,6 +224,7 @@ describe("flashMicroPython", () => {
     const mine = running(chip.toLowerCase())
     r.lists.push(
       [mine, blank("/Volumes/RP2350", "FFFFFFFFFFFFFFFF")],
+      [mine, blank("/Volumes/RP2350", "FFFFFFFFFFFFFFFF")],
       [blank("/Volumes/RP2350", "FFFFFFFFFFFFFFFF"), blank("/Volumes/RP2350 1")],
       [blank("/Volumes/RP2350", "FFFFFFFFFFFFFFFF"), mine]
     )
@@ -235,7 +237,8 @@ describe("flashMicroPython", () => {
     const other: Board = { state: "bootsel", drive: "D:\\" }
     const restarted: Board = { state: "bootsel", drive: "E:\\" }
     const mine = running(chip.toLowerCase())
-    r.lists.push([mine, other], [other], [other, restarted], [other, mine])
+    // Plugged in only while the build downloads.
+    r.lists.push([mine], [mine, other], [other], [other, restarted], [other, mine])
     await flashMicroPython(r.config, chip, FIRMWARE)
     expect(r.copies.map((c) => c.drive)).toEqual(["E:\\"])
   })
