@@ -438,6 +438,60 @@ const nanoRom: Board = {
   productId: "1001"
 }
 
+// qualithm/pm#8431: a wiped chip on its own USB can restart before its ROM answers.
+describe("reaching the ROM of a chip that keeps restarting", () => {
+  /** A ROM that is gone the first `times` times it is asked, and never after a write. */
+  const flaky = (times: number): { rom: Partial<RomLoader>; tries: () => number } => {
+    let tries = 0
+    return {
+      tries: () => tries,
+      rom: {
+        connect: async () => {
+          tries += 1
+          return tries <= times
+            ? Promise.reject(new PortClosedError("/dev/cu.usbmodem1201"))
+            : Promise.resolve("ESP32-C3")
+        }
+      }
+    }
+  }
+  const own = nanoRom
+
+  it("tries again until the ROM answers, then writes once", async () => {
+    const { rom, tries } = flaky(2)
+    const r = rig("ESP32-C3", "1.29.0", rom)
+    r.lists.push([own])
+    await expect(flashEsp32(r.config, own)).resolves.toMatchObject({ version: "1.29.0" })
+    expect(tries()).toBe(3)
+    expect(r.roms.filter((call) => call.startsWith("write"))).toHaveLength(1)
+  })
+
+  it("gives up after a few tries, and never retries behind a bridge", async () => {
+    const own4 = flaky(Infinity)
+    const r = rig("ESP32-C3", "1.29.0", own4.rom)
+    await expect(flashEsp32(r.config, own)).rejects.toThrow(PortClosedError)
+    expect(own4.tries()).toBe(4)
+    const bridged = flaky(Infinity)
+    const s = rig("ESP32-C3", "1.29.0", bridged.rom)
+    await expect(flashEsp32(s.config, { ...own, vendorId: "10c4" })).rejects.toThrow(
+      PortClosedError
+    )
+    expect(bridged.tries()).toBe(1)
+  })
+
+  it("never writes a second time when the write itself fails", async () => {
+    let writes = 0
+    const r = rig("ESP32-C3", "1.29.0", {
+      write: async () => {
+        writes += 1
+        return Promise.reject(new PortClosedError("/dev/cu.usbmodem1201"))
+      }
+    })
+    await expect(flashEsp32(r.config, own)).rejects.toThrow(PortClosedError)
+    expect(writes).toBe(1)
+  })
+})
+
 // qualithm/pm#7869: a board that answers slowly once looked blank, and was erased.
 describe("the check before an ESP32 is erased", () => {
   const entry = (label: string, offset: number, size: number): Buffer => {

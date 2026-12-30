@@ -4,7 +4,7 @@ import { ESPLoader, Transport } from "esptool-js"
 
 import { CliError } from "../envelope.ts"
 import { fillText, textsOf } from "../text.ts"
-import { isArduinoSketchPort, sameSerial } from "./discover.ts"
+import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "./discover.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { FlashResult } from "./flash.ts"
 import { type Board, enterBootsel, runCode } from "./pico.ts"
@@ -190,6 +190,9 @@ export function esptoolRom(port: ControlSerialPort, info: WebSerialInfo): RomLoa
     close: async () => transport.disconnect()
   }
 }
+
+/** How often to try again when a chip on its own USB leaves before its ROM answers. */
+const ROM_RETRIES = 3
 
 /** What flashing an ESP32 reaches for; the real machine by default. */
 export type Esp32FlashConfig = {
@@ -605,31 +608,50 @@ async function withRom<T>(
   work: (write: (image: Uint8Array) => Promise<void>, chip: string, rom: RomLoader) => Promise<T>
 ): Promise<T> {
   const info = romInfo(target)
-  return withPort(config, target.port, async (port) => {
-    const rom = config.rom(port, info)
-    try {
-      const chip = await connectRom(rom, target.port)
-      const state = { writing: false }
-      const write = async (image: Uint8Array): Promise<void> => {
-        state.writing = true
-        await rom.write(image)
-      }
-      let result: T
+  const ownUsb = target.state === "esp32" && target.vendorId === ESPRESSIF_VENDOR_ID
+  const reached = new Set<"port" | "rom">()
+  const attempt = async (): Promise<T> =>
+    withPort(config, target.port, async (port) => {
+      reached.add("port")
+      const rom = config.rom(port, info)
       try {
-        result = await work(write, chip, rom)
-      } catch (error) {
-        // A failed write leaves the board half-written in its ROM, where a retry finds it.
-        if (!state.writing) {
-          await rom.restart()
+        const chip = await connectRom(rom, target.port)
+        reached.add("rom")
+        const state = { writing: false }
+        const write = async (image: Uint8Array): Promise<void> => {
+          state.writing = true
+          await rom.write(image)
         }
+        let result: T
+        try {
+          result = await work(write, chip, rom)
+        } catch (error) {
+          // A failed write leaves the board half-written in its ROM, where a retry finds it.
+          if (!state.writing) {
+            await rom.restart()
+          }
+          throw error
+        }
+        await rom.restart()
+        return result
+      } finally {
+        await rom.close()
+      }
+    })
+  // A wiped chip on its own USB restarts over and over, and can leave USB before the ROM answers.
+  // Nothing is written until it has, so another try is safe.
+  for (let left = ownUsb ? ROM_RETRIES : 0; ; left -= 1) {
+    reached.delete("port")
+    try {
+      return await attempt()
+    } catch (error) {
+      // A port that never opened has already had its own long wait.
+      if (reached.has("rom") || !reached.has("port") || left <= 0) {
         throw error
       }
-      await rom.restart()
-      return result
-    } finally {
-      await rom.close()
+      await config.sleep(config.poll_ms)
     }
-  })
+  }
 }
 
 /**

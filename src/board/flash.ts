@@ -22,6 +22,7 @@ import {
   loadFirmware,
   MICROPYTHON_PICO_2_W
 } from "./firmware.ts"
+import { findBoard } from "./gap.ts"
 import { type Board, enterBootsel, listBoards, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import type { ControlSerialPort, SerialPort } from "./serial.ts"
@@ -193,8 +194,10 @@ export async function flashMicroPython(
   firmware: Firmware = MICROPYTHON_PICO_2_W,
   beforeErase?: BeforeErase
 ): Promise<FlashResult> {
-  const boards = await config.list()
-  const board = pickBoard(boards, serialNumber)
+  const { boards, board } = await findBoard(config, (found) => ({
+    boards: found,
+    board: pickBoard(found, serialNumber)
+  }))
   if (isEsp32(board)) {
     if (config.esp32 === undefined) {
       throw new CliError(texts["esp32-flash-missing"], "error")
@@ -273,7 +276,7 @@ export async function flashImage(
   path: string,
   beforeErase?: BeforeErase
 ): Promise<ImageFlashResult> {
-  const board = pickBoard(await config.list(), serialNumber)
+  const board = await findBoard(config, (boards) => pickBoard(boards, serialNumber))
   if (!isEsp32(board)) {
     throw new CliError(texts["image-needs-esp32"], "usage")
   }
@@ -303,7 +306,7 @@ export async function restartSketch(
   config: FlashConfig,
   serialNumber: string | undefined
 ): Promise<SketchRestart> {
-  const board = pickBoard(await config.list(), serialNumber)
+  const board = await findBoard(config, (boards) => pickBoard(boards, serialNumber))
   if (!isEsp32(board)) {
     throw new CliError(texts["sketch-needs-esp32"], "usage")
   }
