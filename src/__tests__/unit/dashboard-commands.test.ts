@@ -69,7 +69,9 @@ describe("qualithm dashboard embed", () => {
   it("plans the change on a dry run", async () => {
     const c = cli(patched([]))
     expect(await run(["dashboard", "embed", "dsh_1", "--clear", "--dry-run"], c.io)).toBe(0)
-    expect(c.out()).toBe(`dry-run: would PATCH ${SHARE_PATH}\n  body: {"embedOrigins":[]}\n`)
+    expect(c.out()).toBe(
+      `Nothing was changed. This would:\n\n  PATCH ${SHARE_PATH}\n  body: {"embedOrigins":[]}\n`
+    )
   })
 
   it("shows the platform's refusal below the plan that includes embedding", async () => {
@@ -124,7 +126,7 @@ describe("qualithm dashboard share, unshare and list", () => {
     })
     expect(await run(["dashboard", "list"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "ID     NAME  SCOPE  UPDATED\ndsh_1  lab   -      2026-12-02T00:00:00.000Z\n"
+      "ID     NAME  SCOPE  UPDATED\ndsh_1  lab   -      2026-12-02T00:00:00.000Z\n\nSee one:  qualithm dashboard get dsh_1\n"
     )
   })
 })

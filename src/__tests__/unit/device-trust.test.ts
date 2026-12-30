@@ -102,7 +102,8 @@ describe("enrollment", () => {
     const args = ["enrollment", "new", "--scope", "spc_1", "--label", "lab"]
     expect(await run([...args, "--expires-minutes", "60"], c.io)).toBe(0)
     expect(c.out()).toBe(
-      "claim code enr_1 created for scope spc_1\nclaim code (shown once): QM-1234\n"
+      "claim code enr_1 created for scope spc_1\nclaim code (shown once): QM-1234\n" +
+        "\nWait for a board to use it:  qualithm enrollment wait enr_1\n"
     )
     expect(c.requests.at(-1)?.body).toEqual({
       scopeId: "spc_1",
@@ -129,6 +130,8 @@ describe("enrollment", () => {
     expect(c.out()).toBe("claim code enr_1 revoked\n")
     const dry = capture()
     expect(await run(["enrollment", "revoke", "enr_1", "--dry-run"], dry.io)).toBe(0)
-    expect(dry.out()).toBe("dry-run: would DELETE /v1/teams/team_1/enrollments/enr_1\n")
+    expect(dry.out()).toBe(
+      "Nothing was changed. This would:\n\n  DELETE /v1/teams/team_1/enrollments/enr_1\n"
+    )
   })
 })

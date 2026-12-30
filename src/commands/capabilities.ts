@@ -1,12 +1,54 @@
+import type { Capability, CapabilityPage } from "@qualithm/platform"
+
 import { CliError } from "../envelope.ts"
+import { dash, table } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
-import { updateCapability } from "../tools/workspace.ts"
-import { type Command, type ParsedArgs, requirePositional, stringOption } from "./command.ts"
+import { listCapabilities, updateCapability } from "../tools/workspace.ts"
+import {
+  commaList,
+  type Command,
+  PAGE_OPTIONS,
+  pageArgs,
+  type ParsedArgs,
+  requirePositional,
+  stringOption
+} from "./command.ts"
 
 const texts = textsOf("messages-commands")
 
-/** `qualithm capability …`: rename and retag device capabilities; `--tags` takes a comma-separated list. */
+/**
+ * Capabilities as a table: what each device reports or can be told to do.
+ *
+ * @param items - the capabilities
+ * @returns the table
+ */
+export function capabilitiesTable(items: readonly Capability[]): string {
+  return table([
+    ["ID", "DEVICE", "CAPABILITY", "TYPE", "NAME", "TAGS"],
+    ...items.map((c) => [c.id, c.deviceId, c.key, c.type, dash(c.name), dash(c.tags.join(","))])
+  ])
+}
+
+/** `qualithm capability …`: list, rename and retag device capabilities; `--tags` takes a comma-separated list. */
 export const capabilityCommands: readonly Command[] = [
+  {
+    path: ["capability", "list"],
+    aliases: ["ls"],
+    tool: listCapabilities,
+    options: {
+      type: { type: "string" },
+      tag: { type: "string" },
+      key: { type: "string" },
+      ...PAGE_OPTIONS
+    },
+    toInput: ({ values }) => ({
+      type: stringOption(values, "type"),
+      tag: stringOption(values, "tag"),
+      key: stringOption(values, "key"),
+      ...pageArgs(values)
+    }),
+    human: (data: unknown): string => capabilitiesTable((data as CapabilityPage).items)
+  },
   {
     path: ["capability", "update"],
     aliases: ["patch"],
@@ -43,10 +85,7 @@ export const capabilityCommands: readonly Command[] = [
       if (clearTags) {
         input.tags = []
       } else if (tags !== undefined) {
-        input.tags = tags
-          .split(",")
-          .map((t) => t.trim())
-          .filter((t) => t !== "")
+        input.tags = commaList(tags)
       }
       return input
     },

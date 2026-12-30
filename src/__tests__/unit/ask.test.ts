@@ -1,39 +1,7 @@
-import { EventEmitter } from "node:events"
-
 import { describe, expect, it } from "vitest"
 
-import { type Terminal, terminalAsk } from "../../commands/ask.ts"
-
-/** A terminal that types `keys` once a question is asked, recording what is shown. */
-function terminal(keys: string[]): Terminal & { shown: () => string; raw: boolean[] } {
-  let shown = ""
-  const raw: boolean[] = []
-  const input = Object.assign(new EventEmitter(), {
-    isTTY: true,
-    setRawMode: (mode: boolean) => {
-      raw.push(mode)
-      return input
-    },
-    resume: () => {
-      setTimeout(() => {
-        const next = keys.shift()
-        if (next !== undefined) {
-          input.emit("data", Buffer.from(next))
-        }
-      }, 0)
-      return input
-    },
-    pause: () => input
-  })
-  return {
-    input: input as unknown as Terminal["input"],
-    output: (text) => {
-      shown += text
-    },
-    shown: () => shown,
-    raw
-  }
-}
+import { terminalAsk } from "../../commands/ask.ts"
+import { typingTerminal as terminal } from "./fake-platform.ts"
 
 describe("terminalAsk", () => {
   it("echoes a line, with backspace, and falls back on an empty answer", async () => {

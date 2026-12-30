@@ -32,7 +32,8 @@ const OPTIONS = {
   help: { type: "boolean", short: "h" }
 } as const
 
-const TOOL_NAMES: Readonly<Record<string, string | undefined>> = {
+/** The tool each `qualithm agents` verb runs. */
+export const AGENTS_TOOLS: Readonly<Record<string, string | undefined>> = {
   connect: "connect_agents",
   disconnect: "disconnect_agents"
 }
@@ -142,7 +143,7 @@ export async function runAgents(args: readonly string[], io: AgentsIo): Promise<
     return EXIT_CODES.ok
   }
   const { host } = io
-  const name = verb === undefined ? undefined : TOOL_NAMES[verb]
+  const name = verb === undefined ? undefined : AGENTS_TOOLS[verb]
   const tool = agentTools(host === undefined ? undefined : () => host).find((t) => t.name === name)
   if (verb === undefined || tool === undefined || positionals.length > 1) {
     const what =

@@ -80,11 +80,13 @@ and set it as `QUALITHM_API_TOKEN`. When set, it takes precedence over the sign-
 ```bash
 qualithm token list --json
 qualithm token revoke <token-id> --dry-run
-qualithm --help
+qualithm help        # common tasks
+qualithm help all    # every command
 ```
 
 Every verb takes `--url`, `--token`, `--team`, `--json` and `--dry-run`, before or after its
-arguments. `--team` defaults to the team you signed in to, or the token's team.
+arguments. `--team` defaults to the team you signed in to, or the token's team. A result says where
+to open it in the app and what to run next; `--json` prints the result alone.
 
 ### Save a copy of your team
 
