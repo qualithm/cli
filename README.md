@@ -107,6 +107,25 @@ couldn't be read this time. A folder without one is unfinished: delete it and ex
 
 Keep the folder private: webhook addresses and support messages can hold a key.
 
+### Connect a first device
+
+Plug in a Raspberry Pi Pico 2 W or an ESP32, then:
+
+```bash
+qualithm connect
+```
+
+It signs you in with your browser if you aren't yet, writes a small starter project in
+`my-first-device`, puts it on the board, and waits for its first reading. It asks for the board's
+Wi-Fi details when this computer doesn't have them. With no board, `qualithm connect --virtual`
+makes this computer the device. To do it all on a computer without the CLI:
+
+```bash
+curl -fsSL https://qualithm.com/install.sh | sh -s -- connect
+```
+
+Name a folder to use your own project: a `main.py` that is there is used as it is.
+
 ### Run a project as a virtual device
 
 A virtual device runs a MicroPython project on this computer, with no board. It claims, connects and

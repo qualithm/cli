@@ -137,18 +137,21 @@ export async function pickScope(session: Session, scopeId: string | undefined): 
  * @param session - the platform
  * @param scopeId - the scope the board joins
  * @param wifi - the network and passphrase, or undefined to keep the board's own
+ * @param onClaimCode - told the claim code's id, never the code, so a caller can wait for its use
  * @returns the setup to write
  */
 export async function makeSetup(
   session: Session,
   scopeId: string,
-  wifi: WifiDetails | undefined
+  wifi: WifiDetails | undefined,
+  onClaimCode?: (enrollmentId: string) => void
 ): Promise<Setup> {
   const teamId = await session.teamId()
   const { data } = await session.client.api(EnrollmentsApi).createEnrollment({
     teamId,
     createEnrollmentRequest: { scopeId, label: "qualithm deploy" }
   })
+  onClaimCode?.(data.enrollment.id)
   return {
     provisioningUrl: session.baseUrl,
     claimCode: data.code,

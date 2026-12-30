@@ -41,7 +41,7 @@ const timeoutInput = {
  * @returns what `check` returned
  * @throws CliError with code `timeout` once the time runs out
  */
-async function until<T>(
+export async function until<T>(
   timeoutSeconds: number,
   timedOut: string,
   check: () => Promise<T | undefined>
@@ -60,7 +60,17 @@ async function until<T>(
   }
 }
 
-async function deviceState(session: Session, deviceId: string): Promise<DeviceState | undefined> {
+/**
+ * A device's latest state, read from the team's list.
+ *
+ * @param session - the platform
+ * @param deviceId - the device
+ * @returns its state, or `undefined` before it first connects
+ */
+export async function deviceState(
+  session: Session,
+  deviceId: string
+): Promise<DeviceState | undefined> {
   const teamId = await session.teamId()
   const devices = session.client.api(DevicesApi)
   let cursor: string | undefined
