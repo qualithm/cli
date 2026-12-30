@@ -239,6 +239,70 @@ describe("boardOps", () => {
     )
   })
 
+  // qualithm/pm#8431: a wiped ESP32 on its own USB restarts every few seconds, and is off USB for a
+  // moment each time.
+  describe("a board that is off USB for a moment", () => {
+    const blank: Board = {
+      state: "esp32",
+      port: "/dev/cu.usbmodem14101",
+      serialNumber: "44:1B:F6:F5:52:1C",
+      vendorId: "303a",
+      productId: "1001"
+    }
+    const noPort = (): CliError =>
+      new CliError("no serial port at /dev/cu.usbmodem14101", "not_found")
+    /** Fails `open` with `error` the first `times` times. */
+    const gap = (
+      board: FakeBoard,
+      times: number,
+      error: () => Error
+    ): { tries: () => number; open: () => Promise<FakeBoard> } => {
+      let opens = 0
+      return {
+        tries: () => opens,
+        open: async (): Promise<FakeBoard> => {
+          opens += 1
+          return opens <= times ? Promise.reject(error()) : Promise.resolve(board)
+        }
+      }
+    }
+
+    it("flashes it when its port is missing the first two times", async () => {
+      const { open, tries } = gap(new FakeBoard({ [PYTHON_NAME]: { stdout: "" } }), 2, noPort)
+      const flashed = { port: blank.port, version: "1.29.0", machine: "ESP32S3" }
+      const flash = async (): Promise<typeof flashed> => Promise.resolve(flashed)
+      await expect(
+        ops(new FakeBoard(), [[blank]], { open, flash }).flash("441bf6f5521c0000")
+      ).resolves.toMatchObject(flashed)
+      expect(tries()).toBe(3)
+    })
+
+    it("waits for it to be listed again", async () => {
+      const board = new FakeBoard({ "print(1)": { stdout: "1" } })
+      const listed = running("abc", "/dev/cu.pico")
+      await expect(ops(board, [[], [], [listed]]).run("abc", "print(1)")).resolves.toMatchObject({
+        output: "1"
+      })
+    })
+
+    it("still says that a board isn't plugged in, once the wait is over", async () => {
+      await expect(ops(new FakeBoard(), [[]]).run("abc", "print(1)")).rejects.toEqual(
+        new CliError("no running board with serial number abc", "not_found")
+      )
+      const { open } = gap(new FakeBoard(), Infinity, noPort)
+      await expect(ops(new FakeBoard(), [[blank]], { open }).run(undefined, "x")).rejects.toEqual(
+        noPort()
+      )
+    })
+
+    it("fails at once on a port another program holds", async () => {
+      const held = new CliError("the port is in use", "unavailable")
+      const { open, tries } = gap(new FakeBoard(), 1, () => held)
+      await expect(ops(new FakeBoard(), [[blank]], { open }).run(undefined, "x")).rejects.toBe(held)
+      expect(tries()).toBe(1)
+    })
+  })
+
   /** Opens `first` for the reset, then `after` for every later open. */
   const reopened = (first: FakeBoard, after: FakeBoard): { open: () => Promise<FakeBoard> } => {
     let opens = 0
