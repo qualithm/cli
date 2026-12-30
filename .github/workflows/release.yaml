@@ -589,6 +589,86 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
+  # Lists this version in the MCP Registry, where agents and MCP clients look for servers. A package
+  # opts in with `mcpName` in its package.json; without one this job publishes nothing. A listing can
+  # be hidden later but never removed, so adding an `mcpName` is the owner's decision.
+  mcp-registry:
+    name: List in the MCP Registry
+    needs: publish-npm
+    # Hosted: the registry only accepts GitHub's own OIDC token, and the pinned build is Linux x64.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      # Written from package.json, so the listing can't name another version or description.
+      - name: Write the listing
+        id: listing
+        run: |
+          set -euo pipefail
+          if [[ "$(jq -r '.mcpName // empty' package.json)" == "" ]]; then
+            echo "::notice::package.json has no mcpName, so nothing is listed"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/listing"
+          jq '{
+            "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            name: .mcpName,
+            title: "Qualithm",
+            description,
+            version,
+            repository: {
+              url: (.repository.url | ltrimstr("git+") | rtrimstr(".git")),
+              source: "github"
+            },
+            packages: [{
+              registryType: "npm",
+              identifier: .name,
+              version,
+              runtimeHint: "npx",
+              transport: { type: "stdio" },
+              packageArguments: [{ type: "positional", value: "mcp" }]
+            }]
+          }' package.json > "$RUNNER_TEMP/listing/server.json"
+          cat "$RUNNER_TEMP/listing/server.json"
+          echo "written=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install the publisher
+        if: steps.listing.outputs.written == 'true'
+        env:
+          MCP_PUBLISHER_VERSION: 1.8.42
+          MCP_PUBLISHER_SHA256: f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$MCP_PUBLISHER_SHA256  $RUNNER_TEMP/publisher.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+
+      # The registry reads the package from npm to check its mcpName, and npm can take a while to
+      # serve a new version. A rerun passes over a version already listed.
+      - name: List this version
+        if: steps.listing.outputs.written == 'true'
+        run: |
+          set -euo pipefail
+          package="$(jq -r '.packages[0] | .identifier + "/" + .version' "$RUNNER_TEMP/listing/server.json")"
+          for attempt in $(seq 1 30); do
+            curl -fsS -o /dev/null "https://registry.npmjs.org/$package" && break
+            if [[ "$attempt" -eq 30 ]]; then
+              echo "::error::npm did not serve $package within five minutes. Rerun this job."
+              exit 1
+            fi
+            sleep 10
+          done
+          cd "$RUNNER_TEMP/listing"
+          "$RUNNER_TEMP/mcp-publisher" validate
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish --skip-existing
+
   github-release:
     name: Create GitHub Release
     runs-on: ubuntu-24.04
@@ -1129,8 +1209,9 @@ jobs:
           finish true
 
   # The release's parts list (SBOM), attached to it as <repo>-<version>.cdx.json: the packages the
-  # tag's lock files name, less tests, examples and development-only ones. It reads the checkout, not
-  # the built files, so what a build adds from elsewhere isn't in it.
+  # tag's lock files name, less tests, examples and development-only ones, and the runtime the build
+  # puts inside the product. It reads the checkout, not the built files, so anything else a build adds
+  # from elsewhere isn't in it.
   sbom:
     name: Parts list (SBOM)
     needs: github-release
@@ -1164,6 +1245,9 @@ jobs:
           # A package the list must name, so a lock file the scanner stops reading fails here
           # instead of attaching an empty list. Empty for a product that uses no packages.
           EXPECT: "@modelcontextprotocol/sdk"
+          # The runtime inside the product, `name@version`. `dotnet` alone means the one that comes
+          # with the SDK in global.json. Empty for a product that carries none.
+          RUNTIME: "bun@1.5.0"
         run: |
           set -euo pipefail
           product="${GITHUB_REPOSITORY#*/}"
@@ -1177,7 +1261,33 @@ jobs:
           jq --arg name "$product" --arg version "$version" \
             '.metadata.component.name = $name | .metadata.component.version = $version
               | (.components[]? | select(.name == "")) |= (.name = $name | .version = $version)' \
-            "$RUNNER_TEMP/scanned.json" > "$file"
+            "$RUNNER_TEMP/scanned.json" > "$RUNNER_TEMP/named.json"
+          runtime="${RUNTIME#*@}"
+          case "$RUNTIME" in
+            "") ;;
+            bun@*) purl="pkg:github/oven-sh/bun@bun-v$runtime" ;;
+            go@*) purl="pkg:golang/stdlib@$runtime" ;;
+            dotnet)
+              sdk="$(jq -er .sdk.version global.json)"
+              channel="${sdk%.*}"
+              runtime="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
+                "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json" |
+                jq -er --arg sdk "$sdk" 'first(.releases[]
+                  | select(any(.sdks[]?; .version == $sdk) or .sdk.version == $sdk)).runtime.version')"
+              purl="pkg:nuget/Microsoft.NETCore.App.Runtime@$runtime"
+              ;;
+            *)
+              echo "::error::no parts entry for the runtime $RUNTIME"
+              exit 1
+              ;;
+          esac
+          # Listed as what the product is built on: under its own entry in the dependency graph.
+          jq --arg name "${RUNTIME%%@*}" --arg version "$runtime" --arg purl "${purl:-}" \
+            'if $purl == "" then . else
+              .metadata.component["bom-ref"] as $root
+              | .components += [{"bom-ref": $purl, type: "platform", name: $name, version: $version, purl: $purl}]
+              | (.dependencies[]? | select(.ref == $root) | .dependsOn) |= ((. // []) + [$purl])
+            end' "$RUNNER_TEMP/named.json" > "$file"
           if [[ -n "$EXPECT" ]] && ! jq -e --arg expect "$EXPECT" \
             'any(.components[]?; ([.group, .name] | map(select(. != null and . != "")) | join("/")) == $expect)' \
             "$file" > /dev/null; then
