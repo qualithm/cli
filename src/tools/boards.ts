@@ -47,6 +47,8 @@ export type BoardToolOptions = {
   lookup?: WifiLookup
   /** Loads the device SDK a deploy sends the core; the release this CLI pins by default. */
   sdk?: () => Promise<LoadedSdk>
+  /** Told the id of the claim code a deploy creates, so a caller can wait for its use. */
+  onClaimCode?: (enrollmentId: string) => void
 }
 
 /** Says why a deploy reached for the platform, keeping a CLI error's own code. */
@@ -293,7 +295,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
           })
           provisioned = { scopeId }
           if (!dryRun) {
-            setup = await makeSetup(session, scopeId, undefined)
+            setup = await makeSetup(session, scopeId, undefined, options.onClaimCode)
           }
         } else if (unclaimed) {
           // A board with no credential gets a fresh code each deploy, so an expired one never strands it.
@@ -306,7 +308,7 @@ export function boardTools(client: CoreClient, options: BoardToolOptions = {}): 
             provisioned = { scopeId, wifiNetwork: network }
           } else {
             const wifi = keep === undefined ? await resolveWifi(input.wifiNetwork) : undefined
-            setup = await makeSetup(session, scopeId, wifi)
+            setup = await makeSetup(session, scopeId, wifi, options.onClaimCode)
             provisioned = { scopeId, wifiNetwork: wifi?.ssid ?? keep ?? "" }
           }
         }

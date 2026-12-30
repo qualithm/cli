@@ -136,7 +136,15 @@ async function identify(session: Session, ceiling?: string, member = false): Pro
   return identity
 }
 
-async function login(
+/**
+ * Signs in through the browser and keeps the sign-in; it waits for the person to approve.
+ *
+ * @param values - the parsed flags
+ * @param io - what it reaches for
+ * @returns who signed in, for which team and role
+ * @throws {CliError} when the sign-in is refused or times out
+ */
+export async function login(
   values: Readonly<Record<string, string | boolean | undefined>>,
   io: AuthIo
 ): Promise<Result> {

@@ -53,7 +53,9 @@ export function fakeSession(
           return {
             createEnrollment: async (request: unknown) => {
               created.push(request)
-              return Promise.resolve({ data: { code: "qm_clm_new.code" } })
+              return Promise.resolve({
+                data: { code: "qm_clm_new.code", enrollment: { id: "enr_1" } }
+              })
             }
           }
         }
