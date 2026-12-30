@@ -1,8 +1,8 @@
 /**
  * Check that this computer's real keychain stores, replaces, reads and deletes a sign-in, with a
  * made-up one, so no account is needed and a real sign-in is never touched. Unit tests fake the
- * keychain, and CI has no Windows desktop, so run it on the OS a change to `src/auth/store.ts`
- * affects:
+ * keychain, so run it on the OS a change to `src/auth/store.ts` affects. CI runs it on Windows,
+ * through `scripts/windows/check-keychain.ps1`.
  *
  *   bun run scripts/check-keychain.ts
  *
