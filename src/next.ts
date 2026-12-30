@@ -27,11 +27,13 @@ export function appLink(app: string | undefined, ...segments: string[]): string 
 /**
  * A command to run next.
  *
- * @param words - what to type after `qualithm`
+ * @param words - what to type after `qualithm`, quoted where a shell needs it
  * @returns the command
  */
 export function toRun(...words: string[]): string {
-  return ["qualithm", ...words].join(" ")
+  return ["qualithm", ...words.map((word) => (word.includes(" ") ? shellWord(word) : word))].join(
+    " "
+  )
 }
 
 /**
