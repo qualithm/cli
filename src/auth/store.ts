@@ -36,9 +36,15 @@ export type SecretHost = {
   container?: string
   /**
    * Runs a command, writing `input` to its stdin, and returns its stdout. Rejects with the
-   * process's exit `code` (a number, or `ENOENT` when the command is missing).
+   * process's exit `code` (a number, or `ENOENT` when the command is missing). With `timeoutMs`,
+   * a command still running then is stopped and rejects with the code `ETIMEDOUT`.
    */
-  run: (command: string, args: readonly string[], input?: string) => Promise<string>
+  run: (
+    command: string,
+    args: readonly string[],
+    input?: string,
+    timeoutMs?: number
+  ) => Promise<string>
 }
 
 /** The name of the snap that carries this CLI. */
@@ -62,20 +68,38 @@ export const defaultSecretHost: SecretHost = {
   platform: process.platform,
   ownSnap: process.env.SNAP_NAME === SNAP,
   container: process.env.APP_SANDBOX_CONTAINER_ID,
-  run: async (command, args, input) =>
+  run: async (command, args, input, timeoutMs) =>
     new Promise<string>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
       const child = execFile(
         command,
         [...args],
         { env: secretEnv(process.env), maxBuffer: 1024 * 1024, windowsHide: true },
-        (error, stdout) => {
+        (error, stdout, stderr) => {
+          clearTimeout(timer)
           if (error === null) {
             resolve(stdout)
           } else {
-            reject(Object.assign(new Error(error.message), { code: error.code }))
+            // Node's own message repeats the whole command line; the command's first line says why.
+            const [why = ""] = stderr.trim().split(/\r?\n/)
+            const message =
+              why === ""
+                ? fillText(texts["keychain-command-exited"], { command, code: String(error.code) })
+                : why
+            reject(Object.assign(new Error(message), { code: error.code }))
           }
         }
       )
+      if (timeoutMs !== undefined) {
+        // Rejects here rather than on the child's close: a grandchild can hold its pipes open.
+        timer = setTimeout(() => {
+          child.kill()
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+          child.unref()
+          reject(Object.assign(new Error(), { code: "ETIMEDOUT" }))
+        }, timeoutMs)
+      }
       // A command that exits before reading its stdin closes the pipe; its exit code says why.
       child.stdin?.on("error", () => undefined)
       child.stdin?.end(input ?? "")
@@ -245,6 +269,15 @@ function linuxStore(host: SecretHost): CredentialStore {
   }
 }
 
+/** The helper's exit code when Windows has no logon session (`ERROR_NO_SUCH_LOGON_SESSION`). */
+const NO_LOGON_SESSION = 13
+
+/**
+ * Well past the slowest start seen: the first run after a boot took most of a minute, while
+ * Windows compiled and scanned the helper. Credential Manager itself answers at once.
+ */
+const WINDOWS_TIMEOUT_MS = 180_000
+
 const WINDOWS_CREDENTIALS = String.raw`
 using System;
 using System.ComponentModel;
@@ -266,12 +299,16 @@ public static class QualithmCredential {
   static extern bool CredDeleteW(string target, int type, int flags);
   [DllImport("advapi32.dll")]
   static extern void CredFree(IntPtr credential);
+  static void Fail(int e) {
+    if (e == 1312) Environment.Exit(${String(NO_LOGON_SESSION)});
+    throw new Win32Exception(e);
+  }
   public static string Read(string target) {
     IntPtr p;
     if (!CredReadW(target, 1, 0, out p)) {
       int e = Marshal.GetLastWin32Error();
-      if (e == 1168) return "";
-      throw new Win32Exception(e);
+      if (e != 1168) Fail(e);
+      return "";
     }
     try {
       CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
@@ -287,13 +324,13 @@ public static class QualithmCredential {
     c.CredentialBlobSize = b.Length; c.CredentialBlob = Marshal.AllocHGlobal(b.Length);
     try {
       Marshal.Copy(b, 0, c.CredentialBlob, b.Length);
-      if (!CredWriteW(ref c, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
+      if (!CredWriteW(ref c, 0)) Fail(Marshal.GetLastWin32Error());
     } finally { Marshal.FreeHGlobal(c.CredentialBlob); }
   }
   public static void Delete(string target) {
     if (!CredDeleteW(target, 1, 0)) {
       int e = Marshal.GetLastWin32Error();
-      if (e != 1168) throw new Win32Exception(e);
+      if (e != 1168) Fail(e);
     }
   }
 }
@@ -315,34 +352,44 @@ export function windowsArgs(action: "Read" | "Write" | "Delete", origin: string)
       : action === "Write"
         ? `[QualithmCredential]::Write('${target}', [Console]::In.ReadToEnd())`
         : `[QualithmCredential]::Delete('${target}')`
-  const script = `$ErrorActionPreference = 'Stop'\nAdd-Type -TypeDefinition @'\n${WINDOWS_CREDENTIALS}\n'@\n${call}\n`
+  // Caught, so the error is its own one line and not PowerShell's report of the whole script.
+  const script = `$ErrorActionPreference = 'Stop'\ntry {\nAdd-Type -TypeDefinition @'\n${WINDOWS_CREDENTIALS}\n'@\n${call}\n} catch {\n[Console]::Error.WriteLine($_.Exception.GetBaseException().Message)\nexit 1\n}\n`
   const encoded = Buffer.from(script, "utf16le").toString("base64")
   return ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
 }
 
 /** Windows: Credential Manager, through PowerShell calling `CredWriteW`/`CredReadW`. */
 function windowsStore(host: SecretHost): CredentialStore {
+  const call = async (
+    action: "Read" | "Write" | "Delete",
+    origin: string,
+    failed: (error: unknown) => CliError,
+    input?: string
+  ): Promise<string> => {
+    try {
+      return await host.run(
+        "powershell.exe",
+        windowsArgs(action, origin),
+        input,
+        WINDOWS_TIMEOUT_MS
+      )
+    } catch (error) {
+      if (exitOf(error) === NO_LOGON_SESSION) {
+        throw new CliError(texts["no-windows-keychain-session"], "error")
+      }
+      if (exitOf(error) === "ETIMEDOUT") {
+        throw new CliError(texts["keychain-no-answer"], "error")
+      }
+      throw failed(error)
+    }
+  }
   return {
-    read: async (origin) => {
-      try {
-        return parse(await host.run("powershell.exe", windowsArgs("Read", origin)))
-      } catch (error) {
-        throw unreadable(error)
-      }
-    },
+    read: async (origin) => parse(await call("Read", origin, unreadable)),
     write: async (origin, login) => {
-      try {
-        await host.run("powershell.exe", windowsArgs("Write", origin), serialize(login))
-      } catch (error) {
-        throw unwritable(error)
-      }
+      await call("Write", origin, unwritable, serialize(login))
     },
     clear: async (origin) => {
-      try {
-        await host.run("powershell.exe", windowsArgs("Delete", origin))
-      } catch (error) {
-        throw uncleared(error)
-      }
+      await call("Delete", origin, uncleared)
     }
   }
 }
