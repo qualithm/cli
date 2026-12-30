@@ -16,6 +16,7 @@ import {
   pickBoard,
   restartSketch
 } from "../board/flash.ts"
+import { acrossGap, findBoard, isPortGap } from "../board/gap.ts"
 import { type DeployWarning, heapWarning } from "../board/heap.ts"
 import {
   CHIP_ID,
@@ -272,6 +273,26 @@ async function awaitBoot(port: SerialPort, deps: BoardDeps): Promise<void> {
   }
 }
 
+/** Sets a just-opened port's DTR and RTS so that they leave the board running. */
+async function quietLines(board: Running, port: SerialPort | ControlSerialPort): Promise<void> {
+  // An ESP32's USB-serial bridge or USB JTAG wires DTR and RTS to the chip's EN and boot pins,
+  // and macOS can open the port with EN held low, so the chip sits halted in its ROM.
+  if (board.state === "esp32" && "setSignals" in port) {
+    if (board.vendorId === ESPRESSIF_VENDOR_ID) {
+      await port.setSignals({ dtr: false, rts: false })
+    } else if (isArduinoSketchPort(board)) {
+      // A sketch's own USB port drives no pins, and its serial output waits for DTR.
+      await port.setSignals({ dtr: true, rts: false })
+    } else {
+      // A bridge drives DTR before RTS. Dropping both at once passes through RTS high with DTR
+      // low, which pulls EN low and restarts the chip; releasing RTS first never does
+      // (qualithm/pm#3667). The port then closes with both low, so closing changes nothing.
+      await port.setSignals({ rts: false })
+      await port.setSignals({ dtr: false })
+    }
+  }
+}
+
 /**
  * Board operations over `deps`.
  *
@@ -279,29 +300,21 @@ async function awaitBoot(port: SerialPort, deps: BoardDeps): Promise<void> {
  * @returns the operations
  */
 export function boardOps(deps: BoardDeps): BoardOps {
-  const open = async (board: Running): Promise<SerialPort> => {
+  const openOnce = async (board: Running): Promise<SerialPort> => {
     const port = await deps.open(board.port)
-    // An ESP32's USB-serial bridge or USB JTAG wires DTR and RTS to the chip's EN and boot pins,
-    // and macOS can open the port with EN held low, so the chip sits halted in its ROM.
-    if (board.state === "esp32" && "setSignals" in port) {
-      if (board.vendorId === ESPRESSIF_VENDOR_ID) {
-        await port.setSignals({ dtr: false, rts: false })
-      } else if (isArduinoSketchPort(board)) {
-        // A sketch's own USB port drives no pins, and its serial output waits for DTR.
-        await port.setSignals({ dtr: true, rts: false })
-      } else {
-        // A bridge drives DTR before RTS. Dropping both at once passes through RTS high with DTR
-        // low, which pulls EN low and restarts the chip; releasing RTS first never does
-        // (qualithm/pm#3667). The port then closes with both low, so closing changes nothing.
-        await port.setSignals({ rts: false })
-        await port.setSignals({ dtr: false })
-      }
+    try {
+      await quietLines(board, port)
+      return port
+    } catch (error) {
+      await port.close()
+      throw error
     }
-    return port
   }
-  const taps = new Taps({ ...deps, open, pick: pickRunning })
+  const open = async (board: Running): Promise<SerialPort> =>
+    acrossGap(deps, isPortGap, async () => openOnce(board))
+  const taps = new Taps({ ...deps, open: openOnce, pick: pickRunning })
   const restartedSince = async (board: Running, at: number): Promise<boolean> => {
-    const port = await open(board)
+    const port = await openOnce(board)
     try {
       const uptime = Number((await runCode(port, UPTIME, deps.repl)).trim())
       return Number.isFinite(uptime) && uptime < Date.now() - at
@@ -324,7 +337,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     serialNumber: string | undefined,
     work: (port: SerialPort, board: Running) => Promise<T>
   ): Promise<{ board: Running; result: T }> => {
-    const board = pickRunning(await deps.list(), serialNumber)
+    const board = await findBoard(deps, (boards) => pickRunning(boards, serialNumber))
     refuse(board)
     const port = await open(board)
     try {
@@ -482,13 +495,13 @@ export function boardOps(deps: BoardDeps): BoardOps {
     list: deps.list,
     flash: async (serialNumber, erase = false) =>
       taps.hold(async () => {
-        const target = pickBoard(await deps.list(), serialNumber)
+        const target = await findBoard(deps, (boards) => pickBoard(boards, serialNumber))
         refuse(target)
         return flashKeeping(target, serialNumber, erase)
       }),
     flashImage: async (serialNumber, path) =>
       taps.hold(async () => {
-        refuse(pickBoard(await deps.list(), serialNumber))
+        refuse(await findBoard(deps, (boards) => pickBoard(boards, serialNumber)))
         return deps.flashImage(serialNumber, path, async ({ id }) => {
           unrestored.delete(id)
           return Promise.resolve()
@@ -497,7 +510,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     reset: async (serialNumber) =>
       taps.hold(async () => {
         const resetAt = Date.now()
-        const board = pickRunning(await deps.list(), serialNumber)
+        const board = await findBoard(deps, (boards) => pickRunning(boards, serialNumber))
         refuse(board)
         if (board.state === "esp32" && isArduinoSketchPort(board)) {
           if (deps.restartSketch === undefined) {
@@ -525,7 +538,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
       }),
     probe: async (serialNumber) =>
       taps.hold(async () => {
-        const target = pickBoard(await deps.list(), serialNumber)
+        const target = await findBoard(deps, (boards) => pickBoard(boards, serialNumber))
         refuse(target)
         const blank = { blank: true, credential: false, claimCode: false }
         if (target.state === "bootsel") {
@@ -549,7 +562,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     deploy: async (serialNumber, files, sdk, dryRun, setup) =>
       taps.hold(async () => {
         let flashed: string | undefined
-        const target = pickBoard(await deps.list(), serialNumber)
+        const target = await findBoard(deps, (boards) => pickBoard(boards, serialNumber))
         refuse(target)
         await refuseUnrestored(target)
         if (target.state === "bootsel" || !(await runsMicroPython(target))) {
@@ -589,7 +602,7 @@ export function boardOps(deps: BoardDeps): BoardOps {
     release: async (serialNumber) => {
       // A board already given away may be in the other program's hands, off this computer's USB.
       if (!taps.isReleased(serialNumber)) {
-        pickBoard(await deps.list(), serialNumber)
+        await findBoard(deps, (boards) => pickBoard(boards, serialNumber))
       }
       await taps.release(serialNumber)
       return { serialNumber }
