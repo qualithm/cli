@@ -8,6 +8,7 @@ import { CHIP_ID, PYTHON_NAME, READ_KEPT, restoreCode } from "../../../board/kee
 import type { Board } from "../../../board/pico.ts"
 import { defaultRawReplConfig } from "../../../board/raw-repl.ts"
 import { DEVICE_SDK } from "../../../board/sdk.ts"
+import { PortClosedError } from "../../../board/serial.ts"
 import { PROBE } from "../../../board/sync.ts"
 import { boardOps, type DeployResult, pickRunning } from "../../../core/boards.ts"
 import { CliError } from "../../../envelope.ts"
@@ -275,6 +276,70 @@ describe("boardOps", () => {
         ops(new FakeBoard(), [[blank]], { open, flash }).flash("441bf6f5521c0000")
       ).resolves.toMatchObject(flashed)
       expect(tries()).toBe(3)
+    })
+
+    it("opens the named board when another has taken its port", async () => {
+      const right = new FakeBoard({ "print(1)": { stdout: "1" } })
+      const wrong = new FakeBoard({ "print(1)": { stdout: "2" } })
+      let opens = 0
+      const open = async (path: string): Promise<FakeBoard> => {
+        opens += 1
+        if (opens === 1) {
+          throw noPort()
+        }
+        return Promise.resolve(path === "/dev/cu.b" ? right : wrong)
+      }
+      const moved = [running("other", "/dev/cu.a"), running("abc", "/dev/cu.b")]
+      const lists = [[running("abc", "/dev/cu.a")], [running("other", "/dev/cu.a")], moved]
+      await expect(ops(right, lists, { open }).run("abc", "print(1)")).resolves.toMatchObject({
+        output: "1"
+      })
+      expect(wrong.ran).toEqual([])
+    })
+
+    it("tells the flash which board it chose when none was named", async () => {
+      const named: (string | undefined)[] = []
+      const flash = async (serial?: string): Promise<never> => {
+        named.push(serial)
+        return Promise.reject(new CliError("stop", "error"))
+      }
+      const board = new FakeBoard({ [PYTHON_NAME]: { stdout: "" } })
+      await expect(ops(board, [[blank]], { flash }).flash()).rejects.toThrow("stop")
+      expect(named).toEqual(["44:1B:F6:F5:52:1C"])
+    })
+
+    it("keeps to the board it chose when none was named, though another is listed later", async () => {
+      const right = new FakeBoard({ "import os\nprint(os.uname().release)": { stdout: "1.29.0" } })
+      const wrong = new FakeBoard()
+      const chosen = { ...blank, serialNumber: "aa01aa01" }
+      const other = { ...blank, port: "/dev/cu.other", serialNumber: "bb02bb02" }
+      const open = async (path: string): Promise<FakeBoard> =>
+        Promise.resolve(path === other.port ? wrong : right)
+      const images: (string | undefined)[] = []
+      const flashImage = async (serial: string | undefined): Promise<never> => {
+        images.push(serial)
+        return Promise.reject(new CliError("stop", "error"))
+      }
+      const o = ops(right, [[chosen], [chosen], [other]], { open, flashImage })
+      await expect(o.probe(undefined)).rejects.toThrow(
+        "no running board with serial number aa01aa01"
+      )
+      expect(wrong.ran).toEqual([])
+      const p = ops(right, [[chosen]], { open, flashImage })
+      await expect(p.flashImage(undefined, "/s.bin")).rejects.toThrow("stop")
+      expect(images).toEqual(["aa01aa01"])
+    })
+
+    it("closes a port that drops as its lines are set, and opens it again", async () => {
+      const dropped = new FakeBoard()
+      dropped.setSignals = async () => Promise.reject(new PortClosedError(blank.port))
+      const back = new FakeBoard({ "print(1)": { stdout: "1" } })
+      let opens = 0
+      const open = async (): Promise<FakeBoard> => Promise.resolve(opens++ === 0 ? dropped : back)
+      await expect(
+        ops(back, [[blank]], { open }).run(undefined, "print(1)")
+      ).resolves.toMatchObject({ output: "1" })
+      expect(dropped.closed).toBe(true)
     })
 
     it("waits for it to be listed again", async () => {
@@ -583,7 +648,7 @@ describe("boardOps", () => {
           false
         )
       ).resolves.toMatchObject({ flashed: "1.29.0" })
-      expect(flashed).toEqual(["-"])
+      expect(flashed).toEqual(["54FC019337"])
     }
   })
 

@@ -7,6 +7,7 @@ import { fillText, textsOf } from "../text.ts"
 import { ESPRESSIF_VENDOR_ID, isArduinoSketchPort, sameSerial } from "./discover.ts"
 import { defaultFirmwareConfig, type FirmwareConfig, loadPinned } from "./firmware.ts"
 import type { FlashResult } from "./flash.ts"
+import { findBoard } from "./gap.ts"
 import { type Board, enterBootsel, runCode } from "./pico.ts"
 import { defaultRawReplConfig, type RawReplConfig } from "./raw-repl.ts"
 import { type ControlSerialPort, PortClosedError } from "./serial.ts"
@@ -607,15 +608,15 @@ async function withRom<T>(
   target: Esp32Board,
   work: (write: (image: Uint8Array) => Promise<void>, chip: string, rom: RomLoader) => Promise<T>
 ): Promise<T> {
-  const info = romInfo(target)
+  let at = target
   const ownUsb = target.state === "esp32" && target.vendorId === ESPRESSIF_VENDOR_ID
   const reached = new Set<"port" | "rom">()
   const attempt = async (): Promise<T> =>
-    withPort(config, target.port, async (port) => {
+    withPort(config, at.port, async (port) => {
       reached.add("port")
-      const rom = config.rom(port, info)
+      const rom = config.rom(port, romInfo(at))
       try {
-        const chip = await connectRom(rom, target.port)
+        const chip = await connectRom(rom, at.port)
         reached.add("rom")
         const state = { writing: false }
         const write = async (image: Uint8Array): Promise<void> => {
@@ -650,6 +651,18 @@ async function withRom<T>(
         throw error
       }
       await config.sleep(config.poll_ms)
+      // By its serial number: another board can have taken its port meanwhile.
+      at = await findBoard(config, (boards) => {
+        const back = boards.find(
+          (b): b is Extract<Board, { state: "esp32" }> => b.state === "esp32" && matches(target, b)
+        )
+        if (back === undefined) {
+          throw new CliError(texts["no-board"], "not_found")
+        }
+        return back
+      }).catch(() => {
+        throw error
+      })
     }
   }
 }

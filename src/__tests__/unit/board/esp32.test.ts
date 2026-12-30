@@ -466,9 +466,25 @@ describe("reaching the ROM of a chip that keeps restarting", () => {
     expect(r.roms.filter((call) => call.startsWith("write"))).toHaveLength(1)
   })
 
+  it("finds the same chip again by its serial number when its port changed", async () => {
+    const { rom } = flaky(1)
+    const r = rig("ESP32-C3", "1.29.0", rom)
+    const opened: string[] = []
+    const { open } = r.config
+    r.config.open = async (path) => {
+      opened.push(path)
+      return open(path)
+    }
+    const other = { ...own, serialNumber: "AA:BB:CC:DD:EE:FF" }
+    r.lists.push([other], [other, { ...own, port: "/dev/cu.usbmodem1301" }])
+    await expect(flashEsp32(r.config, own)).resolves.toMatchObject({ version: "1.29.0" })
+    expect(opened.slice(0, 2)).toEqual([own.port, "/dev/cu.usbmodem1301"])
+  })
+
   it("gives up after a few tries, and never retries behind a bridge", async () => {
     const own4 = flaky(Infinity)
     const r = rig("ESP32-C3", "1.29.0", own4.rom)
+    r.lists.push([own])
     await expect(flashEsp32(r.config, own)).rejects.toThrow(PortClosedError)
     expect(own4.tries()).toBe(4)
     const bridged = flaky(Infinity)
