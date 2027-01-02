@@ -42,7 +42,7 @@ export const getScope = defineTool({
   }
 })
 
-/** Creates a top-level scope in a device zone, or a child scope under a parent. */
+/** Creates a top-level scope, in the nearest open zone unless one is named, or a child scope under a parent. */
 export const createScope = defineTool({
   name: "create_scope",
   mutating: true,
@@ -55,7 +55,7 @@ export const createScope = defineTool({
   },
   run: async (session, input) => {
     const { name, zone, parentId } = input
-    if ((zone === undefined) === (parentId === undefined)) {
+    if (zone !== undefined && parentId !== undefined) {
       throw new CliError(texts["scope-parent-missing"])
     }
     const teamId = await session.teamId()
