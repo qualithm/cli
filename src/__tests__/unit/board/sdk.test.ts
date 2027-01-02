@@ -26,8 +26,8 @@ describe("DEVICE_SDK", () => {
     }
   })
 
-  it("installs device-sdk-py 0.15.0, which speaks MQTT itself and needs no other package", () => {
-    expect(DEVICE_SDK.version).toBe("0.15.0")
+  it("installs device-sdk-py 0.17.0, which speaks MQTT itself and needs no other package", () => {
+    expect(DEVICE_SDK.version).toBe("0.17.0")
     const paths = DEVICE_SDK.files.map((f) => f.path)
     expect(paths).toContain("/lib/qualithm_device/esp32.mpy")
     expect(paths).toContain("/lib/qualithm_device/_mqtt.mpy")
