@@ -5,7 +5,7 @@ import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
 import { createAuthority } from "../../tools/authorities.ts"
 import { createEnrollment } from "../../tools/enrollments.ts"
-import { capture, fakePlatform } from "./fake-platform.ts"
+import { capture, DEFAULT_ROUTES, fakePlatform } from "./fake-platform.ts"
 
 describe("authority list", () => {
   it("prints a table", async () => {
@@ -124,6 +124,23 @@ describe("enrollment", () => {
     expect(await callTool(createEnrollment, () => session, { scopeId: "spc_1" })).toMatchObject({
       ok: true,
       data: values
+    })
+  })
+
+  it("keeps an address that already has its scheme", async () => {
+    const provisioningUrl = "http://localhost:3000"
+    const session = new Session({
+      token: "qm_tok_x",
+      fetch: fakePlatform({
+        ...DEFAULT_ROUTES,
+        "POST /v1/teams/team_1/enrollments": {
+          status: 201,
+          body: { data: { enrollment: { id: "enr_1" }, code: "QM-1234", provisioningUrl } }
+        }
+      }).fetch
+    })
+    expect(await callTool(createEnrollment, () => session, { scopeId: "spc_1" })).toMatchObject({
+      data: { provisioningUrl }
     })
   })
 

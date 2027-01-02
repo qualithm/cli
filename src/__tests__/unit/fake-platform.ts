@@ -174,7 +174,7 @@ export const DEFAULT_ROUTES: Readonly<Record<string, Reply>> = {
       data: {
         enrollment: ENROLLMENT,
         code: "QM-1234",
-        provisioningUrl: "https://api.example.com"
+        provisioningUrl: "api.example.com"
       }
     }
   },
