@@ -1,10 +1,15 @@
-import type { Device, Enrollment, EnrollmentCode, EnrollmentPage } from "@qualithm/platform"
+import type { Device, Enrollment, EnrollmentPage } from "@qualithm/platform"
 
 import { CliError } from "../envelope.ts"
 import { nextSteps, toRun } from "../next.ts"
 import { dash, table, when } from "../table.ts"
 import { fillText, textsOf } from "../text.ts"
-import { createEnrollment, listEnrollments, revokeEnrollment } from "../tools/enrollments.ts"
+import {
+  createEnrollment,
+  type EnrollmentSetup,
+  listEnrollments,
+  revokeEnrollment
+} from "../tools/enrollments.ts"
 import { waitForEnrollment } from "../tools/waits.ts"
 import {
   type Command,
@@ -57,12 +62,11 @@ export const enrollmentCommands: readonly Command[] = [
       }
     },
     human: (data: unknown): string => {
-      const { enrollment, code, provisioningUrl } = data as EnrollmentCode
-      const setup = JSON.stringify({ provisioningUrl, claimCode: code }, null, 2)
+      const { enrollment, code, setup } = data as EnrollmentSetup
       return (
         `${fillText(texts["claim-code-created"], { id: enrollment.id, scope: enrollment.scopeId })}\n` +
         `${fillText(texts["claim-code-shown-once"], { code })}\n\n` +
-        `${texts["claim-code-setup"]}\n${setup}\n${nextSteps([
+        `${setup.instruction}\n${JSON.stringify(setup.contents, null, 2)}\n${nextSteps([
           texts["wait-for-use"],
           toRun("enrollment", "wait", enrollment.id)
         ])}`

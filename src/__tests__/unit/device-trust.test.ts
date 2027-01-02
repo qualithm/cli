@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { run } from "../../cli.ts"
 import { callTool } from "../../mcp.ts"
 import { Session } from "../../platform.ts"
+import { textsOf } from "../../text.ts"
 import { createAuthority } from "../../tools/authorities.ts"
 import { createEnrollment } from "../../tools/enrollments.ts"
 import { capture, DEFAULT_ROUTES, fakePlatform } from "./fake-platform.ts"
@@ -104,8 +105,10 @@ describe("enrollment", () => {
     expect(await run([...args, "--expires-minutes", "60"], c.io)).toBe(0)
     expect(c.out()).toBe(
       "claim code enr_1 created for scope spc_1\nclaim code (shown once): QM-1234\n" +
-        "\nto connect a board, save this on it as qualithm-setup.json:\n" +
-        '{\n  "provisioningUrl": "https://api.example.com",\n  "claimCode": "QM-1234"\n}\n' +
+        "\nto connect a board, fill in its Wi-Fi network, then save this on it as qualithm-setup.json:\n" +
+        '{\n  "provisioningUrl": "https://api.example.com",\n' +
+        '  "wifi": {\n    "ssid": "<your-ssid>",\n    "passphrase": "<your-password>"\n  },\n' +
+        '  "claimCode": "QM-1234"\n}\n' +
         "\nWait for a board to use it:  qualithm enrollment wait enr_1\n"
     )
     expect(c.requests.at(-1)?.body).toEqual({
@@ -115,8 +118,18 @@ describe("enrollment", () => {
     })
   })
 
-  it("gives both setup values in its JSON and to an agent", async () => {
-    const values = { code: "QM-1234", provisioningUrl: "https://api.example.com" }
+  it("gives the same setup file in its JSON and to an agent", async () => {
+    const provisioningUrl = "https://api.example.com"
+    const wifi = { ssid: "<your-ssid>", passphrase: "<your-password>" }
+    const values = {
+      code: "QM-1234",
+      provisioningUrl,
+      setup: {
+        instruction: textsOf("messages-commands")["claim-code-setup"],
+        file: "qualithm-setup.json",
+        contents: { provisioningUrl, wifi, claimCode: "QM-1234" }
+      }
+    }
     const c = capture()
     expect(await run(["enrollment", "create", "--scope", "spc_1", "--json"], c.io)).toBe(0)
     expect(JSON.parse(c.out())).toMatchObject({ ok: true, data: values })
