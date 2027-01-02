@@ -25,15 +25,10 @@ operation in a terminal, and `qualithm mcp` serves the same operations to an age
 curl -fsSL https://qualithm.com/install.sh | sh
 ```
 
-On Windows, in PowerShell:
+The script installs one self-contained binary to `~/.qualithm/bin`, checked against the npm
+registry's sha512. Set `QUALITHM_VERSION` to install a version other than the latest.
 
-```powershell
-irm https://qualithm.com/install.ps1 | iex
-```
-
-Either script installs one self-contained binary to `~/.qualithm/bin`, checked against the npm
-registry's sha512. Set `QUALITHM_VERSION` to install a version other than the latest. With Node.js,
-npm installs the same binary for your platform:
+On Windows, or anywhere with Node.js, npm installs the same binary for your platform:
 
 ```bash
 npm install --global @qualithm/cli
