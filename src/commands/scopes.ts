@@ -85,7 +85,7 @@ export const scopeCommands: readonly Command[] = [
       }
       const zone = stringOption(values, "zone")
       const parentId = stringOption(values, "parent")
-      if ((zone === undefined) === (parentId === undefined)) {
+      if (zone !== undefined && parentId !== undefined) {
         throw new CliError(texts["scope-parent-missing"])
       }
       return { name, zone, parentId }

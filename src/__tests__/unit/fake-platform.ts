@@ -170,7 +170,13 @@ export const DEFAULT_ROUTES: Readonly<Record<string, Reply>> = {
   "GET /v1/teams/team_1/enrollments": { status: 200, body: page([ENROLLMENT]) },
   "POST /v1/teams/team_1/enrollments": {
     status: 201,
-    body: { data: { enrollment: ENROLLMENT, code: "QM-1234" } }
+    body: {
+      data: {
+        enrollment: ENROLLMENT,
+        code: "QM-1234",
+        provisioningUrl: "https://api.example.com"
+      }
+    }
   },
   "DELETE /v1/teams/team_1/enrollments/enr_1": { status: 204 },
   "GET /v1/teams/team_1/api-tokens": { status: 200, body: page([TOKEN]) },
