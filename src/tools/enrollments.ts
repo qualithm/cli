@@ -6,6 +6,11 @@ import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 
 const inputs = textsOf("messages-tool-inputs")
 
+/** A board refuses a setup file whose address has no scheme, and platform may send a bare host (qualithm/pm#8681). */
+function withScheme(address: string): string {
+  return address.includes("://") ? address : `https://${address}`
+}
+
 /** Lists the team's one-time claim codes. */
 export const listEnrollments = defineTool({
   name: "list_enrollments",
@@ -47,7 +52,7 @@ export const createEnrollment = defineTool({
           : { expiresInMinutes: input.expiresInMinutes })
       }
     })
-    return data
+    return { ...data, provisioningUrl: withScheme(data.provisioningUrl) }
   }
 })
 
