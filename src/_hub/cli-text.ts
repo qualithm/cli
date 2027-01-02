@@ -289,7 +289,8 @@ export const cliText = {
       "claim-code-created": "claim code {id} created for scope {scope}",
       "claim-code-id": "claim code id",
       "claim-code-revoked": "claim code {id} revoked",
-      "claim-code-setup": "to connect a board, save this on it as qualithm-setup.json:",
+      "claim-code-setup":
+        "to connect a board, fill in its Wi-Fi network, then save this on it as qualithm-setup.json:",
       "claim-code-shown-once": "claim code (shown once): {code}",
       "claim-code-used": "device {id} ({name}) used claim code {code}",
       "command-already-sent": "command {id} was already sent to device {device}: {status}",
@@ -1104,7 +1105,7 @@ export const cliText = {
     perspectives: ["product", "marketing"],
     texts: {
       create_enrollment:
-        "Create a one-time device claim code. The plaintext code is returned once. To connect a board, save provisioningUrl, and the code as claimCode, in its qualithm-setup.json.",
+        "Create a one-time device claim code. The plaintext code is returned once. To connect a board, have a person fill in the Wi-Fi network in setup.contents, then save it on the board as qualithm-setup.json.",
       list_enrollments: "List one-time device claim codes for the token's team.",
       revoke_enrollment: "Revoke a device claim code by id."
     },
