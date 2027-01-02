@@ -1,10 +1,27 @@
-import { EnrollmentsApi } from "@qualithm/platform"
+import { type EnrollmentCode, EnrollmentsApi } from "@qualithm/platform"
 import { z } from "zod"
 
 import { textsOf } from "../text.ts"
 import { defineTool, dryRunInput, pageInput } from "./tool.ts"
 
 const inputs = textsOf("messages-tool-inputs")
+const texts = textsOf("messages-commands")
+
+/** A new claim code, with the setup file a board connects with. */
+export type EnrollmentSetup = EnrollmentCode & {
+  setup: {
+    /** What to do with the file. */
+    instruction: string
+    /** The file's name on the board. */
+    file: string
+    /** The file itself. A board refuses one with no network, and only a person types a Wi-Fi password in. */
+    contents: {
+      provisioningUrl: string
+      wifi: { ssid: string; passphrase: string }
+      claimCode: string
+    }
+  }
+}
 
 /** A board refuses a setup file whose address has no scheme, and platform may send a bare host (qualithm/pm#8681). */
 function withScheme(address: string): string {
@@ -40,7 +57,7 @@ export const createEnrollment = defineTool({
       .describe(inputs["create-enrollment-expires-in-minutes"]),
     ...dryRunInput
   },
-  run: async (session, input) => {
+  run: async (session, input): Promise<EnrollmentSetup> => {
     const teamId = await session.teamId()
     const { data } = await session.client.api(EnrollmentsApi).createEnrollment({
       teamId,
@@ -52,7 +69,20 @@ export const createEnrollment = defineTool({
           : { expiresInMinutes: input.expiresInMinutes })
       }
     })
-    return { ...data, provisioningUrl: withScheme(data.provisioningUrl) }
+    const provisioningUrl = withScheme(data.provisioningUrl)
+    return {
+      ...data,
+      provisioningUrl,
+      setup: {
+        instruction: texts["claim-code-setup"],
+        file: "qualithm-setup.json",
+        contents: {
+          provisioningUrl,
+          wifi: { ssid: "<your-ssid>", passphrase: "<your-password>" },
+          claimCode: data.code
+        }
+      }
+    }
   }
 })
 
