@@ -27,7 +27,7 @@ const sdkFile = (version: string, module: string, sha256: string): SdkFile => ({
   sha256
 })
 
-const SDK_VERSION = "0.15.0"
+const SDK_VERSION = "0.17.0"
 
 /** Each module of the release and its SHA-256. */
 const SDK_MODULES: readonly (readonly [string, string])[] = [
@@ -37,19 +37,19 @@ const SDK_MODULES: readonly (readonly [string, string])[] = [
   ["_credential", "0b79a07410cac8549dca50079c0986b09e1ddf46d9c7de58bafc916f29012f75"],
   ["_device", "c8cedb26c7ee0f44cd1988622107655a0b06eb1c4f882a78c529dfc06b808c92"],
   ["_errors", "2e263232aed3d1823c3c2996f3bd789c4d2e78a74f8dc0f69f292705bf1e04ba"],
-  ["_micropython", "7426703b101ae515a2f5307231feb68c0a25d228f42dcbc33aee9eef4af079a7"],
-  ["_mqtt", "d44d294886470c000057261a0e24e1eacb3ad15a46d480d3fe94a31699dd47a0"],
+  ["_micropython", "1fafc27482835da16b4ac8f78d14b39d77a07a48b1e4a882e8160b6b16160e38"],
+  ["_mqtt", "f48a91ebaef7c87c9cc400e87f7d9ad7ee5284865831fc260ee18a9059025dc8"],
   ["_onboard", "5942aee4e520080d5909cdcb607a1818ab87c08b29eef43a5632cded099ebc45"],
   ["_provision", "7f45a3e19ebd69d40aa834d380543cf9345e4f00a0b1e4be7c65c6257c43664d"],
   ["_roots", "76c07bf0f2b9267b8ed3cc5f96800b4c690bde6dd78dcf600d4d73093c15c0a8"],
   ["_subject", "2799b08217eaff44716d3aeb0cc1b944bf0726eb52a383c2346871bc24798b43"],
   ["_time", "7af5a7a627e00423dd4908dcb34cc3814a8fae6ef0a539fad15e3b4a10c1a9ab"],
   ["board", "921c8a6f5eaff3e0f606b7cd95deb93a9b7fa82db7936839724d57ba01401ebd"],
-  ["esp32", "a95b3981aeca23f140495602b086a39f6e17bd31e67aed246b78da4e731fe146"],
+  ["esp32", "da7d7675fb12abd05a76fd9a5a47752ec48e0dada003d35585902ed7bcfa96f6"],
   ["interfaces", "979ff9cce7706317de6462b67208615a869d2339f1369a488178da82f3064339"],
-  ["pico", "02380f2990d178782ba553fdcb7043b7ae7cee8663960ac1d5cac96ebb93ef19"],
-  ["ui", "6855b6b90dcf742314fea3b4c355d1f158187282c98ab8bfa69014af545cd270"],
-  ["virtual", "dfbf8fb4fb97366af26dae21fc0b96f8aa954729a5300a07443d0a7598be9b4b"]
+  ["pico", "1dbad100168906d2d370ab157334edb9bde4df3fcbcc1c42ac85c83c9bc071fa"],
+  ["ui", "d2372b628bb30a216a8a473fa69668efb12bbb0e9b90bd28d1dd1c1d3a774e0e"],
+  ["virtual", "c5ef2baf487ea7852a5e9a6223d54ced39d0a132ff99c9d4cbaaffcdf3e77520"]
 ]
 
 /** The Qualithm Device SDK for MicroPython, built for the MicroPython deploy flashes. */
