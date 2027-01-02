@@ -57,10 +57,12 @@ export const enrollmentCommands: readonly Command[] = [
       }
     },
     human: (data: unknown): string => {
-      const { enrollment, code } = data as EnrollmentCode
+      const { enrollment, code, provisioningUrl } = data as EnrollmentCode
+      const setup = JSON.stringify({ provisioningUrl, claimCode: code }, null, 2)
       return (
         `${fillText(texts["claim-code-created"], { id: enrollment.id, scope: enrollment.scopeId })}\n` +
-        `${fillText(texts["claim-code-shown-once"], { code })}\n${nextSteps([
+        `${fillText(texts["claim-code-shown-once"], { code })}\n\n` +
+        `${texts["claim-code-setup"]}\n${setup}\n${nextSteps([
           texts["wait-for-use"],
           toRun("enrollment", "wait", enrollment.id)
         ])}`

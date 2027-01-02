@@ -289,6 +289,7 @@ export const cliText = {
       "claim-code-created": "claim code {id} created for scope {scope}",
       "claim-code-id": "claim code id",
       "claim-code-revoked": "claim code {id} revoked",
+      "claim-code-setup": "to connect a board, save this on it as qualithm-setup.json:",
       "claim-code-shown-once": "claim code (shown once): {code}",
       "claim-code-used": "device {id} ({name}) used claim code {code}",
       "command-already-sent": "command {id} was already sent to device {device}: {status}",
@@ -413,7 +414,8 @@ export const cliText = {
       "scope-id": "scope id",
       "scope-in-other-team":
         "the team you're signed in to has no scope {scope}: run `qualithm login` and choose the team it is in",
-      "scope-parent-missing": "set --zone for a top-level scope or --parent for a child scope",
+      "scope-parent-missing":
+        "set --zone or --parent, not both: a child scope takes its parent's zone",
       "scope-renamed": "scope {id} renamed to {name}",
       "secret-shown-once": "secret (shown once): {secret}",
       "see-billing": "See what it costs:",
@@ -635,7 +637,8 @@ export const cliText = {
       "create-enrollment-scope-id": "id of the scope the device joins",
       "create-scope-name": "scope name, up to 64 characters",
       "create-scope-parent-id": "id of the parent scope; omit with zone",
-      "create-scope-zone": "device zone for a top-level scope; omit with parentId",
+      "create-scope-zone":
+        "device zone for a top-level scope: without one, it gets the nearest open zone; omit with parentId",
       "create-team-invite-emails": "addresses to invite, with or without an account; up to 20",
       "create-team-invite-role": "role every invite grants: owner, manager, or viewer",
       "create-team-invite-team-id": "id of the team to invite into",
@@ -880,7 +883,8 @@ export const cliText = {
       "payload-or-template-missing": "one of payload or template is required",
       "saved-automation-with-draft":
         "a saved automation is tested as saved: drop name, scopeId, payload, template and params, or drop automationId to test a draft",
-      "scope-parent-missing": "set zone for a top-level scope or parentId for a child scope",
+      "scope-parent-missing":
+        "set zone or parentId, not both: a child scope takes its parent's zone",
       "several-scopes": "your team has several scopes: name one with --scope, from {scopes}",
       "starter-folder-in-use":
         "{path} has files but no main.py: name an empty folder, or one that holds your project",
@@ -1100,7 +1104,7 @@ export const cliText = {
     perspectives: ["product", "marketing"],
     texts: {
       create_enrollment:
-        "Create a one-time device claim code. The plaintext code is returned once.",
+        "Create a one-time device claim code. The plaintext code is returned once. To connect a board, save provisioningUrl, and the code as claimCode, in its qualithm-setup.json.",
       list_enrollments: "List one-time device claim codes for the token's team.",
       revoke_enrollment: "Revoke a device claim code by id."
     },
@@ -1167,7 +1171,7 @@ export const cliText = {
     perspectives: ["product", "marketing"],
     texts: {
       create_scope:
-        "Create a scope: top-level in a device zone, or under a parent scope, which sets its zone.",
+        "Create a scope: top-level in a device zone (the nearest open one when none is given), or under a parent scope, which sets its zone.",
       delete_scope: "Delete a scope by id.",
       get_scope: "Fetch a single scope by id.",
       list_scopes:
