@@ -34,6 +34,44 @@ landed.
 - **The interface states the default.** Don't ask the builder to choose what the product can choose.
   A setting with a sensible default says what that default does.
 
+## Answer first
+
+Every page, dialog, email and command result reads in one order: how it is, why, what to do. A
+reader who stops after the first sentence still knows whether anything needs them.
+
+- **Open with the state, in one sentence that says whether anything needs the reader.** Name the
+  thing and say how it is: "Freezer 2 is too warm", "Freezer 2 is connecting normally". Never a
+  status label or a count on its own, or a list of parts ("connects with a certificate and a
+  token"). A page about one thing states that thing's state; a list states the whole list's.
+- **Put the evidence under it.** The reading with its unit, what it's measured against and for how
+  long: "−8.1 °C, over your −12 °C limit for 24 minutes".
+- **Problems first, under "Needs you"; the rest under "Everything else".** A list with problems goes
+  straight from its title to "Needs you", with no sentence between them. When nothing is wrong, one
+  sentence there says so: "All 6 devices are working."
+- **Every problem carries one next step.** The button says what the reader gets: "See what
+  happened", "What to check". A problem they can't fix names who can.
+- **Before an action, say what follows from it:** what goes with it, what else uses the thing, what
+  keeps working, and whether it can be undone. "Everything works as it does now until 14 January."
+- **Say what a person can do, then the role's name:** "See and change things, as a manager".
+- **One plain line for each part of the system a page introduces:** "A scope is a group of devices.
+  It decides where their data is kept." How it works underneath is a link, not a paragraph.
+- **On a page few people need, say so first:** "Most teams never need this."
+- **Say what we can't tell or can't do:** "It can't check while the device is offline." Never show
+  an old reading as the current one, or claim something works that isn't open yet.
+- **Beside a paid way out, show the free one:** "Sending every 10 seconds would keep you inside
+  Plus."
+- **Only facts the product has.** If it can't know when the freezer started warming, the sentence
+  leaves that out.
+
+The same sentence, in the same order, serves the app, the email, the lock screen and the terminal.
+
+| Instead of                   | Write                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| "Status: Warning · −8.1"     | "Freezer 2 is too warm. −8.1 °C, over your −12 °C limit."                    |
+| "Role: Viewer"               | "You can see everything and change nothing, as a viewer."                    |
+| "Usage: 540,000 / 1,500,000" | "Well inside your plan. At this pace you'll use 60% of this month's events." |
+| "2 credentials"              | "Freezer 2 can't connect. Its only credential expired yesterday."            |
+
 ## Names
 
 Each object has one name on every surface. Use these, and add a new object here when it ships. Text
@@ -92,8 +130,9 @@ keeps its word until the API next changes it.
   "No invoices". A first-run list the builder must fill to get started may invite instead: "Your
   first device goes here".
 - **Body:** one sentence saying what the thing is or what happens first, then the action that fills
-  it. "An automation watches for something happening and does something about it." Under "Your first
-  device goes here": "Create it, then connect it with the code you're given."
+  it. "An automation watches for something happening and does something about it." A second sentence
+  is allowed only to say who doesn't need one. Under "Your first device goes here": "Create it, then
+  connect it with the code you're given."
 - Use the shared empty-state component, not a bare line of text.
 
 ## Errors
@@ -113,6 +152,8 @@ keeps its word until the API next changes it.
 
 ## Destructive actions
 
+- **List what else uses the thing,** by name and linked: "Notify above −12 °C will have one freezer
+  left to watch."
 - **Friction scales with what is lost.** Losing data or other people's access (deleting an account,
   team, scope or device): a warning that names what goes with it, plus typing DELETE. Losing a
   single credential or membership (revoke a token, remove a member, leave a team), or configuration
@@ -136,11 +177,13 @@ keeps its word until the API next changes it.
   your email", "Your plan will be downgraded soon", "{automation name} sent a notification".
 - **One CTA, verb-first, landing on a page that exists:** "Review invite". Don't link to a surface
   the product doesn't have.
+- **The heading says what happened,** in the same words as the subject: "Freezer 2 is too warm". The
+  body adds the evidence, never a second introduction.
 - **Greeting:** "Hi {name}," when a name is known, otherwise no greeting.
-- **Status line for a failure, a warning or a security notice:** the first block after the greeting
-  is the state's icon and a bold label naming it: "Payment failed", "Events throttled". Security
-  mail says "Security notice", what changed and when, and the fix if the reader didn't make the
-  change. Information and receipts carry no status line.
+- **Status line for a failure, a warning or a security notice**, below the heading: the first block
+  after the greeting is the state's icon and a bold label naming it: "Payment failed", "Events
+  throttled". Security mail says "Security notice", what changed and when, and the fix if the reader
+  didn't make the change. Information and receipts carry no status line.
 - **Billing actions open the named team's page, with the app's own label:** "Manage payment details"
   opens that team's Plan page, never a generic or vendor page.
 - **Once per fact:** each email is sent once for the business fact it reports (one failed payment,
