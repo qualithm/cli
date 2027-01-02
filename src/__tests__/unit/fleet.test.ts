@@ -333,21 +333,36 @@ describe("scope", () => {
     const unnamed = capture()
     expect(await run(["scope", "create", "--zone", "de-fra-a"], unnamed.io)).toBe(2)
     expect(unnamed.err()).toBe("qualithm: --name is required\n")
-    const neither = capture()
-    expect(await run(["scope", "create", "--name", "lab"], neither.io)).toBe(2)
-    expect(neither.err()).toBe(
-      "qualithm: set --zone for a top-level scope or --parent for a child scope\n"
+    const both = capture()
+    expect(
+      await run(
+        ["scope", "create", "--name", "lab", "--zone", "de-fra-a", "--parent", "spc_1"],
+        both.io
+      )
+    ).toBe(2)
+    expect(both.err()).toBe(
+      "qualithm: set --zone or --parent, not both: a child scope takes its parent's zone\n"
     )
   })
 
-  it("rejects a scope with both or neither of zone and parent", async () => {
+  it("creates a top-level scope with no zone, and says which one it got", async () => {
+    const c = capture()
+    expect(await run(["scope", "create", "--name", "lab"], c.io)).toBe(0)
+    expect(c.requests.at(-1)?.body).toEqual({ name: "lab" })
+    expect(c.out()).toMatch(/^scope spc_1 \(lab\) created in zone de-fra-a\n/)
+    expect(await callTool(createScope, session, { name: "lab" })).toMatchObject({
+      ok: true,
+      data: { zone: "de-fra-a" }
+    })
+  })
+
+  it("rejects a scope with both a zone and a parent", async () => {
     const both = await callTool(createScope, session, {
       name: "lab",
       zone: "de-fra-a",
       parentId: "spc_1"
     })
     expect(both).toMatchObject({ ok: false, code: "usage" })
-    expect(await callTool(createScope, session, { name: "lab" })).toMatchObject({ ok: false })
   })
 
   it("renames a scope", async () => {
